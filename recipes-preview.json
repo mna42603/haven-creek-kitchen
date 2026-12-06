@@ -921,5 +921,89 @@
       "Stir in tomatoes, tomato sauce, broth and seasonings. Cover and simmer 30 minutes.",
       "Serve soup with cooked rice, about half a cup per serving."
     ]
+  },
+  {
+    "id": "maple-cinnamon-apple-crisp",
+    "title": "Maple Cinnamon Apple Crisp",
+    "category": "Desserts",
+    "yield": "10 servings",
+    "servings": 10,
+    "ingredients": [
+      {
+        "quantity_text": "5",
+        "unit": "",
+        "ingredient": "Honeycrisp apples",
+        "text": "5 large Honeycrisp apples",
+        "group": "Filling"
+      },
+      {
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "ground cinnamon",
+        "text": "2 tbsp ground cinnamon",
+        "group": "Filling"
+      },
+      {
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "gluten-free flour or regular flour",
+        "text": "3 tbsp gluten-free flour or regular flour",
+        "group": "Filling"
+      },
+      {
+        "quantity_text": "0.5",
+        "unit": "cup",
+        "ingredient": "maple syrup",
+        "text": "½ cup pure maple syrup",
+        "group": "Filling"
+      },
+      {
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "rolled oats",
+        "text": "2 cups rolled oats (certified gluten-free if needed)",
+        "group": "Topping"
+      },
+      {
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "gluten-free flour or regular flour",
+        "text": "1 cup gluten-free flour or regular flour",
+        "group": "Topping"
+      },
+      {
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "ground cinnamon",
+        "text": "1 tbsp ground cinnamon",
+        "group": "Topping"
+      },
+      {
+        "quantity_text": "0.5",
+        "unit": "tsp",
+        "ingredient": "sea salt",
+        "text": "½ tsp sea salt",
+        "group": "Topping"
+      },
+      {
+        "quantity_text": "0.25",
+        "unit": "cup",
+        "ingredient": "coconut oil",
+        "text": "¼ cup coconut oil",
+        "group": "Topping"
+      },
+      {
+        "quantity_text": "⅓",
+        "unit": "cup",
+        "ingredient": "maple syrup",
+        "text": "⅓ cup maple syrup",
+        "group": "Topping"
+      }
+    ],
+    "instructions": [
+      "Heat oven to 350°F. Peel and chop the apples, then toss with the filling flour, cinnamon and syrup.",
+      "Stir together the topping flour, oats, cinnamon and salt; mix in melted coconut oil and syrup to make crumbs.",
+      "Spread apples in a 9 × 5-inch baking dish and cover with topping. Bake 40 minutes, then cool 20–30 minutes."
+    ]
   }
 ]

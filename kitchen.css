@@ -25,3 +25,54 @@ body{background:radial-gradient(ellipse at 25% 0%,#fffaf1 0,transparent 55%),var
 .hero{gap:1.3rem;padding:1.5rem 0 1rem}.hero h1{font-size:2.8rem}.hero .lede{color:#63492f}.hero-photo{position:relative}.hero-photo img{aspect-ratio:2.25;object-fit:cover;box-shadow:0 .5rem 1.6rem #3a28121a}.hero-photo figcaption{font-size:.7rem;text-align:right}.hero .actions .button{display:inline-block}.hero .actions{gap:.5rem}.tiles button,.tiles a{background:linear-gradient(135deg,#fffaf1,#f4ebdb);border-color:#dac9aa}.home-overview article{background:#fffbf2;border-color:var(--line);padding:1.1rem 1.3rem}.home-overview .section-head{margin:-1.1rem -1.3rem .8rem;padding:.65rem 1.3rem;background:#e2e5d3;border-radius:.8rem .8rem 0 0}.week-label{font-size:.85rem;color:#5c684e;font-weight:600;margin:.2rem 0 .7rem}.agenda>div{display:grid;grid-template-columns:3.1rem minmax(0,1fr) auto;align-items:center;gap:.5rem;border-bottom:1px solid var(--line);padding:.3rem 0}.agenda>div:last-child{border:0}.agenda span{background:#eee4cd;border-radius:1rem;text-align:center;font-size:.75rem;text-transform:uppercase;font-weight:700;padding:.2rem}.agenda button{text-align:left;white-space:normal;color:var(--deep);line-height:1.3}.planning-steps{display:flex;flex-wrap:wrap;gap:.5rem;margin:.9rem 0}.planning-steps span{background:#e2e5d3;border-radius:1rem;padding:.4rem .8rem;font-size:.85rem;font-weight:600}.week-control{max-width:16rem}.subtle{color:var(--muted);font-size:.85rem}.shopping-checklist{margin:1rem 0;scroll-margin-top:1rem}.shop-row{padding:.65rem .1rem;border-bottom:1px solid var(--line);align-items:flex-start}.shop-row.bought{color:#626d59;text-decoration:line-through}.shop-row input{accent-color:var(--moss);margin-top:.2rem}.shopping-checklist+details{margin-bottom:1rem}summary{cursor:pointer}.recipe-card{background:#fffbf2}
 @media(min-width:60rem){.hero{grid-template-columns:1fr 1.12fr;gap:2rem;padding-top:2rem}.hero h1{font-size:3.8rem}.hero .lede{font-size:1.55rem}.hero-photo img{aspect-ratio:1.8;object-fit:cover}.tiles button,.tiles a{text-align:left;padding:.85rem}.feature-icon{margin:0 0 .3rem}}
 @media(max-width:36rem){.hero h1{font-size:2.5rem}.hero-photo img{aspect-ratio:2.25}.home-overview .section-head{gap:.3rem}.hero .actions>*{flex-grow:1;text-align:center}}
+
+/* Reference-matched compact dashboard. Only the landing view uses the viewport grid. */
+.home-view{--deep:#18382b;--paper:#faf5eb;--cream:#f7efe1;--line:#dac6a2}
+.home-view footer{display:none}.home-view header{padding:.45rem max(1.25rem,calc((100% - 85rem)/2));gap:.75rem;background:#19382c;border-radius:0 0 42% 1.1% / 0 0 .5rem .6rem}
+.home-view .brand{gap:.85rem}.home-view .farm-logo{width:5.1rem;max-width:none}.home-view .brand strong{font-size:1.85rem;font-style:italic;color:#f7e9cf}.home-view .brand .eyebrow{font-size:.61rem;letter-spacing:.09em;margin-top:.25rem}
+.home-view nav{gap:.1rem}.home-view nav button,.home-view nav a{font:600 .9rem/1.2 Georgia,serif;padding:.55rem .65rem;min-height:2.5rem}.home-view nav [aria-current]{background:transparent;color:#fff;text-decoration:underline;text-underline-offset:.3rem}.home-view nav .nav-scan{background:var(--clay);border-radius:2rem;color:#fff}
+.home-view main{max-width:88rem;padding:.9rem 1.5rem 1rem;margin:0 auto;width:100%}
+#home .hero{margin:0;padding:0;gap:0;grid-template-columns:41% 59%;align-items:stretch;position:relative;min-height:0}
+#home .hero-copy{align-self:center;position:relative;z-index:1;padding:.4rem 0 .4rem 1.5rem}
+#home .hero h1{font-size:3.6rem;line-height:1.02;letter-spacing:-.035em;margin:.32rem 0 .42rem}
+#home .hero .eyebrow{font:700 .72rem/1.2 Georgia,serif;letter-spacing:.08em;color:var(--deep)}
+#home .hero .lede{font-size:1.38rem;line-height:1.22;margin:.35rem 0;color:#654528;max-width:29rem}
+#home .hero p:not(.lede){font:1rem/1.35 Georgia,serif;max-width:29rem;margin:.55rem 0}
+#home .hero .actions{margin-top:.6rem;gap:.7rem}#home .hero .actions>*{font:700 1rem/1.2 Georgia,serif;padding:.6rem 1rem;min-height:2.5rem}
+#home .hero-photo{min-height:0;position:relative;height:100%;margin:0;border-radius:.5rem 1rem 1rem .5rem;overflow:hidden}
+#home .hero-photo img{width:100%;height:100%;aspect-ratio:auto;object-fit:cover;object-position:55% 50%;border-radius:0;box-shadow:none}
+#home .hero-photo:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--paper),transparent 15%);pointer-events:none}
+#home .hero-photo figcaption{position:absolute;right:.4rem;bottom:.25rem;color:#fff;background:#182e24b0;padding:.15rem .3rem;border-radius:.25rem;z-index:1;font-size:.62rem}
+#home .tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.85rem;min-height:0}
+#home .tiles button,#home .tiles a{display:grid;grid-template-columns:2.7rem minmax(0,1fr);column-gap:.65rem;row-gap:.1rem;align-content:center;text-align:left;padding:.65rem .75rem;border-radius:.7rem;background:linear-gradient(125deg,#fbf5e9,#f8efe1);box-shadow:none}
+#home .tiles .feature-icon{grid-row:1/3;width:2.5rem;height:2.5rem;align-self:center;margin:0;color:var(--deep)}
+#home .tiles strong{font:700 1.05rem/1.16 Georgia,serif;margin:0}
+#home .tiles p{font: .82rem/1.25 Georgia,serif;margin:0;color:var(--ink)}
+#home .botanical-divider{margin:0;gap:1rem;padding:0 1.3rem;min-height:0}#home .botanical-divider svg{width:6.5rem;height:1.25rem}#home .botanical-divider:before,#home .botanical-divider:after{background:#a98c5b}
+.dashboard-bottom{display:grid;grid-template-columns:1.06fr 1fr;gap:1.2rem;min-height:0}
+.dashboard-bottom article{margin:0;padding:0;min-width:0;min-height:0;background:#faf3e7;border-color:#dac6a2;box-shadow:none;border-radius:.8rem}
+.featured-panel{display:grid;grid-template-columns:49% 51%;overflow:hidden}
+.featured-panel figure{margin:0;min-width:0;min-height:0}.featured-panel img{width:100%;height:100%;object-fit:cover;display:block}
+.featured-copy{padding:.75rem .9rem;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-width:0;gap:.2rem}.featured-copy .eyebrow{font:700 .66rem/1.3 Georgia,serif;color:var(--deep)}.featured-copy h2{font:700 1.65rem/1.06 Georgia,serif;color:var(--deep);margin:.25rem 0}.featured-copy p{font:.92rem/1.3 Georgia,serif;margin:.1rem 0 .4rem}.featured-copy button{font:700 .92rem/1.2 Georgia,serif;min-height:2.1rem;padding:.45rem .9rem}
+.weekly-panel{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}.weekly-heading{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.45rem .8rem;background:#dce0cb}.weekly-heading h2{font:700 1.2rem/1.2 Georgia,serif;margin:0}.weekly-heading .week-label{font:italic .76rem Georgia,serif;color:#654528;margin:0;text-align:right}
+.weekly-body{display:grid;grid-template-columns:62% 38%;min-height:0;padding:.5rem .65rem}.meal-summary,.shop-summary{min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:.15rem}.meal-summary{padding-right:.65rem}.shop-summary{padding-left:.65rem;border-left:1px solid #d9c39c}.shop-summary h3{font:700 1.05rem/1.1 Georgia,serif;margin:0}.shop-summary .week-label{font:700 .7rem/1.15 Georgia,serif;margin:0}.weekly-body .text-link{color:var(--clay);font:700 .8rem/1.2 Georgia,serif;border:0;text-decoration:underline;padding:.15rem 0;min-height:1.35rem;align-self:flex-start;background:none;border-radius:0}
+.weekly-body .agenda>div{grid-template-columns:2.55rem minmax(0,1fr) auto;gap:.35rem;padding:.12rem 0}.weekly-body .agenda span{font:700 .62rem Georgia,serif;padding:.16rem .2rem}.weekly-body .agenda button{font:.82rem/1.15 Georgia,serif;border:0;padding:.1rem 0;min-height:1.15rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:0;text-align:left}.weekly-body .agenda small{font-size:.65rem}.weekly-body p,.weekly-body small{font:.78rem/1.2 Georgia,serif;margin:0}.home-shop-row{display:flex;align-items:center;gap:.3rem;font:.78rem/1.2 Georgia,serif;margin:.18rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.home-shop-row input{display:inline-block;width:.7rem;height:.7rem;margin:0 .3rem 0 0;accent-color:var(--moss);vertical-align:baseline}
+@media(min-width:64rem) and (min-height:42rem){
+ .home-view{height:100vh;height:100dvh;display:flex;flex-direction:column}
+ .home-view header{flex:none;min-height:5.25rem}
+ .home-view main{flex:1;min-height:0;display:flex;padding:.8rem 1.5rem 1rem}
+ .home-view #home{flex:1;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(13.5rem,1.5fr) minmax(4.3rem,.39fr) 1.25rem minmax(10.4rem,1fr);gap:.65rem}
+}
+@media(min-width:64rem) and (min-height:42rem) and (max-height:49rem){
+ .home-view header{min-height:4.6rem;padding:.28rem 1.3rem}.home-view .farm-logo{width:4.45rem}.home-view .brand strong{font-size:1.65rem}
+ .home-view #home{gap:.5rem;grid-template-rows:minmax(12.5rem,1.45fr) minmax(4.05rem,.37fr) 1rem minmax(10.2rem,1fr)}
+ .home-view main{padding:.5rem 1.3rem .7rem}#home .hero h1{font-size:3.05rem}#home .hero .lede{font-size:1.24rem}#home .hero p:not(.lede){font-size:.92rem}#home .hero-copy{padding-left:1.1rem}
+ #home .tiles button,#home .tiles a{padding:.45rem .6rem;column-gap:.45rem;grid-template-columns:2.2rem minmax(0,1fr)}#home .tiles .feature-icon{width:2rem;height:2rem}#home .tiles strong{font-size:.98rem}#home .tiles p{font-size:.76rem}
+ .featured-copy h2{font-size:1.45rem}.featured-copy p{font-size:.84rem}.featured-copy{padding:.5rem .7rem}.weekly-body{padding:.35rem .5rem}
+}
+@media(max-width:63.99rem){
+ #home .hero{margin-bottom:1rem}#home .hero h1{font-size:2.65rem}#home .hero-copy{padding-left:0}
+ #home .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}#home .botanical-divider{margin:1rem 0}.dashboard-bottom{grid-template-columns:1fr}.featured-panel{min-height:12rem}.weekly-panel{min-height:13rem}
+}
+@media(max-width:40rem){.home-view main{padding:.8rem}.home-view .brand strong{font-size:1.55rem}.home-view .brand .eyebrow{font-size:.53rem}#home .hero{grid-template-columns:1fr;gap:.75rem}#home .hero-photo{height:auto}#home .hero-photo img{height:auto;aspect-ratio:2.1}#home .hero-photo:after{display:none}#home .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}#home .tiles button,#home .tiles a{grid-template-columns:1fr;gap:.3rem}#home .tiles .feature-icon{grid-row:auto}.featured-panel{grid-template-columns:42% 58%}.featured-copy h2{font-size:1.3rem}.featured-copy p{font-size:.85rem}.weekly-heading h2{font-size:1.05rem}.weekly-body{grid-template-columns:1fr 1fr}}
+/* Accessibility: let content reflow instead of clipping if large text or an unusually short viewport needs more space. */
