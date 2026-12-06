@@ -1,0 +1,108 @@
+/* Haven Creek Farm · editorial kitchen design system.
+   Loaded after the existing workspace styles; no third-party fonts, scripts or imagery. */
+:root{--farm-surface:#fffdf8;--farm-shadow:0 2px 5px #392e1910,0 6px 18px #392e1908;--farm-hairline:#d7cbb7;--farm-green:#19382c;--farm-gold:#b08a50;--farm-warm:#f7efe1}
+body{background-color:#f8f4eb;background-image:radial-gradient(ellipse at 15% 0%,#fffdf5 0%,transparent 55%),radial-gradient(ellipse at 100% 90%,#e9e6d855,transparent 50%);accent-color:#3d5a3c}
+body .site-header{background:linear-gradient(115deg,#132f28,#234637 78%,#19382c);border-bottom:2px solid #b08a50;border-radius:0;box-shadow:0 2px 10px #152e2820}
+.site-header nav [aria-current=page]:not(.nav-scan){background:#ffffff13;text-decoration:none;box-shadow:inset 0 -2px #dfc393;color:#fff6e4}
+.site-header nav .nav-scan[aria-current=page]{box-shadow:inset 0 -2px #dfc393}
+.site-header nav a,.site-header nav button{transition:background .15s ease,color .15s ease}
+main button:not(:disabled),main .button,main summary{transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease}
+main button:disabled{cursor:not-allowed}
+main :is(input:not([type=checkbox]):not([type=file]),select,textarea){border-color:#b9b09d;background:#fffefa;border-radius:.45rem;box-shadow:inset 0 1px 2px #402d1008}
+main :is(input,select,textarea):focus-visible{outline:2px solid #9a4320;outline-offset:2px}
+main :is(button,.button):not(.primary):not(:disabled):hover{border-color:#708773;background-color:#edf0e6}
+main .primary:not(:disabled){box-shadow:0 2px 4px #78371419}
+main h1{letter-spacing:-.025em}
+main h2{letter-spacing:-.015em}
+body:not(.home-view) main :is(.section-head,.calendar-top){padding:.3rem 0 .65rem;border-bottom:1px solid var(--farm-hairline)}
+body:not(.home-view) main :is(.section-head,.calendar-top) h1{font-weight:600;color:var(--farm-green)}
+/* Keep the compact homepage and established grid dimensions. */
+#home .hero-photo{border-radius:.7rem 1rem 1rem .7rem;box-shadow:0 3px 12px #332c2417}
+#home .hero-copy .eyebrow{letter-spacing:.14em}
+#home .tiles button,#home .tiles a{border-color:#d6c6a8;background:linear-gradient(145deg,#fffdf7,#f6ebd9);box-shadow:var(--farm-shadow);position:relative;overflow:hidden}
+#home .tiles button:before,#home .tiles a:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:#b08a5077}
+#home .tiles .feature-icon{color:#3d5a3c}
+#home .tiles button:hover,#home .tiles a:hover{background:#e8eddf;border-color:#9ca98c}
+#home .dashboard-bottom article{box-shadow:var(--farm-shadow);border-color:#d6c6a8;background:var(--farm-surface)}
+#home .weekly-heading{background:linear-gradient(110deg,#dce4d3,#edf0e5)}
+#home .review-alert{border:1px solid #ded0ac;background:#f5ead4;box-shadow:0 1px 3px #362e1910}
+#home .review-alert a:empty{display:none}
+/* Cookbook: image-led cards, one primary action and compact secondary actions. */
+#cookbook .search-controls{padding:.55rem .7rem;border:1px solid var(--farm-hairline);border-radius:.65rem;background:#fffdf8;box-shadow:var(--farm-shadow);margin:.55rem 0}
+#cookbook #count{font-size:.85rem;color:#625d50;padding:.1rem 0}
+#cookbook .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:.75rem}
+body:not(.home-view) main #cookbook .recipe-card{background:var(--farm-surface);border:1px solid var(--farm-hairline);border-radius:.7rem;box-shadow:var(--farm-shadow);padding:0;margin:0;overflow:hidden;gap:0;display:flex;flex-direction:column}
+#cookbook .recipe-card>.recipe-photo{border-radius:0;margin:0;aspect-ratio:16/9;border-bottom:1px solid #e2d7c0}
+#cookbook .recipe-photo:has(img[src$="recipe-photo-pending.svg"]){background:#ede4d2}
+#cookbook .recipe-photo:has(img[src$="recipe-photo-pending.svg"]) img{object-fit:contain;opacity:.8}
+#cookbook .recipe-card-copy{padding:.55rem .7rem .35rem;flex:1;min-width:0}
+#cookbook .recipe-card .recipe-category{display:block;color:#72542c;letter-spacing:.06em;font:700 .68rem/1.3 system-ui,sans-serif;text-transform:uppercase}
+#cookbook .recipe-card h3{font:600 1.21rem/1.23 var(--serif);margin:.22rem 0 .3rem;color:#19382c}
+#cookbook .recipe-card .recipe-yield{color:#645b4b;font-size:.82rem;margin:0 0 .25rem}
+.recipe-status{display:inline-block;color:#87401e;background:#f6e8d3;border:1px solid #e5cba9;border-radius:.3rem;font-size:.72rem;padding:.15rem .35rem}
+#cookbook .recipe-card-actions{padding:.35rem .65rem .65rem;display:grid;gap:.3rem}
+#cookbook .recipe-card-actions .card-open{width:100%;margin:0;background:#234737;border-color:#234737;color:#fffdf5;border-radius:.4rem}
+#cookbook .recipe-card-actions .card-open:hover{background:#365945;color:white}
+#cookbook .card-secondary{display:flex;flex-wrap:wrap;gap:.25rem;align-items:stretch}
+#cookbook .card-secondary :is(button,a){display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;width:auto;margin:0;padding:.35rem .4rem!important;font-size:.78rem!important;min-height:2.4rem;border:1px solid #c7bcaa;border-radius:.35rem;color:#264636;text-decoration:none;text-align:center;background:#fffdf8}
+#cookbook .card-secondary :is(button,a):hover{background:#e7eddf}
+/* Recipe reader resembles a printed family cookbook; controls stay outside cooking content. */
+#reader .reader-heading{background:linear-gradient(105deg,#f0e7d7,#f9f5eb);border:1px solid var(--farm-hairline);border-left:4px solid var(--farm-gold);border-radius:.5rem;padding:.65rem .85rem}
+#reader .reader-panel{border-color:var(--farm-hairline);border-radius:.65rem;background:var(--farm-surface);box-shadow:var(--farm-shadow)}
+#reader .reader-panel h2{border-bottom:1px solid #d7cbb7;padding-bottom:.4rem}
+#reader .reader-steps li:before{background:#e1e9db;border:1px solid #c8d5c1}
+#reader .reader-media .recipe-photo{border-radius:.45rem}
+#reader .reader-toolbar .recipe-print{border-color:#b9b09d}
+/* Calendar: week strip, clearly grouped days and less visual noise. */
+#plan .calendar-week{background:#fffdf8;border:1px solid var(--farm-hairline);padding:.28rem .4rem;border-radius:.5rem}
+#plan .calendar-week button{border-color:#c7bcaa}
+#plan .calendar-actions{padding:.35rem 0}
+#plan .calendar-day{background:#fffdf8;border-color:#d8cbb5;border-radius:.55rem;box-shadow:0 2px 6px #392e1909}
+#plan .day-heading{background:linear-gradient(125deg,#e4e9db,#f1f2e8);border-bottom:1px solid #d5dccb}
+#plan .calendar-day.is-today .day-heading{background:#244637;border-color:#244637}
+#plan .calendar-day.is-today .day-heading h2,#plan .calendar-day.is-today .day-heading span{color:#fffdf8}
+#plan .calendar-meal{background:#f8f1e3;border-color:#d9ccb5;border-left:3px solid #a78b56}
+#plan .meal-title:hover{background:transparent;text-decoration:underline}
+#plan .calendar-add{color:#53674e;background:#f7f8f1;border-color:#b6c0a9}
+#plan .planner-bottom>article,#plan .pantry-panel{background:var(--farm-surface);border-color:var(--farm-hairline);box-shadow:var(--farm-shadow)}
+#plan .planner-bottom>article>h2{padding-bottom:.4rem;border-bottom:1px solid var(--farm-hairline)}
+#plan .ingredient-group h3,#plan #shopping-checklist h3{background:#e7ebde;border-color:#d6dccc}
+#plan .meal-dialog{background:#fffdf8;box-shadow:0 12px 45px #10251c55;border-color:#c6b99d}
+#plan .dialog-heading{border-bottom:1px solid var(--farm-hairline);padding-bottom:.4rem}
+/* Family review is a warm, quieter workspace, with strong question hierarchy. */
+body.review-page .review-intro{border-bottom:1px solid var(--farm-hairline);padding:.35rem 0 .65rem}
+.review-page .review-intro .eyebrow{letter-spacing:.12em;color:#72542c}
+.review-page .review-hint{background:#f5eddf;border-radius:.25rem;font-size:.85rem}
+.review-page .review-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem}
+.review-page .review-stats>div{min-width:0;border-color:#d9cdb7;border-top:3px solid #a88f62;box-shadow:var(--farm-shadow);padding:.45rem .7rem}
+.review-page .review-stats>div:nth-child(3){border-top-color:#638060}
+.review-page .review-stats strong{font-variant-numeric:tabular-nums;font-weight:600}
+.review-page .review-stats span{font-size:.8rem;color:#5a554a}
+.review-page .queue,.review-page .editor{background:var(--farm-surface);border-color:var(--farm-hairline);box-shadow:var(--farm-shadow)}
+.review-page #queue button{border-color:#e2d8c6;background:#fffdf8;font-weight:600}
+.review-page #queue button[aria-current=true]{border-color:#9eae91;border-left:4px solid #3d5a3c;background:#e9eee2}
+.review-page .simple-question{background:#fbf5e9;border-color:#d8c9ac;border-left:4px solid #b08a50}
+.review-page .simple-question h3{font-weight:600;color:#19382c}
+.review-page .answer-buttons button{font-weight:700;min-height:3rem}
+.review-page .recipe-memories{background:#eef1e6;border-color:#cdd6c4;border-left:4px solid #809775}
+.review-page .review-progress{font-variant-numeric:tabular-nums;background:#e8eddf;border-radius:.35rem;padding:.4rem .6rem}
+/* Scanner: a concise, branded three-stage workspace. */
+.scanner-page main{max-width:60rem}
+.scanner-page .scan-header{padding:.4rem 0 .5rem!important;border-bottom:1px solid var(--farm-hairline)}
+.scanner-page main>section{padding:.85rem 1rem;border-radius:.65rem;background:var(--farm-surface);border-color:var(--farm-hairline);box-shadow:var(--farm-shadow)}
+.scanner-page main>section>h2{display:flex;align-items:center;gap:.55rem;font-weight:600;padding-bottom:.4rem;border-bottom:1px solid #e1d7c4}
+.scan-step{display:inline-grid;place-items:center;min-width:1.65rem;height:1.65rem;border-radius:50%;background:#e3ebdc;border:1px solid #c5d3be;color:#19382c;font:700 .85rem system-ui,sans-serif}
+.scanner-page .notice{background:#f0e8d9;border:1px solid #dfd0b2;border-left:4px solid #b08a50;border-radius:.35rem}
+.scanner-page #pages figure{border:1px solid #d9cbb3;border-radius:.4rem;overflow:hidden;padding:.25rem;background:#f8f2e8}
+@media(max-width:40rem){
+ #cookbook .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,10.25rem),1fr));gap:.5rem}
+ #cookbook .recipe-card-copy{padding:.45rem .5rem .25rem}
+ #cookbook .recipe-card h3{font-size:1.06rem}
+ #cookbook .recipe-card-actions{padding:.25rem .45rem .5rem}
+ #cookbook .recipe-card-actions :is(button,a){min-height:2.75rem}
+ .review-page .review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .scanner-page main>section{padding:.65rem .7rem}
+ #plan .calendar-week{max-width:100%;flex-wrap:wrap}
+ .site-header nav [aria-current=page]{background:#ffffff13}
+}
+@media(prefers-reduced-motion:reduce){main button,main .button,.site-header nav a,.site-header nav button{transition:none!important}}

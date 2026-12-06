@@ -25,7 +25,20 @@ function reviewLink(r){const a=N('a',ready(r)?'Edit / check recipe':'Help check 
 function printLink(r){const a=N('a','Print / PDF');a.className='button recipe-print';a.href='print.html?id='+encodeURIComponent(r.id);a.target='_blank';a.rel='noopener';a.setAttribute('aria-label','Print or save PDF of '+r.title);return a;}
 function photoEditor(r,figure){const wrap=N('div');wrap.className='photo-editor';const label=N('label','Add or replace finished-dish photo (this device)');const f=N('input');f.type='file';f.accept='image/jpeg,image/png,image/webp';label.append(f);const status=N('p');status.setAttribute('role','status');f.onchange=async()=>{if(!f.files.length)return;try{await RecipeMedia.save(r.id,f.files[0]);await RecipeMedia.refresh(figure,r);status.textContent='Photo saved on this device. It will also appear in your print view.';}catch(e){status.textContent=e.message||'Photo could not be saved.';}f.value='';};const remove=button('Remove my photo',async()=>{try{await RecipeMedia.remove(r.id);await RecipeMedia.refresh(figure,r);status.textContent='Local photo removed.';}catch(e){status.textContent='Could not remove photo.';}});wrap.append(label,remove,status);return wrap;}
 
-function card(r){const a=N('article');a.className='recipe-card';const photo=RecipeMedia.figure(r);a.append(photo,N('small',r.category),N('h3',r.title),N('p',r.yield),...(ready(r)?[]:[N('small','Draft · needs review')]),button('View recipe',()=>read(r)),...(ready(r)?[]:[reviewLink(r)]),printLink(r),...(ready(r)?[button('Add to meal plan',()=>{view('plan');openMeal('',r.id);})]:[]));return a;}
+function card(r){
+ const a=N('article');a.className='recipe-card';const photo=RecipeMedia.figure(r);
+ const content=N('div');content.className='recipe-card-copy';
+ const category=N('small',r.category||'Family recipe');category.className='recipe-category';
+ const title=N('h3',r.title),yieldText=N('p',r.yield||'');yieldText.className='recipe-yield';
+ content.append(category,title,yieldText);
+ if(!ready(r)){const state=N('span','Needs a check');state.className='recipe-status';content.append(state);}
+ const actions=N('div');actions.className='recipe-card-actions';
+ const open=button('View recipe',()=>read(r));open.className='card-open';actions.append(open);
+ const secondary=N('div');secondary.className='card-secondary';
+ if(ready(r)){const plan=button('+ Plan meal',()=>{view('plan');openMeal('',r.id);});plan.setAttribute('aria-label','Add '+r.title+' to meal plan');secondary.append(plan);}else secondary.append(reviewLink(r));
+ secondary.append(printLink(r));actions.append(secondary);
+ a.append(photo,content,actions);return a;
+}
 function filter(){const q=norm($('search').value),cat=$('category').value;const rows=recipes.filter(r=>(!cat||cat===r.category)&&(!q||norm(r.title+' '+(r.attribution||'')+' '+(r.notes||[]).join(' ')+' '+r.ingredients.map(i=>i.text).join(' ')).includes(q)));$('recipes').replaceChildren(...rows.map(card));$('count').textContent=rows.length+' recipes · '+rows.filter(r=>!ready(r)).length+' awaiting review';}
 $('search').oninput=filter;$('category').onchange=filter;
 let recipeReturnScroll=0,recipeReturnFocus=null;
