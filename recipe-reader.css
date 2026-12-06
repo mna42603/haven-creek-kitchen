@@ -1,0 +1,53 @@
+/* Dedicated cookbook reader: ingredients and directions are primary, not the library grid. */
+body.recipe-view main{max-width:112rem;padding:.85rem clamp(.75rem,2vw,2rem) 1.25rem}
+body.recipe-view #reader{background:transparent;border:0;box-shadow:none;padding:0;margin:0;overflow-wrap:break-word}
+.reader-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}
+.reader-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+#reader .reader-toolbar :is(button,a){margin:0;min-height:2.75rem}
+#reader .reader-back{border:0;padding-left:0;color:var(--clay)}
+.reader-heading{padding:.25rem 0 .85rem;border-bottom:1px solid var(--line);margin-bottom:.85rem}
+body.recipe-view main #recipe-reader-title{font-size:clamp(1.85rem,2.6vw,3rem);line-height:1.12;margin:.25rem 0 .45rem;max-width:35ch}
+#recipe-reader-title:focus{outline:none}
+#reader .reader-meta{color:var(--muted);font-size:.95rem;margin:0}
+.reader-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;align-items:start}
+.reader-panel{min-width:0;background:#fffdf7;border:1px solid var(--line);border-radius:.65rem;padding:clamp(.85rem,1.25vw,1.3rem)}
+body.recipe-view main #reader .reader-panel h2{font:600 1.5rem/1.2 var(--serif);margin:0 0 .65rem}
+#reader .reader-panel h3{font-size:1.1rem;margin:.95rem 0 .35rem;color:var(--deep)}
+.reader-ingredient-list{list-style:none;padding:0;margin:0 0 .65rem}
+.reader-ingredient-list li{border-bottom:1px solid #ece4d6}
+body.recipe-view main #reader .reader-ingredient-list label{display:flex;align-items:flex-start;gap:.65rem;font-size:1.03rem;font-weight:400;line-height:1.5;margin:0;padding:.45rem .05rem;cursor:pointer}
+body.recipe-view main #reader .reader-ingredient-list input{width:1.15rem;height:1.15rem;min-height:0;flex:none;padding:0;margin:.23rem 0 0;accent-color:var(--moss)}
+.reader-ingredient-list .is-checked span{text-decoration:line-through;color:#656b5e}
+#reader .reader-reset{border:0;color:var(--clay);padding-left:0;font-size:.85rem}
+.reader-steps{list-style:none;counter-reset:steps;margin:0;padding:0}
+.reader-steps li{counter-increment:steps;position:relative;padding:.55rem 0 .85rem 2.6rem;line-height:1.65;font-size:1.05rem;border-bottom:1px solid #ece4d6;max-width:75ch}
+.reader-steps li:last-child{border-bottom:0}
+.reader-steps li:before{content:counter(steps);position:absolute;left:0;top:.55rem;display:grid;place-items:center;min-width:1.85rem;min-height:1.85rem;padding:.1rem .25rem;border-radius:50%;background:#e5e7d8;color:var(--deep);font-weight:700;font-size:.95rem}
+.reader-side{display:grid;gap:.85rem;min-width:0}
+.reader-media .recipe-photo{aspect-ratio:4/3;margin:0}
+.reader-photo-settings{margin-top:.55rem;font-size:.9rem;color:var(--muted)}
+#reader .reader-photo-settings .photo-editor{max-width:100%}
+#reader .reader-notes ul{padding-left:1.25rem;margin:.4rem 0 0}
+#reader .reader-notes li{margin-bottom:.45rem}
+.reader-draft{background:#f4ebdb;border-left:.25rem solid var(--clay);padding:.65rem}
+#cookbook .recipe-card{min-width:0;display:flex;flex-direction:column}
+#cookbook .recipe-card h3{overflow-wrap:anywhere}
+#cookbook .recipe-card button:first-of-type{margin-top:auto}
+@media(min-width:52rem){
+ .reader-layout{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:1rem}
+ .reader-side{grid-column:1/-1;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+ .reader-media .recipe-photo{aspect-ratio:16/9}
+}
+@media(min-width:78rem){
+ .reader-layout{grid-template-columns:minmax(0,1.05fr) minmax(0,1.65fr) minmax(0,.9fr);gap:1.1rem}
+ .reader-side{grid-column:auto;grid-template-columns:minmax(0,1fr)}
+ .reader-media .recipe-photo{aspect-ratio:4/3}
+}
+@media(max-width:40rem){
+ body.recipe-view main{padding:.65rem .75rem 1rem}
+ .reader-toolbar{gap:.35rem}
+ #reader .reader-toolbar :is(button,a){font-size:.85rem;padding:.4rem .65rem}
+ #reader .reader-back{padding-left:0}
+ .reader-steps li{font-size:1rem;padding-left:2.4rem}
+ body.recipe-view main #reader .reader-ingredient-list label{min-height:2.75rem}
+}
