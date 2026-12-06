@@ -68,19 +68,58 @@ function read(r){
  const ingredients=N('section');ingredients.className='reader-ingredients reader-panel';
  const ingHeading=N('h2','Ingredients');ingHeading.id='recipe-ingredients-title';ingredients.setAttribute('aria-labelledby',ingHeading.id);
  ingredients.append(ingHeading);
- let group=null,list=null;
- for(const i of r.ingredients){
-  if(!list||group!==i.group){group=i.group;if(group)ingredients.append(N('h3',group));list=N('ul');list.className='reader-ingredient-list';ingredients.append(list);}
-  const li=N('li'),label=N('label'),check=N('input');check.type='checkbox';
-  label.append(check,N('span',i.text));li.append(label);list.append(li);
-  check.onchange=()=>li.classList.toggle('is-checked',check.checked);
+ const mapped=ready(r)?RecipeSteps.map(r):{links:[],ordered:[],unmatched:r.ingredients.map((_,i)=>i),hasLinks:false,curated:false};
+ const ingredientBody=N('div');ingredientBody.className='reader-ingredient-body';
+ let cookingOrder=mapped.hasLinks,active=-1;
+ const controls=N('div');controls.className='reader-ingredient-order';
+ const orderedBtn=button('Cooking order',()=>{cookingOrder=true;renderIngredients();});
+ const originalBtn=button('Original order',()=>{cookingOrder=false;renderIngredients();});
+ orderedBtn.type=originalBtn.type='button';controls.append(orderedBtn,originalBtn);
+ if(mapped.hasLinks)ingredients.append(controls);
+ const guide=N('p',mapped.hasLinks?'Tap a direction to highlight ingredients. Step links are a guide; follow the original directions.':'Ingredients are shown in their original order.');guide.className='reader-step-guide';
+ ingredients.append(guide,ingredientBody);
+ const rows=r.ingredients.map(i=>{const li=N('li'),label=N('label'),check=N('input');check.type='checkbox';label.append(check,N('span',i.text));li.append(label);check.onchange=()=>li.classList.toggle('is-checked',check.checked);return li;});
+ function group(indices,name,source){
+  if(!indices.length)return;
+  if(name)ingredientBody.append(N('h3',name));
+  const ul=N('ul');ul.className='reader-ingredient-list';
+  for(const i of indices){const li=rows[i];li.querySelector('.reader-source-group')?.remove();if(source&&r.ingredients[i].group){const s=N('small',r.ingredients[i].group);s.className='reader-source-group';li.querySelector('label').append(s);}ul.append(li);}
+  ingredientBody.append(ul);
  }
- if(!r.ingredients.length)ingredients.append(N('p','Ingredients not yet captured.'));
- if(r.ingredients.length){const reset=button('Reset ingredient checks',()=>{for(const c of ingredients.querySelectorAll('input[type=checkbox]')){c.checked=false;c.closest('li').classList.remove('is-checked');}});reset.className='reader-reset';ingredients.append(reset);}
+ function renderIngredients(){
+  ingredientBody.replaceChildren();orderedBtn.setAttribute('aria-pressed',String(cookingOrder));originalBtn.setAttribute('aria-pressed',String(!cookingOrder));
+  if(!rows.length){ingredientBody.append(N('p','Ingredients not yet captured.'));return;}
+  if(cookingOrder){mapped.ordered.forEach((a,s)=>group(a,'Step '+(s+1)+' · First use',true));group(mapped.unmatched,'Not linked to a step',true);}
+  else{let name=null,a=[];for(let i=0;i<rows.length;i++){const g=r.ingredients[i].group||null;if(a.length&&g!==name){group(a,name,false);a=[];}name=g;a.push(i);}group(a,name,false);}
+ }
+ renderIngredients();
+ if(rows.length){const reset=button('Reset ingredient checks',()=>{for(const li of rows){li.querySelector('input').checked=false;li.classList.remove('is-checked');}});reset.className='reader-reset';ingredients.append(reset);}
  const method=N('section');method.className='reader-method reader-panel';
  const methodHeading=N('h2','Directions');methodHeading.id='recipe-directions-title';method.setAttribute('aria-labelledby',methodHeading.id);method.append(methodHeading);
- if(ready(r)){const ol=N('ol');ol.className='reader-steps';for(const s of r.instructions)ol.append(N('li',s));method.append(ol);if(!r.instructions.length)method.append(N('p','Directions not yet captured.'));}
- else{const notice=N('p',r.notice||'Draft awaiting review.');notice.className='reader-draft';method.append(notice);}
+ const status=N('p');status.className='reader-step-status';status.setAttribute('role','status');const stepViews=[];
+ function select(s){
+  active=active===s?-1:s;const linked=new Set(mapped.links[active]||[]);
+  rows.forEach((li,i)=>li.classList.toggle('is-step-match',linked.has(i)));
+  stepViews.forEach((v,i)=>{const on=i===active;v.b.setAttribute('aria-pressed',String(on));v.li.classList.toggle('is-active-step',on);v.details.hidden=!on;});
+  status.textContent=active<0?'All ingredients shown.':'Step '+(active+1)+': '+(linked.size?linked.size+' linked ingredients.':'No ingredient links found; check directions.');
+ }
+ if(ready(r)){
+  const ol=N('ol');ol.className='reader-steps';
+  if(mapped.hasLinks){const p=N('p','Tap a step to see its ingredients.');p.className='reader-step-guide';method.append(p,status);}
+  for(const [s,instruction] of r.instructions.entries()){
+   const li=N('li');
+   if(mapped.hasLinks){
+    const b=button(instruction,()=>select(s));b.type='button';b.className='reader-step-button';b.setAttribute('aria-pressed','false');
+    const details=N('div');details.className='reader-step-ingredients';details.hidden=true;details.id='recipe-step-ingredients-'+s;b.setAttribute('aria-controls',details.id);
+    const a=mapped.links[s]||[];
+    if(a.length){details.append(N('strong','Ingredients for this step'),N('p','Original recipe amounts — a step may use only part of an ingredient.'));const ul=N('ul');for(const i of a)ul.append(N('li',r.ingredients[i].text+(r.ingredients[i].group?' · '+r.ingredients[i].group:'')));details.append(ul);}
+    else details.append(N('p','No ingredient links found for this step. Check the original directions.'));
+    li.append(b,details);stepViews.push({li,b,details});
+   }else li.textContent=instruction;
+   ol.append(li);
+  }
+  method.append(ol);if(!r.instructions.length)method.append(N('p','Directions not yet captured.'));
+ }else{const notice=N('p',r.notice||'Draft awaiting review.');notice.className='reader-draft';method.append(notice);}
  const side=N('aside');side.className='reader-side';
  const media=N('section');media.className='reader-panel reader-media';const photo=RecipeMedia.figure(r);media.append(photo);
  const edit=N('details');edit.className='reader-photo-settings';edit.append(N('summary','Manage recipe photo'),photoEditor(r,photo));media.append(edit);side.append(media);

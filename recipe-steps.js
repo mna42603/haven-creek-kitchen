@@ -1,0 +1,38 @@
+'use strict';
+const RecipeSteps=(()=>{
+const curated={"homemade-hamburger-helper":{"ingredients":["1 lb ground beef or ground turkey","½ cup diced onions","1 tbsp butter (optional)","2 cups milk","1 cup cold water","2 cups uncooked elbow macaroni","½ tsp sugar","1 tsp salt or seasoning salt","¼ tsp black pepper","¾ tsp oregano","¾ tsp parsley","¾ tsp garlic powder","½ tsp chili powder","1 tsp paprika","2 cups shredded cheddar cheese"],"steps":["Brown meat with onion in a skillet and drain the fat.","Stir in milk, water, dry pasta and seasonings. Bring to a boil, then cover and simmer about 10 minutes until pasta is tender.","Take off the heat, stir in cheddar and let stand until thickened."],"links":[[0,1],[3,4,5,6,7,8,9,10,11,12,13],[14]]},"best-banana-muffins":{"ingredients":["4 large, very ripe bananas, mashed","1 egg, lightly beaten","½ cup sugar","⅓ cup melted butter","1½ cups all-purpose flour","1 tsp baking powder","1 tsp baking soda","½ tsp salt","½ cup all-purpose flour","¼ cup brown sugar","½ stick cold butter (57 g)","¼ tsp cinnamon"],"steps":["Heat the oven to 350°F. Grease two standard muffin pans.","Mix bananas, egg, sugar and butter. Separately combine flour, baking powder, soda and salt.","Fold wet and dry mixtures together briefly. Divide into 24 wells.","If desired, combine the topping ingredients into crumbs and sprinkle over batter. Bake about 20 minutes, until the tops spring back."],"links":[[],[0,1,2,3,4,5,6,7],[],[8,9,10,11]]},"arugula-corn-salad":{"ingredients":["6 cups baby arugula, lightly packed (about 5 oz or 142 g)","4 ears fresh corn, cooked and cut from the cob","1 tsp butter (salted preferred)","⅓ cup pine nuts","Juice of ½ lemon, more to taste","2–3 tbsp extra-virgin olive oil, more to taste","½ cup shaved or grated Parmesan (Parmigiano Reggiano preferred)","Flaky sea salt, to taste","Freshly ground black pepper, to taste"],"steps":["Remove cooked corn kernels from the cobs. Toast pine nuts in butter over low heat and let cool.","Toss arugula with lemon juice, olive oil and seasonings. Add corn, Parmesan and pine nuts just before serving."],"links":[[1,3,2],[0,4,5,7,8,1,6,3]]},"baked-homemade-meatballs":{"ingredients":["2 lb grass-fed ground beef (85–90% lean preferred)","2 large eggs (farm eggs preferred)","2 tbsp coconut flour","¼ cup freshly grated Parmigiano Reggiano","2 garlic cloves, minced","1 tbsp Italian herb blend","1 tsp oregano","2 tsp fine sea salt","¼ tsp ground black pepper","1 tsp cracked fennel seed","¼ tsp red pepper flakes (optional)"],"steps":["Heat oven to 375°F and line two trays with parchment.","Mix the ingredients, form balls of about two tablespoons each, and space them on the trays.","Bake 18–20 minutes, or until centers register 160°F."],"links":[[],[0,1,2,3,4,5,6,7,8,9,10],[]]},"best-paleo-pancakes":{"ingredients":["½ cup almond flour","⅓ cup tapioca flour","¼ cup coconut flour","½ tsp baking soda","¼ tsp salt","4 large eggs","¼ cup almond milk","1 tbsp honey or maple syrup","1 tsp white wine vinegar","1 tsp vanilla extract","Ghee, butter or coconut oil to coat the skillet"],"steps":["Combine dry ingredients and wet ingredients separately, then whisk together.","Lightly grease a hot griddle and portion into 3–4-inch pancakes.","Cook 2–3 minutes on the first side and 1–2 minutes after flipping."],"links":[[0,1,2,3,4,5,6,7,8,9],[10],[]]},"best-ever-guacamole":{"ingredients":["3 large ripe Hass avocados","½ small yellow onion, finely diced (red onion alternative)","2 Roma tomatoes, diced","3 tbsp finely chopped fresh cilantro","1 jalapeño, seeded and finely diced (adjust to taste)","2 garlic cloves, minced","Juice of 1 fresh lime","½ tsp sea salt"],"steps":["Scoop the avocado flesh into a bowl and roughly mash it.","Mix in diced onion, tomatoes, cilantro, jalapeño, garlic, lime and salt. Adjust to taste."],"links":[[0],[1,2,3,4,5,6,7]]}};
+const plural={onions:'onion',eggs:'egg',tomatoes:'tomato',potatoes:'potato',bananas:'banana',avocados:'avocado',cloves:'clove',carrots:'carrot',peppers:'pepper',seeds:'seed',nuts:'nut',chips:'chip',beans:'bean',berries:'berry',jalapenos:'jalapeno',apples:'apple',mushrooms:'mushroom',noodles:'noodle',fillets:'fillet',lemons:'lemon',limes:'lime',scallops:'scallop',dates:'date',raisins:'raisin'};
+const tokens=s=>(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z]+/g)||[]).map(w=>plural[w]||w);
+const norm=s=>tokens(s).join(' ');
+const alias={'ground beef or ground turkey':['meat','ground meat','ground beef','ground turkey'],'ground beef':['beef','ground meat'],'ground turkey':['turkey','ground meat'],'elbow macaroni':['dry pasta','pasta','macaroni'],'cheddar cheese':['cheddar'],'all purpose flour':['flour'],'soft white wheat flour':['flour'],'fresh milled flour':['flour'],'vanilla extract':['vanilla'],'baking soda':['soda'],'black pepper':['pepper'],'fine sea salt':['salt'],'flaky sea salt':['salt'],'sea salt':['salt'],'salt or seasoning salt':['salt','seasoning salt'],'extra virgin olive oil':['olive oil'],'roma tomato':['tomato'],'yellow onion':['onion'],'red onion':['onion'],'hass avocado':['avocado'],'parmigiano reggiano':['parmesan'],'heavy cream':['cream'],'cocoa powder':['cocoa'],'apple cider':['cider'],'garlic clove':['garlic']};
+const prep=/^(?:freshly |fresh |finely |coarsely |ground |chopped |diced |minced |grated |shredded |sliced |softened |melted |cold |warm |large |small |medium |ripe |raw |cooked |uncooked |pitted |peeled |unsalted |salted |heaping |packed |dried |baby |boiled |milled )+/;
+function names(i){
+ let s=i.ingredient||String(i.text||'').replace(/\([^)]*\)/g,'').split(/[;,]/)[0];
+ if(!i.ingredient&&/\b(?:sauce|topping|dressing|filling)\s*:/i.test(s))return [];
+ if(!i.ingredient)s=s.replace(/^\s*(?:heaping\s+)?[\d\s./½⅓⅔¼¾⅛⅜⅝⅞–—-]+/i,'').replace(/^(?:cups?|tbsp|tsp|tablespoons?|teaspoons?|lbs?|pounds?|oz|ounces?|grams?|g|kg|ml|liters?|sticks?|cans?|pinch|dash|ears?)\b\s*/i,'');
+ const n=norm(s.replace(/\([^)]*\)/g,'').replace(/\b(?:to taste|as needed|for garnish|for topping|for serving|optional|divided|adjust as needed)\b.*$/i,'')),c=n.replace(prep,'').trim();
+ return [...new Set([n,c,...(alias[n]||[]),...(alias[c]||[])])].filter(v=>v&&!/^(ingredient|mixture|sauce|topping|seasoning|spice|batter)$/.test(v));
+}
+function infer(r){
+ const ns=r.ingredients.map(names);
+ return r.instructions.map(step=>{
+  const w=tokens(step),hits=[];
+  ns.forEach((arr,i)=>arr.forEach(n=>{const a=n.split(' ');for(let p=0;p<=w.length-a.length;p++)if(a.every((v,j)=>v===w[p+j]))hits.push({i,p,end:p+a.length,n});}));
+  const selected=[];
+  for(const p of [...new Set(hits.map(h=>h.p))].sort((a,b)=>a-b)){
+   const local=hits.filter(h=>h.p===p),end=Math.max(...local.map(h=>h.end)),best=local.filter(h=>h.end===end);
+   if(new Set(best.map(h=>h.i)).size!==1)continue;
+   const h=best[0];
+   if(hits.some(o=>o.i!==h.i&&o.p<=h.p&&o.end>=h.end&&o.end-o.p>h.end-h.p))continue;
+   if(!h.n.includes(' ')&&ns.some((arr,i)=>i!==h.i&&arr.some(n=>n.split(' ').includes(h.n))))continue;
+   if(!selected.includes(h.i))selected.push(h.i);
+  }return selected;
+ });
+}
+function map(r){
+ const e=curated[r.id],verified=!!e&&JSON.stringify(e.ingredients)===JSON.stringify(r.ingredients.map(i=>i.text))&&JSON.stringify(e.steps)===JSON.stringify(r.instructions);
+ const links=verified?e.links.map(a=>a.slice()):infer(r),seen=new Set(),ordered=links.map(a=>a.filter(i=>{if(seen.has(i))return false;seen.add(i);return true;}));
+ return {links,ordered,unmatched:r.ingredients.map((_,i)=>i).filter(i=>!seen.has(i)),hasLinks:seen.size>0,curated:verified};
+}
+return {map};
+})();
