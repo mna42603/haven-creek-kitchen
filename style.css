@@ -11,3 +11,7 @@ footer{background:var(--deep);color:var(--paper);margin-top:2rem;padding:1.5rem 
 @media(max-width:36rem){.brand{gap:.6rem}.brand-text{padding-left:.6rem}.brand .eyebrow{letter-spacing:.03em}.brand strong{font-size:1.35rem}}
 
 html{background:var(--paper);color:var(--ink)}header{padding:1rem max(1rem,calc((100% - 46rem)/2))}.scan-header{padding-top:1.3rem}.scan-header .eyebrow{color:#e8dfc9;letter-spacing:.1em;font-size:.75rem;font-weight:700}.scan-header h1{color:var(--paper);font-size:2.4rem;margin:.25rem 0}.scan-header p{margin:.25rem 0;color:#e8dfc9}section{background:#fffdf7;border-color:var(--line)}.notice{background:var(--wool)}a{color:var(--creek)}.button{display:inline-block}.primary{background:var(--clay);color:white}.primary:hover{background:#813719}.brand .eyebrow{color:#e8dfc9}
+
+/* Compact scanner controls */
+main{max-width:52rem;padding:.65rem .9rem}main section{padding:.75rem;margin:.5rem 0}main h2{margin:.15rem 0 .4rem}main p{margin:.3rem 0 .5rem}main label{margin:.45rem 0}main input,main select,main textarea{padding:.5rem}main button,main .button{min-height:2.75rem}main .notice{padding:.65rem}footer{padding:.75rem;margin-top:1rem}
+@media(max-width:40rem){main{padding:.5rem .7rem}main section{padding:.6rem}main input,main select,main textarea{font-size:1rem}}
