@@ -8,7 +8,12 @@
     "status": "draft",
     "ingredients": [],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Baked by an Introvert",
+    "notes": [
+      "Source https://www.bakedbyanintrovert.com/whole-wheat-english-muffins/ . Active dry yeast may replace instant with longer rise. Source storage airtight up to 5 days room temperature or refrigerator; freeze wrapped up to 3 months, thaw overnight in fridge and toast. Separate recipe from fresh-milled English muffins #066."
+    ],
+    "family_story": null
   },
   {
     "id": "almond-date-chocolate-energy-balls",
@@ -55,7 +60,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Distinct from existing peanut butter powerballs."
+    ],
+    "family_story": null
   },
   {
     "id": "angel-food-cake-fresh-milled-flour",
@@ -114,7 +124,12 @@
       "Whip to medium-stiff peaks; gently fold in flour mixture without overmixing.",
       "Spoon into ungreased tube pan. Bake 40–45 minutes; avoid opening oven early.",
       "Invert pan on suitable rack/support and cool 1–2 hours before removing. Serve plain or topped as desired."
-    ]
+    ],
+    "attribution": "Fresh Milled Mama",
+    "notes": [
+      "Source 70 minutes excludes cooling. Optional strawberries and whipped cream, ganache, caramelized bananas, berries, ice cream, Nutella or trifle."
+    ],
+    "family_story": null
   },
   {
     "id": "apple-coffee-cake-fresh-milled-flour",
@@ -273,7 +288,12 @@
       "Layer half batter, half crumble, remaining batter, remaining crumble.",
       "Bake 35–45 minutes to 200°F center. Metal pan may take 35 minutes, glass closer to 45.",
       "Whisk powdered sugar and 1 tbsp cider, thin as needed; drizzle over cake."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Duplicate printed egg and vanilla lines are treated as printing duplicates because instructions specify singular egg and vanilla once. Double for 9×13. Source storage covered 1–3 days at room temperature or freeze cooled slices up to 3 months."
+    ],
+    "family_story": null
   },
   {
     "id": "arugula-corn-salad",
@@ -349,7 +369,13 @@
     "instructions": [
       "Remove cooked corn kernels from the cobs. Toast pine nuts in butter over low heat and let cool.",
       "Toss arugula with lemon juice, olive oil and seasonings. Add corn, Parmesan and pine nuts just before serving."
-    ]
+    ],
+    "attribution": "Chris Scheuer",
+    "notes": [
+      "Farm kitchen suggestion: use freshly harvested sweet corn and baby arugula when in season.",
+      "Original author prefers Maldon flaky sea salt, salted butter and Parmigiano Reggiano. The referenced microwave corn method was not included in the printout."
+    ],
+    "family_story": null
   },
   {
     "id": "baked-cod-in-coconut-lemon-cream-sauce",
@@ -408,7 +434,13 @@
       "Whisk coconut milk, lemon juice and zest, garlic, Dijon, cumin, turmeric and optional pepper flakes.",
       "Pour sauce evenly over fish; bake 18–20 minutes until opaque, flakes easily and reaches 145°F.",
       "Rest a couple minutes, garnish with parsley and serve."
-    ]
+    ],
+    "attribution": "Luna — Crispy Savors",
+    "notes": [
+      "Source https://crispysavors.com/baked-cod-in-coconut-lemon-cream-sauce/ ; lower portion of step 2 obscured, placement in dish inferred. Original nutrition preserved. Optional turmeric selected, flakes optional.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "baked-homemade-meatballs",
@@ -499,7 +531,16 @@
       "Heat oven to 375°F and line two trays with parchment.",
       "Mix the ingredients, form balls of about two tablespoons each, and space them on the trays.",
       "Bake 18–20 minutes, or until centers register 160°F."
-    ]
+    ],
+    "attribution": "Julie Berhorst",
+    "notes": [
+      "Original fennel note: crack seeds with a knife, mortar and pestle or spice grinder; mortar and pestle is preferred for ease and safety.",
+      "Wet hands with cold water as needed to prevent sticking when rolling; wash hands and clean surfaces after handling raw meat.",
+      "Ground lamb variation: substitute equal weight of ground lamb; cook to 160°F. Not original recipe.",
+      "Freezer meal prep (farm addition): cool cooked meatballs promptly, freeze individually on a tray and transfer to a sealed freezer container; reheat to 165°F. Refrigerate leftovers within 2 hours at 40°F or below and use within 3–4 days.",
+      "Source yield 36–40 meatballs; nutrition section lists yield 8 and serving size 1 without a weight. Approximate 4–5 meatballs per serving if dividing batch into eight portions."
+    ],
+    "family_story": null
   },
   {
     "id": "banana-bread-walnuts",
@@ -574,7 +615,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Distinct from banana muffins."
+    ],
+    "family_story": null
   },
   {
     "id": "banana-walnut-coconut-flour-muffins",
@@ -649,7 +695,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Distinct gluten-free muffin formula."
+    ],
+    "family_story": null
   },
   {
     "id": "best-banana-muffins",
@@ -748,7 +799,15 @@
       "Mix bananas, egg, sugar and butter. Separately combine flour, baking powder, soda and salt.",
       "Fold wet and dry mixtures together briefly. Divide into 24 wells.",
       "If desired, combine the topping ingredients into crumbs and sprinkle over batter. Bake about 20 minutes, until the tops spring back."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Very ripe bananas provide sweetness; original recipe allows additional sugar if desired.",
+      "Optional nuts or chocolate may be added to dry ingredients; quantities not specified.",
+      "User confirmed the approximate yield is 24 muffins in two standard 12-cup tins.",
+      "Baking duration is approximate; preparation and total times unspecified."
+    ],
+    "family_story": null
   },
   {
     "id": "best-bread-machine-bread",
@@ -802,7 +861,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Machine capacity not specified."
+    ],
+    "family_story": null
   },
   {
     "id": "best-corn-bread",
@@ -877,7 +941,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Proposed missing units: cups for cornmeal and oil; pan size unspecified. Confirm."
+    ],
+    "family_story": null
   },
   {
     "id": "best-ever-guacamole",
@@ -946,7 +1015,14 @@
     "instructions": [
       "Scoop the avocado flesh into a bowl and roughly mash it.",
       "Mix in diced onion, tomatoes, cilantro, jalapeño, garlic, lime and salt. Adjust to taste."
-    ]
+    ],
+    "attribution": "Lisa Bryan",
+    "notes": [
+      "Original author recommends large avocados; add one more if only small avocados are available.",
+      "Freshly squeezed lime juice preferred over bottled.",
+      "Refrigerate promptly at 40°F or below; press food-safe wrap against surface to reduce browning. Best served fresh."
+    ],
+    "family_story": null
   },
   {
     "id": "best-paleo-pancakes",
@@ -1037,7 +1113,17 @@
       "Combine dry ingredients and wet ingredients separately, then whisk together.",
       "Lightly grease a hot griddle and portion into 3–4-inch pancakes.",
       "Cook 2–3 minutes on the first side and 1–2 minutes after flipping."
-    ]
+    ],
+    "attribution": "Lisa Bryan",
+    "notes": [
+      "Original recipe note: use a pancake pen or batter dispenser for evenly shaped pancakes.",
+      "Original recipe note: use superfine almond flour made from blanched almonds.",
+      "Original recipe note: vinegar helps make the pancakes fluffy; other varieties of vinegar may be substituted.",
+      "Original recipe note: double the recipe and freeze leftover pancakes for meal preparation; reheat in a toaster or microwave.",
+      "Farm kitchen suggestion: use fresh farm eggs and serve with seasonal berries, local honey or pure maple syrup.",
+      "Printed prep time is 10 minutes, cook time 5 minutes, and total time 20 minutes; values preserved as printed despite the discrepancy. Cooking time per pancake remains unchanged when scaling the batch."
+    ],
+    "family_story": null
   },
   {
     "id": "best-vegan-queso",
@@ -1171,7 +1257,20 @@
       "Reserve ¼ cup of the chopped pickled jalapeños, the optional tomatoes and green chiles, and the cilantro garnish. Combine the remaining ingredients in a high-speed blender, starting with 1 teaspoon salt. Blend until completely smooth.",
       "If the blender does not heat the mixture, transfer it to a saucepan. Warm over medium-low heat, stirring constantly until the desired consistency is reached.",
       "Adjust salt to taste. Transfer to a serving bowl and stir in the reserved jalapeños and optional drained tomatoes and green chiles. Garnish with fresh cilantro and serve."
-    ]
+    ],
+    "attribution": "Cheryl Malik",
+    "notes": [
+      "Equipment: high-speed blender; saucepan if needed.",
+      "Printed preparation and cooking times assume potatoes are already boiled and cashews are ready to blend; do not include overnight soaking or boiling potatoes. If soaking overnight, refrigerate cashews during soaking.",
+      "Original substitution: chicken broth may replace vegetable broth if not strictly vegan.",
+      "Original substitution: replace potato with 1 cup mashed steamed cauliflower for the author's Paleo variation. Correction: this substitution alone does not make the recipe nightshade-free because chiles, jalapeños and optional tomatoes remain.",
+      "Original reheating suggestion: add unsweetened almond milk if too thick; reheat on stovetop or in microwave.",
+      "FOOD SAFETY — revised guidance: refrigerate promptly in an airtight container at 40°F or below and use within 3–4 days. Reheat leftovers to 165°F. References: https://extension.illinois.edu/food-safety/leftovers and https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely .",
+      "Original storage/reheat instructions retained for provenance only, superseded by corrected guidance: refrigerate up to 5 days and reheat until just heated through.",
+      "Original nutrition estimates reflect 1 of 12 servings using listed ingredients; values may vary by ingredients and brands. For serving weight, divide the net weight of the finished recipe (excluding container) by 12.",
+      "Farm kitchen serving suggestion: tortilla chips, fresh garden vegetables, tacos or baked potatoes."
+    ],
+    "family_story": null
   },
   {
     "id": "better-than-olive-garden-alfredo-sauce",
@@ -1244,7 +1343,13 @@
       "Add Parmesan and simmer 8–10 minutes until smooth and thickened.",
       "Add mozzarella and stir frequently until smooth.",
       "Cook angel hair according to package (source 3–5 minutes); spoon sauce over pasta."
-    ]
+    ],
+    "attribution": "Parkers Mom — Food.com",
+    "notes": [
+      "Source Food.com recipe 141983, submitted October 20, 2005, photo by run for your life; printout page 1 of 2 contains complete primary method. Missing page may contain extra notes/nutrition. Chicken, shrimp or crab optional additions. Reusable sauce; pasta listed as serving option.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "bread-machine-rolls",
@@ -1298,7 +1403,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Source handwritten; machine settings and yield not specified."
+    ],
+    "family_story": null
   },
   {
     "id": "brown-bread-fresh-milled-flour",
@@ -1388,7 +1498,12 @@
       "Place on parchment-lined sheet, wet tops, press oats on, lightly oil and cover.",
       "Rise until almost doubled, 45–90 minutes. Preheat 350°F.",
       "Bake 25–35 minutes until center reaches 190°F. Cool on rack at least 20 minutes before slicing."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source storage: wrapped at room temperature 3–4 days, freeze 4–6 months. Preserve gram weights; times vary by dough."
+    ],
+    "family_story": null
   },
   {
     "id": "brown-butter-brownies-fresh-milled-flour",
@@ -1471,7 +1586,12 @@
       "Mix in dry ingredients without overmixing; optional additional chips or nuts.",
       "Spread in pan, bake 20–30 minutes (8×8: 30–40 minutes) until toothpick comes out clean and edges start to pull away.",
       "Cool about 1 hour before cutting."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Preserve source melted chocolate method, cooling time and both pan sizes."
+    ],
+    "family_story": null
   },
   {
     "id": "carrot-ginger-zucchini-soup",
@@ -1586,7 +1706,13 @@
       "Turn off heat, add coconut milk and lemon juice.",
       "Purée with immersion blender; if using countertop blender, follow hot-liquid instructions and blend in batches.",
       "Warm gently, season and serve with artisan bread, crackers or pita chips."
-    ]
+    ],
+    "attribution": "Julie — The Simple Veganista",
+    "notes": [
+      "Keep vegan. Printed 30-minute total is retained although actual staged times can exceed it. Full-fat coconut milk selected; light or water sauté alternatives retained.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "cassava-pumpkin-pie-crust",
@@ -1640,7 +1766,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Title inferred from handwritten crust recipe; filling unspecified."
+    ],
+    "family_story": null
   },
   {
     "id": "chewy-chocolate-chip-granola-bars",
@@ -1714,7 +1845,12 @@
       "Combine oats, puffed wheat and salt; stir in honey mixture until coated.",
       "Once no longer hot to touch, stir in mini chips. Press firmly into lined pan using parchment.",
       "Chill 1 hour, cut into bars, wrap individually and store covered."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original single batch: 2 cups oats, 4 tbsp coconut oil, ¼ cup brown sugar, ⅓ cup honey, ½ tsp vanilla, 2 cups Rice Krispies, ½ tsp salt, ¼ cup chips, 8×8 pan, 12 bars. Family doubled printout specifically substitutes butter and wheat puffs; its copied directions still say coconut oil and rice cereal, corrected to match adapted ingredients. 9×13 pan is proposed adaptation; thickness/yield approximate. Source 25 min excludes chill. Honey not for infants under 12 months."
+    ],
+    "family_story": null
   },
   {
     "id": "chewy-double-chocolate-chip-cookies-fresh-milled-flour",
@@ -1801,7 +1937,12 @@
       "Mix in dry ingredients just until combined; fold in chips or nuts.",
       "Scoop onto parchment-lined sheet about 2 inches apart; bake 9–10 minutes.",
       "Cool on sheet briefly then transfer to rack."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source says flash freeze dough balls in refrigerator; corrected to freezer. Bake frozen at 350°F 10–12 minutes. Regular white flour alternative may need reduction to 2 cups."
+    ],
+    "family_story": null
   },
   {
     "id": "chicken-korma",
@@ -1953,7 +2094,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Kevin",
+    "notes": [
+      "Printed source references missing notes 1–6 (paste, almond butter, chili powder and spice alternatives). Whole-spice version retained; no ground-spice equivalents invented. Cayenne listed under tadka but not explicitly placed in visible method; add with sauce or tadka as a proposed option. Avocado oil proposed substitution. Source photo present."
+    ],
+    "family_story": null
   },
   {
     "id": "chicken-tikka-masala",
@@ -2192,7 +2338,15 @@
       "Simmer 5 minutes to combine flavors.",
       "Stir in lemon juice and garnish with cilantro.",
       "Serve hot with basmati rice and naan; roti also an original option."
-    ]
+    ],
+    "attribution": "Olivia — My Savory Twist",
+    "notes": [
+      "Original alternatives: 2 large boneless skinless chicken breasts instead of 4 thighs; butter instead of ghee; coconut milk instead of cream; oil and yogurt varieties unspecified. User selected thighs, full-fat Greek yogurt, ghee, avocado oil, heavy cream and mild Indian chili powder. Sugar optional.",
+      "Printed 70-minute total excludes marination; overnight preferred, minimum 1 hour refrigerated. Do not reuse raw marinade uncooked.",
+      "Original source title references Gordon Ramsay, but printed author is Olivia; no independent authentication claimed.",
+      "Refrigerate promptly at 40°F or below, use within 3–4 days and reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "cinnamon-donut-bread",
@@ -2309,7 +2463,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Honey can replace molasses; flour wording retained as soft white wheat."
+    ],
+    "family_story": null
   },
   {
     "id": "classic-chocolate-chip-cookies",
@@ -2405,7 +2564,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "King Arthur Baking",
+    "notes": [
+      "Draft: exact handwritten butter quantity needs confirmation; printed 8 tbsp retained as tentative amount. Avocado oil replacement for solid shortening changes spread; test and chill if needed. Original tips: GF measure-for-measure flour, bake thoroughly; mocha variation ½ tsp espresso powder; extra-large 5-inch cookies scant ⅓-cup portions 13–14 min unchilled or 17–18 min chilled; chill dough 24–48 hours for deeper toffee flavor, bake about 12 min. Times may change with oil adaptation."
+    ],
+    "family_story": null
   },
   {
     "id": "classic-pot-roast-with-carrots-and-onions",
@@ -2485,7 +2649,13 @@
       "Soften onions and carrots about 5 minutes; add thyme, beer and broth, scraping browned bits. Add tomato paste and bring to boil.",
       "Return roast and juices; cover and braise 2½–3 hours, turning halfway, until fork-tender.",
       "Break apart in juices, or after 2 hours slice across grain, return to pot and cook 30–60 minutes more. Serve with creamy mashed potatoes or herbed wide noodles."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "User confirmed 6 servings. Source says rinse roast and stand at room temperature an hour; do not rinse raw meat; keep refrigerated until preparation. Beef minimum 145°F with 3-minute rest; chuck typically needs substantially higher temperature for tenderness. Original timing range retained.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "cowboy-candy-candied-jalapenos",
@@ -2573,7 +2743,12 @@
       "Transfer peppers with slotted spoon into clean heat-safe containers; simmer syrup another 8–10 minutes. Cover peppers with hot syrup.",
       "Cool promptly and refrigerate at 40°F or below; use within a conservative 3–4 days or freeze. Do not use this formula for shelf-stable canning.",
       "For shelf-stable canning, follow the complete tested Ball Candied Jalapeños recipe and altitude-adjusted processing instructions at https://www.ballmasonjars.com/blog?cid=candied-jalapenos; do not combine formulas or improvise processing."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source printout explicitly claims 3-month refrigerator storage and water-bath processing 10 min half pints/15 min pints with altitude adjustments, but these claims were not independently validated for this specific formula; not recommended. Tested Ball formula separately linked, not reconstructed from incomplete excerpts. Keep vinegar concentration and processing as tested. Original flavor maturation suggestion one week refrigerated is not adopted because safe shelf life not established. Original source includes printed dish photo."
+    ],
+    "family_story": null
   },
   {
     "id": "cranberry-orange-scones-fresh-milled-flour",
@@ -2697,7 +2872,12 @@
       "Press to 1-inch-thick, 7–8-inch disk; cut 8 wedges. Leave together for softer edges or separate 1–2 inches for crisp edges.",
       "Brush with egg wash; bake 18–25 minutes until golden and cooked through. Cool on rack.",
       "Mix glaze and drizzle after cooling 10–15 minutes."
-    ]
+    ],
+    "attribution": "Grains In Small Places",
+    "notes": [
+      "Source https://grainsinsmallplaces.net/scones-made-with-fresh-milled-flour/ ; printed 2024-01-30. Store covered 2–3 days at room temperature; freeze unglazed up to 3 months. Replace Kamut with spelt/einkorn or use half hard/half soft wheat; red wheat also possible."
+    ],
+    "family_story": null
   },
   {
     "id": "creamy-salmon-corn-chowder",
@@ -2865,7 +3045,17 @@
       "Cook approximately 4 minutes, watching for color to lighten about three quarters of the way up the side.",
       "Flip with spatula and cook skin side down another approximately 4 minutes or until 145°F.",
       "Remove from pan."
-    ]
+    ],
+    "attribution": "Brandi Crawford",
+    "notes": [
+      "Original uses 1–1½ lb salmon, red and Yukon potatoes, any seafood/chicken/vegetable stock, fresh/frozen/canned corn, unspecified seafood seasoning. Approved wild-caught salmon at 1½ lb, Yukon Gold skin on, fresh corn preferred, seafood stock and Old Bay as primary choices.",
+      "Original suggested reserving ½–1 inch of bacon fat in pot; approved reduction to 1–2 tbsp. Bacon remains optional.",
+      "Original seasoning alternative: ½ tsp each smoked paprika, garlic powder and onion powder; author also likes Cajun seasoning. Potatoes may be peeled if preferred.",
+      "Add only enough broth to cover potatoes; too much makes chowder thin. Thin finished chowder with extra broth or cream if desired.",
+      "All three salmon cooking methods retained; oven preferred. Check 145°F in thickest part for each.",
+      "Refrigerate promptly at 40°F or below, use within 3–4 days and reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "creamy-sausage-gnocchi-soup",
@@ -2989,7 +3179,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "what_mollymade",
+    "notes": [
+      "Screenshot supplies ingredients only and directs to original website for method."
+    ],
+    "family_story": null
   },
   {
     "id": "creamy-tex-mex-sauce",
@@ -3071,7 +3266,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Alternative 2–3 tbsp taco seasoning instead of spices; refrigerate."
+    ],
+    "family_story": null
   },
   {
     "id": "crunchy-caramel-apple-pie",
@@ -3192,7 +3392,14 @@
       "Bake in a preheated 375°F oven 25 minutes; remove foil and bake another 25–30 minutes.",
       "Remove from oven, sprinkle with pecans and drizzle with caramel.",
       "Cool on wire rack; serve warm or at room temperature."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original suggests optionally transferring store-bought pie shell to your own 9-inch pie plate.",
+      "Original notes family may snack on apple slices, requiring more apples; Marsha prefers Golden Delicious and Fuji.",
+      "Bake time 50–55 minutes; prep and total time unspecified. Refrigerate leftovers promptly as a conservative storage practice."
+    ],
+    "family_story": null
   },
   {
     "id": "dairy-free-green-bean-casserole",
@@ -3293,7 +3500,12 @@
       "Sauté mushrooms in additional olive oil until softened; add garlic 1 minute.",
       "Combine beans, roux, mushrooms, dried onion, nutritional yeast and one can fried onions in casserole dish; season.",
       "Bake 20 minutes, stir, top with remaining fried onions and bake another 10 minutes (completion recovered in prior review)."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source caption: Green Bean Casserole for Thanksgiving 2017; image URL https://cygnetorganize.files.wordpress.com/2017/11/img_1020.jpg . Printout stops after step 7; final baking steps recorded from prior source review, not visible on scanned page. No can sizes specified. Dairy-free only with dairy-free ingredients; gluten-free if fried onions and other packaged products verified GF; vegan with vegetable broth. Fresh beans may need blanching to achieve desired tenderness. Refrigerate leftovers and use within 3–4 days."
+    ],
+    "family_story": null
   },
   {
     "id": "easy-one-pot-spicy-miso-ramen",
@@ -3462,7 +3674,15 @@
       "When vegetables are nearly tender, add ramen. Cook until chewy, turning off heat sooner if noodles cook very quickly. Add corn, reserved mushrooms, scallion greens and sesame seeds.",
       "Finish with additional chili oil and roasted nori if desired.",
       "Serve hot immediately."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original substitution: use water with one vegetable bouillon cube, or plain water with additional salt to taste.",
+      "Original substitution: gochujang or Korean chili paste can replace doubanjiang.",
+      "Farm kitchen suggestion: bok choy, Swiss chard or tender garden greens work well. Verify noodles, broth and chili paste are vegan.",
+      "The mushrooms and scallion greens in the toppings are reserved from the soup base, not additional quantities."
+    ],
+    "family_story": null
   },
   {
     "id": "easy-overnight-coffee-cake",
@@ -3523,7 +3743,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Brown sugar and cinnamon are listed but not placed in source directions; proposed sprinkle over rolls before butter. Verify capacity and proofing."
+    ],
+    "family_story": null
   },
   {
     "id": "einkorn-bourbon-chocolate-chip-cookies",
@@ -3612,7 +3837,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Two screenshots combined."
+    ],
+    "family_story": null
   },
   {
     "id": "english-muffins-fresh-milled-flour",
@@ -3689,11 +3919,16 @@
       "Preheat cast iron skillet to about 350°F for 15–20 minutes; dust with cornmeal or rice flour.",
       "Cook in batches about 7 minutes each side until dark golden and center 200°F. Wipe skillet between batches.",
       "Cool on rack, fork-split and toast."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source total excludes optional overnight rest; 14 min per batch. Store airtight 1–2 days room temperature or freeze cooled muffins 3–4 months. For tang add 1 tbsp sourdough starter or substitute buttermilk for milk."
+    ],
+    "family_story": null
   },
   {
     "id": "family-chocolate-cake",
-    "title": "Family Chocolate Cake",
+    "title": "Kathy Kirallah's Chocolate Cake with Chocolate Icing",
     "category": "Heritage desserts",
     "yield": "Yield not recorded",
     "servings": null,
@@ -3715,7 +3950,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Kathy Kirallah",
+    "notes": [
+      "Draft: original pan size, chocolate type, icing egg-white notation and exact icing mixing order not confirmed. Preserve original quantities and family attribution; use pasteurized egg white for uncooked icing if included. Suggested pan size must be tested; do not treat as confirmed. Refrigerate egg-containing frosting."
+    ],
+    "family_story": null
   },
   {
     "id": "kibey-family-formulas",
@@ -3769,11 +4009,16 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Handwritten ingredient formulas only. Wheat type, soaking, grinding, forming, cooking and precise small quantities need confirmation. Do not serve raw ground beef; cook to 160°F."
+    ],
+    "family_story": null
   },
   {
     "id": "family-pumpkin-bars",
-    "title": "Family Pumpkin Bars",
+    "title": "Shirley Reinhart-Jones’ Pumpkin Bars",
     "category": "Desserts",
     "yield": "Yield not recorded",
     "servings": null,
@@ -3865,11 +4110,16 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Shirley Reinhart-Jones",
+    "notes": [
+      "Applesauce version: substitute a 15-ounce jar of applesauce for pumpkin. Confirm handwritten sugar fraction if needed."
+    ],
+    "family_story": null
   },
   {
     "id": "family-pumpkin-rolls",
-    "title": "Family Pumpkin Rolls",
+    "title": "Kathy Kirallah's Pumpkin Rolls",
     "category": "Desserts",
     "yield": "1 roll, proposed 10 slices; bulk version 4 rolls",
     "servings": null,
@@ -3898,7 +4148,13 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Kathy Kirallah",
+    "notes": [
+      "Draft: leavening note appears soda corrected to powder; confirm. Bulk sugar deliberately preserved at 3½ cups; big can pumpkin size unconfirmed. Margin spice blend appears cinnamon, ginger, nutmeg, cloves, amounts uncertain. Single roll yield proposed; rolling/filling sequence reconstructed. Refrigerate cream cheese rolls.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "stuffed-grape-leaves-family",
@@ -3966,7 +4222,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Handwritten ingredient list only; confirm salt/mint amounts, garlic, rice preparation and cooking liquid/time. Ground meat filling must reach 160°F."
+    ],
+    "family_story": null
   },
   {
     "id": "feather-sponge-cake",
@@ -4055,7 +4316,12 @@
       "In a clean bowl beat whites until foamy, add cream of tartar and beat to glossy medium-stiff peaks. Fold into batter in 2–3 additions.",
       "Divide batter between pans, smooth tops. Bake 32–38 minutes until springy and toothpick clean.",
       "Cool in pans 10 minutes, loosen edges, turn out, remove parchment and cool completely before slicing each cake into two layers."
-    ]
+    ],
+    "attribution": "Haven Creek Farm",
+    "notes": [
+      "Original Haven Creek Farm printed card; lemon zest and tapioca starch selected, original orange/cornstarch alternatives retained. Reusable cake base."
+    ],
+    "family_story": null
   },
   {
     "id": "fell-off-the-wagon-apples",
@@ -4179,7 +4445,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Source suggests making a day ahead, refrigerating and reheating. Contains alcohol."
+    ],
+    "family_story": null
   },
   {
     "id": "fluffy-pumpkin-cheesecake-pie",
@@ -4240,7 +4511,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Signature appears to read Rose",
+    "notes": [
+      "Signature not confirmed."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-basil-pesto",
@@ -4302,7 +4578,15 @@
     "instructions": [
       "Coarsely pulse pine nuts and garlic. Add basil, salt and lemon juice.",
       "Blend in olive oil gradually, then Parmesan. Refrigerate promptly at 40°F or below for up to three days, or freeze. Do not home-can."
-    ]
+    ],
+    "attribution": "Stephanie Kay",
+    "notes": [
+      "FOOD SAFETY — supersedes the original storage instruction: refrigerate promptly for no more than 3 days or freeze for longer storage. Pack in freezer-safe containers with ½ inch headspace; label and freeze. No recommended home canning process exists for pesto.",
+      "Safety references: National Center for Home Food Preservation, Freezing Pesto: https://nchfp.uga.edu/how/freeze/vegetable/freezing-pesto/ ; Miscellaneous Canning FAQs: https://nchfp.uga.edu/faqs/miscellaneous-questions/category/faq-canning .",
+      "Farm kitchen suggestion: freeze individual portions in ice cube trays, then transfer frozen portions to airtight freezer containers. Use with pasta, pizza, dressings or sauces.",
+      "Original source storage recommendation, retained for provenance only (not approved safety guidance): refrigerate in a jar for up to 2 weeks or freeze in airtight containers or ice cube trays for up to 6 months."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-blueberry-danish",
@@ -4433,7 +4717,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Alternative braided Danish cake from rectangle with 2-inch strips."
+    ],
+    "family_story": null
   },
   {
     "id": "everyday-sandwich-bread-fresh-milled-flour",
@@ -4619,7 +4908,12 @@
       "Divide into two, using oil on hands/work surface if sticky; flatten and roll into taut loaves.",
       "Place in appropriately sized lined pans; cover 40–50 minutes until puffy. Preheat 350°F.",
       "Bake 30–40 minutes or until 190°F center; adjust for pan size. Remove from tins immediately; cool on rack at least 1 hour."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source header 25 minutes cook and 3h05 total conflicts with method 30–40 minutes; leave numeric cook and total null. Three pan-size formulas are mutually exclusive, not cumulative ingredients. Preserve medium formula 2 eggs, not mathematically scaled. Store airtight 2–3 days or freeze up to 4 months."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-flour-pop-tarts",
@@ -4764,7 +5058,12 @@
       "Brush bottom pieces with egg wash; add 1–2 tbsp chosen filling leaving ¼-inch border. Brush top pieces and place washed side down; crimp edges with fork, vent tops, brush remaining egg wash.",
       "Bake 15–19 minutes until golden. Cool 5 minutes on sheet, then completely on rack.",
       "Choose matching glaze, whisk thick and spreadable; spoon over pastries and allow about 1 hour to set. Enjoy fresh or freeze."
-    ]
+    ],
+    "attribution": "Grains In Small Places",
+    "notes": [
+      "Choose one filling/glaze pair, not both for full batch. Source 9×12 sheet yields nine 3×4 rectangles without rerolling; corrected to cut as many as possible and reroll or adjust dimensions, actual yield may differ. Spelt/einkorn or half hard/half soft wheat alternative; adjust water. Freeze iced cooled pastries after glaze sets 3–4 months; warm in toaster oven, not upright toaster."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-herbed-pizza-dough",
@@ -4839,7 +5138,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Jaclyn Gribble",
+    "notes": [
+      "Source social post dated Dec 3, 2021; To Try folder, not family tested."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-sourdough-batard",
@@ -4879,7 +5183,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Incomplete baking and bulk fermentation instructions; keep flagged."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-sourdough-sandwich-bread",
@@ -4947,7 +5256,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Source informal and adjusted by feel; confirm starter and pan size."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-croissants",
@@ -5029,7 +5343,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Salt unit missing; confirm grams before use."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-whipped-cream-icing",
@@ -5062,7 +5381,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Haven Creek Farm",
+    "notes": [
+      "Keep refrigerated."
+    ],
+    "family_story": null
   },
   {
     "id": "gluten-free-chocolate-walnut-cookies",
@@ -5157,7 +5481,12 @@
       "Stir in walnuts and chocolate chips.",
       "Scoop with 1½ tbsp scoop onto prepared sheet; bake 11–13 minutes.",
       "Cool and store in container allowing slight air flow to avoid overly soft cookies."
-    ]
+    ],
+    "attribution": "Jill — Simply Jillicious",
+    "notes": [
+      "Source prefers Guittard or Enjoy Life chips; confirm dairy-free and gluten-free labeling as appropriate. Original total 23 minutes retained, though prep plus cook is 22. No nutrition or additional notes visible."
+    ],
+    "family_story": null
   },
   {
     "id": "gluten-free-rolls",
@@ -5232,7 +5561,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Use certified gluten-free ingredients as needed."
+    ],
+    "family_story": null
   },
   {
     "id": "gordon-ramsay-style-shepherds-pie",
@@ -5270,7 +5604,13 @@
       "Boil potatoes in salted water about 15 minutes until tender; drain and mash with yolks, cream, butter, salt, pepper and Parmesan.",
       "Spread filling in oven-safe casserole; cover with mash and score surface with fork.",
       "Bake at proposed 375°F about 25 minutes until browned and center reaches 165°F. Garnish with parsley."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Printed title attributes recipe to Gordon Ramsay, actual author not identified or verified. Source lists red wine but directions mention apple cider vinegar; selected wine. Ingredients heavy cream vs directions half-and-half; selected cream. Printed 185°F appears Celsius error; proposed 375°F. Tomato purée and peas amounts standardized as estimates; source says small can and bag. Source also mentions tomato separately in step 4 with no quantity; use listed purée, no extra tomato invented. Original nutrition unverified.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "grain-free-pizza-crust",
@@ -5373,7 +5713,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Ingredient list only, no preparation, bake time or temperature."
+    ],
+    "family_story": null
   },
   {
     "id": "healthy-homemade-chocolate",
@@ -5426,7 +5771,12 @@
       "Mix until smooth; avoid adding water; use dry molds.",
       "Pour into molds or parchment-lined pan, allow to harden several hours or refrigerate.",
       "Unmold and enjoy."
-    ]
+    ],
+    "attribution": "Wellness Mama",
+    "notes": [
+      "Source https://wellnessmama.com/6764/homemade-chocolate/ ; inactive time 4 hours. Coconut oil alternative makes softer chocolate; refrigerate to set and store. Source mentions over a week room-temperature storage, but not independently validated for honey-containing mixture; refrigerate and use promptly or freeze. Honey not for infants under 12 months. No dietary or health claims verified. Reusable chocolate component."
+    ],
+    "family_story": null
   },
   {
     "id": "healthy-spinach-artichoke-dip",
@@ -5515,7 +5865,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Use coconut oil for dairy-free version; mayonnaise may contain eggs."
+    ],
+    "family_story": null
   },
   {
     "id": "homemade-chocolate-granola",
@@ -5613,7 +5968,15 @@
       "Bake for an additional 15 minutes.",
       "Remove from the oven and allow to rest for approximately 10 minutes before stirring in the chocolate chips.",
       "Cool completely for 1–2 hours before storing in an airtight container."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "The 55-minute total excludes the post-bake resting and cooling periods.",
+      "Chocolate chips should soften without melting completely.",
+      "The original printed recipe lists a 6-cup yield; actual yield has not been verified.",
+      "Haven Creek Farm adaptation; approved for private use but not yet kitchen-tested."
+    ],
+    "family_story": null
   },
   {
     "id": "homemade-hamburger-helper",
@@ -5732,7 +6095,13 @@
       "Brown meat with onion in a skillet and drain the fat.",
       "Stir in milk, water, dry pasta and seasonings. Bring to a boil, then cover and simmer about 10 minutes until pasta is tender.",
       "Take off the heat, stir in cheddar and let stand until thickened."
-    ]
+    ],
+    "attribution": "Divas Can Cook",
+    "notes": [
+      "The original author sometimes uses only ½ pound of ground meat. Butter is optional.",
+      "Additional food safety guidance, separate from the original recipe: ground beef should reach 160°F and ground turkey 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "homemade-mayonnaise-immersion-blender",
@@ -5786,7 +6155,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Use pasteurized egg and refrigerate promptly; raw egg in source."
+    ],
+    "family_story": null
   },
   {
     "id": "homemade-natural-cola-syrup",
@@ -5915,7 +6289,12 @@
       "Remove heat; add vanilla extract if using and citric acid or lemon to taste.",
       "Cool promptly, refrigerate in clean covered container. Make small batches; use within 3–4 days as conservative guidance or freeze portions.",
       "Mix 1 part syrup with 3–4 parts sparkling water, ice and optional citrus slice."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original claims two-week refrigeration and 1 tbsp vodka to prolong shelf life; not verified, omitted from recommended storage. Citric acid is for taste, not validated preservation; not shelf-stable. Keep alcohol-free. Culinary star anise only; no health claims."
+    ],
+    "family_story": null
   },
   {
     "id": "honey-and-maple-marshmallows",
@@ -5969,7 +6348,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Rooted in Truth",
+    "notes": [
+      "Source www.rootedintruth.net. Original suggests 9 × 13 pan for thicker marshmallows, sheet/bar pan for thinner, halving recipe, cookie-cutter shapes, scraps in warm drinks; for s'mores firm up first and avoid overheating. Syrup endpoint is proposed and not tested; original timing preserved as source note. Yield and safe storage duration unknown; do not claim extended shelf life. Honey not for infants under 12 months. No gut-health claim verified."
+    ],
+    "family_story": null
   },
   {
     "id": "hummus-sauce",
@@ -6030,11 +6414,16 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Extensionless source is PNG screenshot; refrigerate."
+    ],
+    "family_story": null
   },
   {
     "id": "ice-box-pudding-cake",
-    "title": "Ice Box Pudding Cake",
+    "title": "Aunt May’s Ice Box Pudding Cake",
     "category": "Desserts",
     "yield": "One 9-inch layered cake, 10–12 servings",
     "servings": null,
@@ -6070,7 +6459,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Aunt May",
+    "notes": [
+      "Keep refrigerated; do not freeze assembled. Reusable component IDs: feather-sponge-cake, vanilla-bavarian-cream, fresh-whipped-cream-icing."
+    ],
+    "family_story": null
   },
   {
     "id": "instant-pot-korean-ground-beef",
@@ -6211,7 +6605,14 @@
       "Place a pressure-safe rice pan on a trivet above meat; add rinsed rice, water and butter to the pan.",
       "Cook on high pressure for three minutes, wait nine minutes for natural release, then vent according to appliance instructions. Open only after depressurization.",
       "Fluff the rice and serve with beef and optional garnishes."
-    ]
+    ],
+    "attribution": "Sandy Clifton",
+    "notes": [
+      "Equipment: Instant Pot, trivet, 7 × 2½-inch pressure-cooker-safe rice pan, heat-resistant mitts or pan gripper.",
+      "Source lists 11 minutes cook time, 46 minutes total, 3 minutes programmed pressure cooking and 9 minutes natural pressure release; printed times preserved as reported.",
+      "Additional safety guidance: ground beef should reach 160°F and ground turkey 165°F. Follow appliance instructions and minimum liquid requirements."
+    ],
+    "family_story": null
   },
   {
     "id": "instant-pot-vegetable-beef-soup",
@@ -6317,7 +6718,13 @@
       "Use Sauté; brown beef with onion and garlic until beef reaches 160°F. Drain excess fat.",
       "Add stewed tomatoes and break up; stir in broth, vegetables, paste and seasoning; deglaze bottom.",
       "Close lid and cook at high pressure 4 minutes. Follow appliance manual for soup release; allow pressure to drop naturally if liquid sputters or foams. Open only fully depressurized. Check potatoes are tender."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original says quick release; safer release guidance added. Four minutes is pressure time only, not total. Observe pot fill limits and minimum liquid.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "irish-potato-candy",
@@ -6381,7 +6788,12 @@
       "Mix cream cheese, butter, sugar, coconut, vanilla and salt with paddle on low until smooth; scrape bowl. Cover and chill 1 hour.",
       "Scoop small tablespoon-sized rounds, about 75. Roll in cinnamon in a shallow bowl and place on parchment or wax paper.",
       "Cover and refrigerate until serving; serve chilled or briefly at cool room temperature."
-    ]
+    ],
+    "attribution": "Lisa Ruland",
+    "notes": [
+      "Source suggests refrigerated storage up to 1 week in airtight container; conservatively use within 3–4 days or freeze and thaw overnight in refrigerator. Do not leave out over 2 hours. Optional pine nut pieces for potato eyes, or equal parts sifted cocoa and cinnamon for coating. Source calorie estimate appears low for listed ingredients/yield; preserve unverified."
+    ],
+    "family_story": null
   },
   {
     "id": "lambert-rolls-ii",
@@ -6463,7 +6875,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Keep separate from Lambert Rolls original due to kneading differences."
+    ],
+    "family_story": null
   },
   {
     "id": "lamberts-rolls",
@@ -6538,7 +6955,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Original has speech-to-text errors; corrected obvious wording only."
+    ],
+    "family_story": null
   },
   {
     "id": "lazy-cake",
@@ -6612,7 +7034,12 @@
       "Stir chocolate sauce into crushed cookies.",
       "Transfer to greased large ring pan or parchment-lined large loaf pan with overhang. Freeze overnight, preferably 24 hours.",
       "Unmold, remove parchment, slice and serve frozen. Wrap remaining cake tightly and return to freezer."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Second page explicitly names lazy cake; user identified title. Yield not supplied; measure after preparation rather than invent serving count. Egg temperature correction; freezing does not kill all pathogens. Source attribution unknown."
+    ],
+    "family_story": null
   },
   {
     "id": "lebanese-bread-fresh-milled",
@@ -6666,7 +7093,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Handwritten two-page source; confirm yeast packet equivalence."
+    ],
+    "family_story": null
   },
   {
     "id": "lebanese-chicken-shawarma",
@@ -6774,7 +7206,12 @@
       "Oven: arrange on tray, drizzle with olive oil; bake at 390°F about 10 minutes then reduce to 350°F for about 20 minutes, turning every 10 minutes. Check 165°F.",
       "Pan: heat mild olive oil; cook on medium-high about 5 minutes, then low about 5 minutes or until 165°F.",
       "Serve in Lebanese flatbread wraps with chips, garlic sauce and spicy pickles."
-    ]
+    ],
+    "attribution": "Zaatar and Zaytoun",
+    "notes": [
+      "Ketchup is listed but absent from original marinade instructions; included as approved correction. Source suggests resting chicken 30 minutes out of fridge; not necessary, keep refrigerated until ready to cook. Separate future seven-spice and toum recipes proposed, not supplied here. Printed temperature pairs 200°C/390°F and 180°C/350°F retained as approximate."
+    ],
+    "family_story": null
   },
   {
     "id": "lemon-thumbprints",
@@ -6877,7 +7314,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Sally McKenney",
+    "notes": [
+      "Source description says dough must chill before shaping; a second short chill after shaping is useful. Raspberry, strawberry or apricot preserves may replace curd. Do not assume oven temperature or assembly sequence."
+    ],
+    "family_story": null
   },
   {
     "id": "light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon",
@@ -6993,7 +7435,14 @@
       "Cook garlic 30 seconds; stir in flour for 1 minute. Slowly whisk in milk and simmer until slightly thickened. Add Parmesan, lemon zest, lemon juice and tarragon.",
       "Return mushrooms, add pasta and toss. Add reserved pasta water as needed. Fold in scallops during last minute.",
       "Adjust seasoning and garnish with parsley and extra Parmesan."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original chef's note: add a final squeeze of lemon just before serving for brightest flavor.",
+      "Original pasta alternatives: fettuccine or spaghetti; original milk alternative: 2% milk.",
+      "Food safety: seafood should reach 145°F; scallops should be opaque and firm. Refrigerate leftovers promptly at 40°F or below, use within 3–4 days and reheat to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "maple-cinnamon-apple-crisp",
@@ -7077,7 +7526,12 @@
       "Heat oven to 350°F. Peel and chop the apples, then toss with the filling flour, cinnamon and syrup.",
       "Stir together the topping flour, oats, cinnamon and salt; mix in melted coconut oil and syrup to make crumbs.",
       "Spread apples in a 9 × 5-inch baking dish and cover with topping. Bake 40 minutes, then cool 20–30 minutes."
-    ]
+    ],
+    "attribution": "Taralynn",
+    "notes": [
+      "Original cinnamon amounts unusually strong but preserved. Approved separate milder variation: 2 tsp in filling, 1 tsp in topping; not independently tested. Keep vegan; gluten-free only when using verified gluten-free flour and oats. Original pan size retained; use sufficiently deep dish and avoid overflow."
+    ],
+    "family_story": null
   },
   {
     "id": "master-syrian-pastry-dough",
@@ -7131,7 +7585,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Original 5 lb flour/4 cups water yields a very stiff dough; retain as written, not a verified formula. Oil type, yeast type, rising time, yield and baking temperatures unknown. Reusable component for spinach, meat, cheese pies and future manakish; no automated dependency schema yet."
+    ],
+    "family_story": null
   },
   {
     "id": "ny-style-bagels-fresh-milled-flour",
@@ -7213,7 +7672,12 @@
       "Place on parchment-lined sheet, cover securely, refrigerate 6–24 hours.",
       "Bring water, malt and sugar to boil; preheat oven 425°F. Boil bagels in batches at heavy simmer 40 seconds per side.",
       "Add toppings while wet, return to lined sheet, bake 20–25 minutes until deep golden."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Best first day; keep unsliced a couple days or cool, slice and freeze. Source printed water bath 2 quarts/2000 g (approximate conversion)."
+    ],
+    "family_story": null
   },
   {
     "id": "paleo-cornbread-muffins",
@@ -7267,7 +7731,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Partial extraction; do not cook from this record until completed."
+    ],
+    "family_story": null
   },
   {
     "id": "peanut-butter-chocolate-chip-powerballs",
@@ -7340,7 +7809,10 @@
       "Add the chocolate chips and mix.",
       "Roll the mixture into balls.",
       "Freeze."
-    ]
+    ],
+    "attribution": null,
+    "notes": [],
+    "family_story": null
   },
   {
     "id": "perfect-all-butter-pie-crust",
@@ -7401,7 +7873,12 @@
       "Rest disc 5–10 minutes before rolling to 12-inch circle about ⅛ inch thick. Transfer gently to 9-inch pie plate without stretching.",
       "For single crust trim to about ½-inch overhang, tuck and crimp; for double crust fill pie, roll second disc, cover, trim and seal edges, cut steam vents.",
       "Optional: whisk egg yolk and cream and brush on top before venting. Bake according to linked filling recipe."
-    ]
+    ],
+    "attribution": "Simply Recipes",
+    "notes": [
+      "Source print date 9/19/2009, Simply Recipes Perfect Pie Crust. Partial almond-crust variation visible: 2 cups all-purpose flour, ½ cup ground blanched almonds/almond flour, 1 cup cold unsalted butter, 1 tsp salt; remaining amounts and steps unavailable, do not treat as complete. Two captured pages contain overlapping shaping guidance. Main all-butter formula complete; reusable component for sweet and savory pies; no standalone baking time specified."
+    ],
+    "family_story": null
   },
   {
     "id": "restaurant-quality-pizza-dough",
@@ -7448,11 +7925,16 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Source suggests parchment; check temperature rating."
+    ],
+    "family_story": null
   },
   {
     "id": "pineapple-slices",
-    "title": "Pineapple Slices",
+    "title": "Aunt Nancy's Pineapple Slices",
     "category": "Desserts",
     "yield": "Yield not recorded",
     "servings": null,
@@ -7486,7 +7968,13 @@
       "Divide dough into bottom and top crusts for 11 × 14-inch pan; spread filling over bottom and cover with second crust.",
       "Bake 350°F 45 minutes. Cool completely.",
       "Beat buttercream ingredients until spreadable; frost cooled pastry and cut into slices."
-    ]
+    ],
+    "attribution": "Amanda's Aunt Nancy",
+    "notes": [
+      "Family confirmed attribution, partial draining, 1 tbsp salt, double pastry crust and buttercream topping. Buttercream amounts and dough assembly are proposed reconstructions, not Aunt Nancy's exact written method. Original notes do not specify yield. Refrigerate egg-containing dessert promptly.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "pineapple-upside-down-cake",
@@ -7518,7 +8006,12 @@
       "Whisk flour, baking powder and salt separately. Alternate adding flour mixture and milk, beginning and ending with flour; mix just until combined.",
       "Spread batter over fruit. Bake 30 minutes, cover loosely with foil and bake another 15 minutes until toothpick mostly clean.",
       "Cool 10–15 minutes, invert carefully onto plate, cool enough to slice. Serve warm."
-    ]
+    ],
+    "attribution": "Sam Merritt",
+    "notes": [
+      "Original notes: low-fat or almond milk or pineapple juice may substitute; whole milk preferred for texture. Reader-reported 1:1 GF Cup4Cup substitution, not independently tested. Cover and refrigerate up to 3 days or freeze tightly wrapped for several weeks. Source nutrition retained."
+    ],
+    "family_story": null
   },
   {
     "id": "pita-bread-freshly-milled-wheat",
@@ -7578,7 +8071,12 @@
       "Preheat 450°F. Divide into portions slightly larger than golf ball; roll each to thin circle ⅛–¼ inch thick.",
       "Place on baking sheet or preheated stone, bake middle rack 2 minutes; flip, bake 2 more minutes.",
       "Transfer to towel-lined bowl and cover to soften; repeat."
-    ]
+    ],
+    "attribution": "Felicia Joscelyn / Grains and Grit",
+    "notes": [
+      "Source https://grainsandgrit.com/pita-bread/ May 13, 2022. Flour quantity is available amount, add only as needed. Original uses 2 tbsp salt, retained; scale recipe freely."
+    ],
+    "family_story": null
   },
   {
     "id": "pumpkin-pie-bars-fresh-milled-flour",
@@ -7687,7 +8185,12 @@
       "While crust bakes, mix filling ingredients until incorporated.",
       "Pour filling over warm crust; bake 25 minutes at 350°F, rotating midway if needed, until set and center reaches 160°F.",
       "Cool 1–2 hours, refrigerate within 2 hours; slice and serve plain or with whipped cream, powdered sugar or cinnamon."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source header cook time 25 minutes omits 20-minute crust bake; total listed 2h50 includes cooling but not full bake. Corrected cook time 45 minutes; total varies. Source suggests 5–7 days refrigerated, 4–6 months frozen; use refrigerated within 3–4 days or freeze."
+    ],
+    "family_story": null
   },
   {
     "id": "quick-and-easy-dinner-rolls",
@@ -7748,7 +8251,10 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [],
+    "family_story": null
   },
   {
     "id": "quick-and-easy-pizza-dough",
@@ -7795,7 +8301,10 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [],
+    "family_story": null
   },
   {
     "id": "ranch-seasoning-mix",
@@ -7849,7 +8358,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Dry mix to yogurt ratio and method missing. Do not assume entire batch is used."
+    ],
+    "family_story": null
   },
   {
     "id": "restaurant-teriyaki-sauce",
@@ -7921,7 +8435,12 @@
       "Dissolve cornstarch in cold water separately.",
       "When sauce simmers, whisk in slurry and continue heating until desired thickness.",
       "Add water to thin if necessary."
-    ]
+    ],
+    "attribution": "JuniperNW / Food.com",
+    "notes": [
+      "Original quantities retained. Optional reduced-sodium soy sauce, coconut aminos or gluten-free labeled tamari; flavor and salt levels differ. Refrigerate sealed and use within 3–4 days or freeze. Honey not for infants under 12 months."
+    ],
+    "family_story": null
   },
   {
     "id": "rye-gingerbread-cookies-for-molding",
@@ -8045,7 +8564,12 @@
       "Dust mold with equal parts cornstarch and cocoa; press firmly without wiggling. Trim designs and transfer to parchment-lined tray.",
       "Chill cut cookies 30 minutes. Bake at 325°F 10–15 minutes depending on size, until slightly springy in center.",
       "Cool on wire rack; glaze if desired. Store airtight up to 2 weeks as source suggests, if fully baked and dry."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original gram weights and strong spice blend retained. Optional glaze has no original formula. Rye contains gluten; not gluten-free."
+    ],
+    "family_story": null
   },
   {
     "id": "sausage-green-bean-potato-casserole",
@@ -8151,7 +8675,15 @@
       "Add drained green beans, mix and transfer to prepared dish.",
       "Cover with foil and bake 40 minutes or until potatoes are tender and casserole reaches 165°F.",
       "Remove carefully and serve."
-    ]
+    ],
+    "attribution": "Great Grub, Delicious Treats",
+    "notes": [
+      "Original calls for a gallon-size resealable bag and cooling cooked ingredients before adding; approved adaptation uses mixing bowl instead.",
+      "Fresh garden green beans may replace canned: trim, cut and blanch until crisp-tender, then drain before adding. This is a suggested adaptation, not source-tested.",
+      "Original oil was vegetable oil; source sausage option is smoked sausage. Use fully cooked kielbasa or ensure raw sausage is cooked safely before assembly.",
+      "Refrigerate leftovers within 2 hours at 40°F or below; use within 3–4 days and reheat to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "healthy-breakfast-egg-muffins",
@@ -8219,7 +8751,13 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Denise Bustard",
+    "notes": [
+      "Printout lacks final page, variation 7 exact quantities and original notes 1/2. Prior review located a matching updated online recipe, but exact missing quantities not reproduced in available evidence; mark draft rather than invent them. Original nutrition 152 kcal retained unverified. Do not add base ingredients twice; variations are stand-alone formulas.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "smoked-salmon-chowder",
@@ -8341,7 +8879,13 @@
       "Cover and simmer on low about 40 minutes or until potatoes are tender.",
       "Stir in corn, half-and-half and salmon; simmer 15 minutes.",
       "Serve with crusty bread or oyster crackers, fresh dill or chives."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source alternatives: ¼ tsp cayenne/hot sauce, matchstick carrots, cooked grilled salmon, red or russet potatoes, heavy cream, olive oil instead of butter, yellow/orange peppers, stock to thin or cream cheese to thicken. Original discourages freezing dairy chowder for texture, not safety. Distinct from recipe 021. No yield supplied.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "freshly-milled-wheat-pancakes",
@@ -8407,7 +8951,12 @@
       "Heat griddle to 325–350°F; scoop batter onto griddle.",
       "Flip when bubbles appear and underside releases easily; cook until done throughout.",
       "Serve with butter and pure maple syrup."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original suggests refrigerating raw batter 2–3 days; prefer freshly mixed batter and freeze cooked pancakes instead. Raw flour and eggs should not be eaten. Freshly milled soft white wheat selected; spelt alternative retained."
+    ],
+    "family_story": null
   },
   {
     "id": "sourdough-discard-chocolate-chip-cookies-fresh-milled-flour",
@@ -8503,7 +9052,12 @@
       "Mix flour mixture in on low; gently fold in chips.",
       "Refrigerate 4–24 hours for sourdough flavor, or bake immediately. Preheat 350°F.",
       "Scoop onto lined sheet; bake 9–11 minutes."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Source header lists 2 hours rest and 4 hr 40 total, while method calls for 4–24 hours refrigerated; preserve both and prioritize method for fermentation. Freeze dough balls on lined sheet 1–2 hours, store up to 4 months, bake from frozen 350°F 11–12 minutes. Regular white flour may require adjustment."
+    ],
+    "family_story": null
   },
   {
     "id": "sourdough-pumpkin-waffles",
@@ -8617,7 +9171,12 @@
       "Overnight option: combine wet ingredients, flour and spice; cover and refrigerate up to 12 hours. Add baking powder, soda and salt before cooking, rest 20 minutes.",
       "Preheat and lightly grease waffle iron; add ¾–1 cup batter, spread gently, cook 3–6 minutes per waffle until golden.",
       "Whip optional butter, sugar and spice until fluffy; refrigerate covered."
-    ]
+    ],
+    "attribution": "Amy Duska",
+    "notes": [
+      "Original overnight method says room temperature; adapted to refrigeration because batter contains milk and pumpkin. Original cooked waffle refrigerator duration one week; use 3–4 days or freeze up to 3 months. Reheat 20–60 sec microwave or toaster oven 375°F 10–15 min until hot. Butter topping source says refrigerate up to 2 weeks. Nutrition source per waffle, topping inclusion unspecified."
+    ],
+    "family_story": null
   },
   {
     "id": "southern-shrimp-and-grits",
@@ -8677,7 +9236,13 @@
       "Cook butter, garlic and scallions 2 minutes; add reserved seasoning, optional flakes and Calabrian peppers with oil, cook 1 minute.",
       "Deglaze with stock; whisk in lemon, Worcestershire and cream.",
       "Return shrimp, add parsley and lemon to taste. Serve over grits with sauce and crispy bacon."
-    ]
+    ],
+    "attribution": "Mallory Austin",
+    "notes": [
+      "Original wording incorrectly says shrimp no longer opaque; corrected to opaque and firm. Regular grits may replace quick with package timing. Store-bought Cajun blend or original homemade blend; chili crisp or harissa may substitute Calabrian peppers.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "stovetop-mac-and-cheese",
@@ -8761,7 +9326,14 @@
       "Boil macaroni according to its package, then drain.",
       "Melt butter, stir in flour and cook for two minutes. Whisk in milk, bring briefly to a boil and simmer 5–10 minutes.",
       "Off the heat, melt in both cheeses. Add seasonings and mustard, then mix with pasta."
-    ]
+    ],
+    "attribution": "April Woods",
+    "notes": [
+      "Sauce thickens as it cools; whisk in additional milk or water when reheating.",
+      "Original nutrition was automatically generated and varies by ingredients; user requested no recalculation.",
+      "Refrigerate leftovers promptly at 40°F or below, use within 3–4 days, and reheat to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "stuffed-pepper-soup",
@@ -8852,7 +9424,15 @@
       "Brown beef to 160°F in a large pot; drain fat. Add chopped peppers, onion and garlic and cook five minutes.",
       "Stir in tomatoes, tomato sauce, broth and seasonings. Cover and simmer 30 minutes.",
       "Serve soup with cooked rice, about half a cup per serving."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original specifies 95% lean beef and reduced-sodium fat-free chicken broth; accepted 90–95% lean and low-sodium chicken broth, beef broth optional. Original brown rice omitted for Paleo; cauliflower rice alternative added.",
+      "Freeze soup separately from cooked rice; cool promptly and store in airtight freezer containers.",
+      "Refrigerate promptly at 40°F or below, use within 3–4 days and reheat cooked leftovers to 165°F.",
+      "No nutrition information supplied."
+    ],
+    "family_story": null
   },
   {
     "id": "sugar-cookies-fresh-milled-flour",
@@ -8932,7 +9512,12 @@
       "Roll on adequately floured surface, working in halves if easier; cut shapes and transfer to baking sheet.",
       "Bake 6–8 minutes for ⅛-inch cookies or 10–12 minutes for ¼-inch cookies, until edges just begin to turn golden.",
       "Cool on sheet 2–3 minutes then rack; frost or decorate when completely cool."
-    ]
+    ],
+    "attribution": "Fresh Milled Mama",
+    "notes": [
+      "No chilling needed. Source alternative: 6 cups store-bought all-purpose flour instead of 8 cups fresh milled. If crumbly add water 1 tsp at a time. Use grams as primary for fresh-milled flour. Optional buttercream or royal icing; not included in source ingredients."
+    ],
+    "family_story": null
   },
   {
     "id": "syrian-meat-pies",
@@ -9021,7 +9606,13 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Draft: preserve original beef/lamb range and mint notation. Proposed cooking/shaping not authenticated; family may use raw filling, in which case ground meat must reach 160°F. No original bake time, temperature or yield.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "syrian-spinach-pies",
@@ -9089,7 +9680,13 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Draft: bag size, fresh/frozen, sumac and pepper units, dough yield, shaping and baking parameters require confirmation. Shared dough reference is a text link compatible with schema v1, not yet a machine-resolved component.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "syrian-lebanese-cheese-pies",
@@ -9164,7 +9761,13 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Haven Creek Farm adaptation",
+    "notes": [
+      "New user-approved adaptation, not inherited. Replace Akkawi with mozzarella and feta if unavailable; adjust saltiness. Proposed yield, dough compatibility and baking time not kitchen-tested; draft until tested.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "almond-flour-sugar-cookies",
@@ -9252,7 +9855,12 @@
       "Preheat 350°F, line two sheets with parchment.",
       "Dust with coconut flour and roll ¼ inch thick, preferably between parchment sheets; cut shapes and transfer to sheets. Work quickly; reroll scraps and rechill if needed.",
       "Bake 13–15 minutes until lightly golden. Cool on sheet 2 minutes then rack; cool completely before frosting."
-    ]
+    ],
+    "attribution": "Meaningful Eats",
+    "notes": [
+      "Source https://meaningfuleats.com/the-best-almond-flour-sugar-cookies-gluten-free-grain-free/ . White sugar preferred by source; coconut sugar alternative gives softer dough. Source prefers finely ground blanched almond flour and nearly packed scoops; if difficult to cut, freeze rolled dough 10 minutes before cutting. Frosting not specified. Gluten-free and grain-free with verified ingredients."
+    ],
+    "family_story": null
   },
   {
     "id": "best-creamy-rice-pudding",
@@ -9326,7 +9934,12 @@
       "Temper eggs with small ladlefuls of warm milk mixture, whisking; combine all milk mixture and eggs, stir in vanilla.",
       "Pour into prepared dish. Bake 55–60 minutes until set and lightly browned and egg mixture reaches 160°F.",
       "Serve warm, optionally with cinnamon. Cover and refrigerate leftovers promptly."
-    ]
+    ],
+    "attribution": "Paula",
+    "notes": [
+      "Source reported 218 kcal; preserve as unverified. Original specifies cooked rice, not dry rice; whole milk selected. Use safely cooled or freshly cooked rice. Refrigerate within 2 hours, use within 3–4 days."
+    ],
+    "family_story": null
   },
   {
     "id": "whole-wheat-biscuits",
@@ -9373,7 +9986,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "100 Days of Real Food",
+    "notes": [
+      "Buttermilk may replace milk."
+    ],
+    "family_story": null
   },
   {
     "id": "keto-bread",
@@ -9452,7 +10070,12 @@
       "Mix vinegar and egg whites into dry ingredients; carefully add boiling water while beating with hand mixer about 30 seconds. Do not overmix.",
       "Oil hands, shape 6 rolls, place on greased baking sheet and optionally sprinkle sesame seeds.",
       "Bake on lower rack 50–60 minutes until hollow when tapped underneath. Cool and serve."
-    ]
+    ],
+    "attribution": "Diet Doctor",
+    "notes": [
+      "Source reports 3 g net carbs per bun, unverified. Coconut flour alternative: use one-third as much flour and double egg whites; not tested here. Psyllium and egg whites difficult to replace. Some brands cause purple color. For gluten-free use labeled ingredients and avoid cross-contact. Optional garlic powder or caraway."
+    ],
+    "family_story": null
   },
   {
     "id": "fresh-milled-flour-tortillas",
@@ -9513,7 +10136,12 @@
       "Roll each thinly into 8-inch circle. If shrinking, rest longer; oil surface if sticking.",
       "Cook 30–40 seconds per side until bubbles and browned spots; optionally flip back 10–20 seconds.",
       "Stack hot tortillas inside clean towel to keep pliable."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Can double, larger amounts best made in separate batches. Refrigerate wrapped 1–3 days; freeze separated by parchment. Final storage-duration line cropped; no freezer duration guessed."
+    ],
+    "family_story": null
   },
   {
     "id": "toffee-dip",
@@ -9553,7 +10181,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Block and bag weights not specified; refrigerate."
+    ],
+    "family_story": null
   },
   {
     "id": "traditional-bread-stuffing",
@@ -9646,7 +10279,12 @@
       "Stir in about one third of bread cubes, transfer to deep bowl; add remaining ingredients and toss.",
       "Preferred separate baking method (adaptation): transfer to greased baking dish; bake covered at 350°F about 30 minutes, then uncover until golden and center reaches 165°F.",
       "Stuffing balls: shape ½-cup portions, place in greased dish, cover and bake 325°F 30 minutes, then uncover 15 minutes or until center reaches 165°F."
-    ]
+    ],
+    "attribution": "BecR2400 — Food.com; adapted from Betty Crocker",
+    "notes": [
+      "Original includes stuffing a 12 lb turkey immediately before roasting; separate baking preferred for safety. Cornbread cubes can replace bread. Original notes unbaked mixture freezes well; final page truncates thaw/reheat instructions. Approved safer alternative: freeze uncooked immediately, cook from frozen until center reaches 165°F (allow additional time). Refrigerate cooked leftovers promptly and use within 3–4 days; reheat 165°F. Original ball yield 10 conflicts with 9 cups/½-cup portions; ball count not standardized."
+    ],
+    "family_story": null
   },
   {
     "id": "untitled-yogurt-and-syrup-dessert",
@@ -9679,7 +10317,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Draft only. Potential Syrian semolina cake such as hariseh or namoura is an unconfirmed identification, not a recipe title or confirmed ingredient. No semolina or flour quantity visible. Preserve original syrup quantities; no actual honey listed. Baking soda units and times unresolved."
+    ],
+    "family_story": null
   },
   {
     "id": "vanilla-bavarian-cream",
@@ -9747,7 +10390,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": "Aunt May",
+    "notes": [
+      "Family favorite from Amanda and Kathy’s childhood; component of Ice Box Pudding Cake. Cool promptly."
+    ],
+    "family_story": null
   },
   {
     "id": "vegan-ranch-dressing",
@@ -9829,7 +10477,12 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Source ingredients only; proposed blend until smooth requires approval. Unusually high acid amounts retained."
+    ],
+    "family_story": null
   },
   {
     "id": "vegan-sandwich-bread-fresh-milled-flour",
@@ -9888,7 +10541,12 @@
       "Cover and rise until doubled 1–2 hours. Oil work surface, press air out; divide into two and roll into taut loaves.",
       "Place in lined 4×8 pans, cover and rise about 40 minutes until puffy. Preheat 350°F.",
       "Bake 30–40 minutes until center reaches 190°F; remove from pans immediately and cool on rack at least 1 hour."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Header says 22 minutes cook, 3h12 total; method says 30–40 minutes and variable rest, so numeric cook/total left null. For 4½×8½ pans source suggests 1.5× batch. Store airtight 2–3 days room temperature or freeze completely cooled up to 4 months."
+    ],
+    "family_story": null
   },
   {
     "id": "vegan-sweet-potato-casserole-with-pecan-crumble",
@@ -9994,7 +10652,15 @@
       "If needed, refrigerate topping about 10 minutes to firm butter.",
       "Sprinkle evenly over mash.",
       "Bake at 350°F for 30 minutes until crisp and browned."
-    ]
+    ],
+    "attribution": "Bakerita | Rachel Conners",
+    "notes": [
+      "Make ahead: assemble, cover with foil and refrigerate up to 2 days; remove foil before baking.",
+      "Original alternative: oat flour; choose certified gluten-free oat flour if gluten-free required.",
+      "Approved non-vegan variation: regular butter in equal quantities and 2 eggs instead of flax eggs; primary recipe remains vegan.",
+      "Refrigerate cooked leftovers promptly at 40°F or below, use within 3–4 days and reheat to 165°F. Original storage up to 5 days retained for provenance only."
+    ],
+    "family_story": null
   },
   {
     "id": "white-chicken-chili",
@@ -10125,7 +10791,13 @@
       "Add chicken, drippings and 1 quart broth; purée 2 cups cooked beans with about 2 cups of remaining broth.",
       "Add purée, remaining broth, 4 cups beans, corn and spices; simmer 20 minutes.",
       "Remove from heat, add lime and cilantro; serve with toppings."
-    ]
+    ],
+    "attribution": null,
+    "notes": [
+      "Original lists 1 hour cooking, but method includes 75-minute roast, 20-minute rest and 20-minute simmer; total not standardized. Description says about 12 servings; printed card says 8 plus leftovers. Save carcass for stock by promptly freezing. Adjust jalapeños to taste. Use fully cooked beans, following tested bean preparation instructions rather than relying on eight minutes for all dried beans.",
+      "Refrigerate perishable leftovers promptly at 40°F or below, use within 3–4 days; reheat cooked leftovers to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "whole30-mongolian-beef-stir-fry",
@@ -10284,7 +10956,15 @@
       "Heat avocado oil in a skillet over medium-high heat. Sear bok choy 3–4 minutes per side until golden. Add fish sauce and pepper.",
       "In a separate nonstick skillet over medium heat, cook 4 cups riced cauliflower, stirring occasionally for 5–7 minutes until tender; add a splash of water if needed and cook off excess moisture.",
       "Spoon beef over cauliflower rice, sprinkle with toasted sesame seeds and serve with seared bok choy."
-    ]
+    ],
+    "attribution": "Alex Snodgrass",
+    "notes": [
+      "Original author prefers Big Tree Farm coconut aminos (as printed) and Red Boat fish sauce.",
+      "Use Whole30-compliant packaged ingredients if following the program. Regular cooked rice can replace cauliflower rice for non-Whole30 meals.",
+      "Source refers to serving over cauliflower rice but gives no amount or method. Four cups and simple skillet preparation are approved farm additions; source cook time excludes any unreported preparation.",
+      "Food safety: cook whole-cut beef to at least 145°F with a 3-minute rest. Refrigerate leftovers promptly at 40°F or below; use within 3–4 days and reheat to 165°F."
+    ],
+    "family_story": null
   },
   {
     "id": "zucchini-banana-buckwheat-muffins",
@@ -10359,6 +11039,11 @@
       }
     ],
     "instructions": [],
-    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked."
+    "notice": "Imported recipe awaiting review. Cooking directions and meal planning are unavailable until checked.",
+    "attribution": null,
+    "notes": [
+      "Title inferred from screenshot."
+    ],
+    "family_story": null
   }
 ]

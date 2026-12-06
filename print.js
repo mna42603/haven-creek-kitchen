@@ -4,7 +4,7 @@ function render(r){$('title').textContent=r.title;document.title=r.title+' — H
 const photo=RecipeMedia.figure(r);photo.querySelector('img').loading='eager';$('photo').append(photo);
 let group,list;for(const item of r.ingredients||[]){if(!list||group!==(item.group||'')){group=item.group||'';const block=make('div');block.className='ingredient-block';if(group)block.append(make('h3',group));list=make('ul');block.append(list);$('ingredients').append(block);}list.append(make('li',item.text));}if(!r.ingredients?.length)$('ingredients').append(make('p','Ingredients have not yet been recorded.'));
 if(draft){$('method-section').hidden=true;}else{for(const step of r.instructions||[])$('directions').append(make('li',typeof step==='string'?step:step.text));if(!r.instructions?.length)$('directions').append(make('li','Directions not recorded.'));}
-if(r.notice){$('notice-section').hidden=false;$('notice').textContent=r.notice;}
+if(r.attribution)$('meta').append(document.createElement('br'),document.createTextNode('Recipe from: '+r.attribution));if(r.notice||r.notes?.length||r.family_story){$('notice-section').hidden=false;$('notice').textContent=r.notice||'';if(!r.notice)$('notice').hidden=true;const section=$('notice-section');if(r.family_story)section.append(make('h3','Family story'),make('p',r.family_story));if(r.notes?.length){const ul=make('ul');r.notes.forEach(s=>ul.append(make('li',s)));section.append(ul);}}
 $('status').hidden=true;$('recipe').hidden=false;$('print').disabled=false;
 }
 $('print').onclick=async()=>{for(const img of document.images){try{await img.decode();}catch{}}window.print();};
