@@ -17,3 +17,5 @@
 .review-save button{min-height:3rem}
 .editor .recipe-memories,.editor .full-recipe-check,.editor .history,.editor .review-person{padding:.8rem 0}
 @media(max-width:52rem){.simple-question{padding:.65rem}.review-save button{flex:1}.editor{padding:.75rem}}
+
+.answer-buttons.missing-answer{display:flex;justify-content:flex-start}.review-save-status{font-size:.95rem;color:var(--deep);font-weight:600;margin:.35rem 0}.review-save-status:empty{display:none}

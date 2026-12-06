@@ -258,8 +258,8 @@
       "missing": false,
       "questions": [
         {
-          "now": "We wrote the family batch with butter and puffed wheat.",
-          "ask": "Are the amounts and the 9×13 pan right?",
+          "now": "We wrote a 9×13 pan with butter and puffed wheat.",
+          "ask": "Is this right?",
           "mode": "confirm"
         }
       ],
@@ -449,8 +449,8 @@
         },
         {
           "now": "We wrote to chill the rolls all night.",
-          "ask": "Is chilling the rolls all night right? Tell us the pan size and how they rise if you know.",
-          "mode": "confirm"
+          "ask": "What size pan do you use? How do you let the rolls rise?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -749,8 +749,8 @@
       "questions": [
         {
           "now": "The file says 100 g starter, ½ cup milk and about 2 tbsp butter.",
-          "ask": "Are these amounts right? Tell us when to add them if you know.",
-          "mode": "confirm"
+          "ask": "Are these amounts right? Tell us when you add each one.",
+          "mode": "missing"
         },
         {
           "now": "No pan size is listed.",
@@ -771,8 +771,8 @@
       "missing": false,
       "questions": [
         {
-          "now": "The file says '12 salt' with no unit.",
-          "ask": "Is it 12 grams of salt?",
+          "now": "The file says '12 salt' with no unit. We think it means 12 grams.",
+          "ask": "Is 12 grams of salt right?",
           "mode": "confirm"
         }
       ],
@@ -1125,8 +1125,8 @@
         },
         {
           "now": "We wrote 1 cup oil and 1 tbsp yeast.",
-          "ask": "Are 1 cup oil and 1 tbsp yeast right? Tell us the kind if you know.",
-          "mode": "confirm"
+          "ask": "What kind of oil and yeast do you use? Are the amounts right?",
+          "mode": "missing"
         },
         {
           "now": "We do not have the rise time.",
