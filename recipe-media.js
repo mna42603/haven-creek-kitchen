@@ -1,0 +1,16 @@
+'use strict';
+const RecipeMedia=(()=>{
+// Only verified, recipe-specific assets belong in this map. The SVG is an explicitly labeled placeholder.
+const catalog={'maple-cinnamon-apple-crisp':{src:'assets/apple-crisp.webp',label:'AI-generated dish illustration'}};
+const fallback='assets/recipe-photo-pending.svg';
+let dbPromise;
+function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(Error('Local photo storage is unavailable.'));return;}const req=indexedDB.open('haven-creek-recipe-photos',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('Local photo storage is unavailable.'));});return dbPromise;}
+async function transact(mode,action){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('photos',mode);const req=action(tx.objectStore('photos'));tx.oncomplete=()=>resolve(req.result);tx.onerror=tx.onabort=()=>reject(Error('Could not access local photo storage.'));});}
+function shared(r){return catalog[r.id]||{src:fallback,label:'Photo needed'};}
+function set(figure,r,src,label){const img=figure.querySelector('img'),cap=figure.querySelector('figcaption');if(figure.dataset.objectUrl){URL.revokeObjectURL(figure.dataset.objectUrl);delete figure.dataset.objectUrl;}img.src=src;img.alt=label==='Photo needed'?'Recipe photo not yet available':r.title+' — '+label;cap.textContent=label;}
+async function refresh(figure,r){const a=shared(r);set(figure,r,a.src,a.label);try{const blob=await transact('readonly',s=>s.get(r.id));if(blob instanceof Blob){const src=URL.createObjectURL(blob);set(figure,r,src,'Family photo · local');figure.dataset.objectUrl=src;}}catch{}}
+function figure(r){const f=document.createElement('figure');f.className='recipe-photo';const img=document.createElement('img'),cap=document.createElement('figcaption');img.loading='lazy';img.width=960;img.height=540;f.append(img,cap);img.addEventListener('error',()=>{if(!img.src.endsWith(fallback))set(f,r,fallback,'Photo needed');});refresh(f,r);return f;}
+async function save(id,file){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('Choose a JPEG, PNG or WebP photo under 20 MB.');const bitmap=await createImageBitmap(file);try{const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw Error('Photo processing is unavailable.');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Photo could not be processed.')),'image/webp',.86));await transact('readwrite',s=>s.put(blob,id));}finally{bitmap.close();}}
+async function remove(id){await transact('readwrite',s=>s.delete(id));}
+return {figure,refresh,save,remove};
+})();
