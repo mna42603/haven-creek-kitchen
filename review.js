@@ -54,6 +54,14 @@ function edit(r,creating=false){
  root.replaceChildren(N('h2',creating?'Add a family recipe':before.title));
  const form=N('form');const [person,who]=field('Your name',name);who.required=true;who.autocomplete='name';
  if(name){const personBox=N('details');personBox.className='review-person';personBox.append(N('summary','Checking as '+name),person);form.append(personBox);}else form.append(person);
+ const inputs={};
+ const memories=N('details');memories.className='recipe-memories';memories.open=true;
+ memories.append(N('summary','Share a memory or tip (optional)'),N('p','Who made this for you? What do you remember? Did they make it in a special way?'));
+ for(const [k,label] of [['story','Family memories'],['notes','Cooking tips or notes']]){const [l,i]=field(label,before[k],true);i.rows=2;inputs[k]=i;memories.append(l);}
+ const memorySave=N('button','Save memories and tips');memorySave.type='button';memorySave.className='memory-save';
+ const memoryStatus=N('p');memoryStatus.className='memory-status';memoryStatus.setAttribute('role','status');
+ memories.append(memorySave,memoryStatus,N('p','You can leave these blank. We also save them when you save an answer.'));
+ form.append(memories);
  const qs=m?.questions||[],controls=[];let old=[];try{old=JSON.parse(before.answers)}catch{}if(!Array.isArray(old))old=[];
  let savedAnswers=qs.map((q,i)=>old[i]||{choice:'',text:''});
  const reopened=new Set(),questionList=N('div'),resolved=N('details'),resolvedSummary=N('summary'),resolvedList=N('div');
@@ -74,17 +82,17 @@ function edit(r,creating=false){
   const actor=who.value.trim();if(!actor){feedback('Please add your name, then save this answer.');if(person.closest('details'))person.closest('details').open=true;who.focus();return;}
   const answer=controls[i].answer();if(!questionDone(qs[i],answer))return;
   const next=savedAnswers.map((a,j)=>j===i?answer:a);
-  const after={...before,answers:JSON.stringify(next),state:'working'};
+  const after={...before,story:inputs.story.value.trim(),notes:inputs.notes.value.trim(),answers:JSON.stringify(next),state:'working'};
   if(canFinish(after,next))after.state='done';
   const change={id:crypto.randomUUID(),recipeId:r.id,actor,at:new Date().toISOString(),created:false,previous:latest(r.id)?.id||null,before,after};
   if(!saveLog([...events,change],actor)){feedback('Could not save. Please try again.');return;}
-  before=after;savedAnswers=next;reopened.delete(i);
+  before=after;savedAnswers=next;reopened.delete(i);memoryStatus.textContent='Memories and tips saved.';
   dirty=Object.entries(inputs).some(([k,v])=>v.value.trim()!==before[k])||controls.some((c,j)=>JSON.stringify(c.answer())!==JSON.stringify(savedAnswers[j]));
   refreshQuestions();drawQueue();drawHistory();
   feedback(after.state==='done'?'All questions checked. This recipe is ready to send.':'Answer saved. Keep going.');
  }
  if(qs.length){form.append(N('h2','Check these parts'),progress,questionList);qs.forEach((q,i)=>{const control=makeQuestion(q,savedAnswers[i],mark,i,()=>saveQuestion(i));controls.push(control);questionList.append(control.box);});form.append(resolved);refreshQuestions();}
- const ed=N('div');ed.className='edit-grid';const inputs={};
+ const ed=N('div');ed.className='edit-grid';
  for(const k of ['title','yield','attribution','family','ingredients','directions']){
   const multi=['ingredients','directions'].includes(k),[l,i]=field(LABEL[k],before[k],multi);
   if(k==='family')i.placeholder='Family name, if you know it';if(multi)i.className='lines';if(k==='title')i.required=true;inputs[k]=i;ed.append(l);
@@ -93,15 +101,25 @@ function edit(r,creating=false){
  full.append(N('summary','See or fix the full recipe'),ed);
  const intake=events.find(e=>e.recipeId===r.id&&e.created)?.source;if(intake){const source=N('details');source.append(N('summary','See the old recipe text'),N('p',intake.rawText||'No old text was saved.'),N('p',intake.photoCount?intake.photoCount+' photo(s) were taken. Ask for the old photos.':'No photos were added.'));full.append(source);} 
  if(qs.some(q=>q.ask.startsWith('Do the amounts and steps look right?')))form.insertBefore(full,progress);else form.append(full);
- const memories=N('details');memories.className='recipe-memories';memories.append(N('summary','Add a memory or tip (optional)'),N('p','What do you remember about this food? Did someone make it in a special way?'));
- for(const [k,label] of [['notes','Cooking tips or notes'],['story','Family memories']]){const [l,i]=field(label,before[k],true);inputs[k]=i;memories.append(l);}form.append(memories);
  const actions=N('div');actions.className='actions review-save';const save=N('button','Save for later'),done=N('button','Done');save.type='submit';done.type='submit';done.className='primary';actions.append(done,save);const saveStatus=N('p');saveStatus.className='review-save-status';saveStatus.setAttribute('role','status');form.append(actions,saveStatus);
  const feedback=s=>{say(s);saveStatus.textContent=s;};
+ memorySave.onclick=()=>{
+  const actor=who.value.trim();if(!actor){feedback('Please add your name first.');if(person.closest('details'))person.closest('details').open=true;who.focus();return;}
+  if(creating){feedback('Save the new recipe first using Done or Save for later.');return;}
+  const after={...before,story:inputs.story.value.trim(),notes:inputs.notes.value.trim()};
+  if(!same(before,after)){
+   const change={id:crypto.randomUUID(),recipeId:r.id,actor,at:new Date().toISOString(),created:false,previous:latest(r.id)?.id||null,before,after};
+   if(!saveLog([...events,change],actor)){memoryStatus.textContent='Could not save. Try again.';return;}
+   before=after;
+  }
+  dirty=Object.entries(inputs).some(([k,v])=>v.value.trim()!==before[k])||controls.some((c,j)=>JSON.stringify(c.answer())!==JSON.stringify(savedAnswers[j]));
+  memoryStatus.textContent='Memories and tips saved.';drawHistory();drawQueue();say('Memories and tips saved.');
+ };
  form.oninput=()=>dirty=true;
  form.onsubmit=e=>{
   e.preventDefault();const actor=who.value.trim();if(!actor){feedback('Please add your name.');who.focus();return;}
   const after={...before};for(const [k,i] of Object.entries(inputs))after[k]=i.value.trim();
-  const answers=controls.map(c=>c.answer());after.answers=JSON.stringify(answers);after.state=e.submitter===done||canFinish(after,answers)?'done':'working';
+  const answers=controls.map(c=>c.answer());after.answers=JSON.stringify(answers);after.state=e.submitter===done||canFinish(after,answers)?'done':(['done','checked'].includes(before.state)&&!qs.length?'done':'working');
   if(after.state==='done'&&controls.some(c=>!c.complete())){feedback('A question still needs an answer. You can save for later.');const first=controls.find(c=>!c.complete());first.box.scrollIntoView({block:'center'});return;}
   // A correction can supply missing facts in the answer box; the owner reconciles them before release.
   if(after.state==='done'&&(!after.ingredients||!after.directions)&&!answers.some(a=>a.choice==='change'&&a.text)){full.open=true;feedback('Please add the missing foods or steps. You can save for later.');return;}

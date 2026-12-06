@@ -21,3 +21,5 @@
 .answer-buttons.missing-answer{display:flex;justify-content:flex-start}.review-save-status{font-size:.95rem;color:var(--deep);font-weight:600;margin:.35rem 0}.review-save-status:empty{display:none}
 
 .question-commit{margin:.4rem 0;min-height:2.75rem}.resolved-answers{margin:.5rem 0}.resolved-answer{border-top:1px solid var(--line);padding:.45rem 0;font-size:.9rem}.resolved-answer p{margin:.2rem 0}.resolved-answer button{font-size:.82rem;min-height:2.5rem;padding:.35rem .7rem}
+
+.editor .recipe-memories{border:1px solid var(--line);border-radius:.55rem;background:#f5f1e4;padding:.6rem .75rem;margin:.45rem 0 .75rem}.recipe-memories textarea{min-height:3rem;resize:vertical}.recipe-memories p{font-size:.85rem;margin:.3rem 0;color:var(--muted)}.recipe-memories .memory-save{min-height:2.75rem}.recipe-memories .memory-status{color:var(--deep);font-weight:600}.memory-status:empty{display:none}
