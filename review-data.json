@@ -9,7 +9,8 @@
       "questions": [
         {
           "now": "We only have the last page.",
-          "ask": "Can you find the first page with the food list and oven heat?"
+          "ask": "Can you find the first page with the food list and oven heat?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -26,7 +27,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -82,7 +84,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -99,7 +102,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -124,7 +128,8 @@
       "questions": [
         {
           "now": "The file does not say how big the machine is.",
-          "ask": "What loaf size do you use?"
+          "ask": "What loaf size do you use?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -140,11 +145,13 @@
       "questions": [
         {
           "now": "The file says ½ cornmeal and ⅓ oil.",
-          "ask": "Are both amounts in cups?"
+          "ask": "Are both amounts in cups?",
+          "mode": "confirm"
         },
         {
           "now": "The pan size is not listed.",
-          "ask": "What size pan?"
+          "ask": "What size pan?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -192,7 +199,8 @@
       "questions": [
         {
           "now": "We do not have the machine setting or yield.",
-          "ask": "What setting? How many rolls?"
+          "ask": "What setting? How many rolls?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -233,7 +241,8 @@
       "questions": [
         {
           "now": "We named this from the food list.",
-          "ask": "What do you call it? What filling do you use?"
+          "ask": "What do you call it? What filling do you use?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -250,7 +259,8 @@
       "questions": [
         {
           "now": "We wrote the family batch with butter and puffed wheat.",
-          "ask": "Is the 9×13 pan right? Are the amounts right?"
+          "ask": "Are the amounts and the 9×13 pan right?",
+          "mode": "confirm"
         }
       ],
       "directions": []
@@ -271,11 +281,13 @@
       "questions": [
         {
           "now": "The card points to notes we do not have.",
-          "ask": "Can you find the last page and notes 1–6?"
+          "ask": "Can you find the last page and notes 1–6?",
+          "mode": "missing"
         },
         {
           "now": "We guessed when to add cayenne and nuts.",
-          "ask": "When do you add these?"
+          "ask": "When do you add these?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -302,7 +314,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -319,11 +332,13 @@
       "questions": [
         {
           "now": "We wrote 8 tbsp butter. The old note may say 6.",
-          "ask": "How much butter?"
+          "ask": "Is 8 tbsp butter right?",
+          "mode": "confirm"
         },
         {
           "now": "The note swaps shortening for ½ cup avocado oil.",
-          "ask": "Is this how you make them?"
+          "ask": "Is this how you make them?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -375,7 +390,8 @@
       "questions": [
         {
           "now": "We have the food list but no steps.",
-          "ask": "Can you find the cook steps?"
+          "ask": "Can you find the cook steps?",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -388,7 +404,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -427,11 +444,13 @@
       "questions": [
         {
           "now": "Cinnamon and brown sugar are on the list but not in the steps.",
-          "ask": "When do you add them?"
+          "ask": "When do you add them?",
+          "mode": "missing"
         },
         {
           "now": "We wrote to chill the rolls all night.",
-          "ask": "How big is the pan? How do the rolls rise?"
+          "ask": "Is chilling the rolls all night right? Tell us the pan size and how they rise if you know.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -448,7 +467,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -473,15 +493,18 @@
       "questions": [
         {
           "now": "No pan size is on the card.",
-          "ask": "What size pan did Kathy use?"
+          "ask": "What size pan did Kathy use?",
+          "mode": "missing"
         },
         {
           "now": "We wrote 4 oz unsweetened chocolate.",
-          "ask": "Is that the right kind?"
+          "ask": "Is that the right kind?",
+          "mode": "confirm"
         },
         {
           "now": "The icing note may say one egg white.",
-          "ask": "Does the icing use an egg white? How do you make it? Use a pasteurized egg white if it is not cooked."
+          "ask": "Does the icing use an egg white? How do you make it? Use a pasteurized egg white if it is not cooked.",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -500,15 +523,18 @@
       "questions": [
         {
           "now": "The cards say wheat, but not what kind.",
-          "ask": "Which wheat? How do you soak and grind it?"
+          "ask": "Which wheat? How do you soak and grind it?",
+          "mode": "missing"
         },
         {
           "now": "The small batch amounts are hard to read.",
-          "ask": "Check the wheat, salt and spices."
+          "ask": "Check the wheat, salt and spices.",
+          "mode": "missing"
         },
         {
           "now": "We have a food list but no steps.",
-          "ask": "How do you shape and cook the kibey? Ground meat must reach 160°F."
+          "ask": "How do you shape and cook the kibey? Ground meat must reach 160°F.",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -521,11 +547,13 @@
       "questions": [
         {
           "now": "We wrote 1⅓ cups of sugar.",
-          "ask": "Is this right?"
+          "ask": "Is this right?",
+          "mode": "confirm"
         },
         {
           "now": "The card says half a batch of cream cheese icing.",
-          "ask": "How do you make the icing?"
+          "ask": "How do you make the icing?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -542,19 +570,23 @@
       "questions": [
         {
           "now": "We wrote 1 tsp baking powder.",
-          "ask": "Is it baking powder or baking soda?"
+          "ask": "Is 1 tsp baking powder right? If not, tell us what to use.",
+          "mode": "confirm"
         },
         {
           "now": "The big batch says one big can of pumpkin.",
-          "ask": "How many ounces are in the can?"
+          "ask": "How many ounces are in the can?",
+          "mode": "missing"
         },
         {
           "now": "We guessed how to roll and fill the cake.",
-          "ask": "How does Kathy make the rolls?"
+          "ask": "How does Kathy make the rolls?",
+          "mode": "missing"
         },
         {
           "now": "The big batch says 3½ cups of sugar.",
-          "ask": "Is that right for four rolls?"
+          "ask": "Is that right for four rolls?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -571,15 +603,18 @@
       "questions": [
         {
           "now": "The card says 1½ tbsp salt and mint.",
-          "ask": "Is that 1½ tbsp of each?"
+          "ask": "Is that 1½ tbsp of each?",
+          "mode": "confirm"
         },
         {
           "now": "Garlic and leaf amounts are not clear.",
-          "ask": "How much garlic and how many leaves?"
+          "ask": "How much garlic and how many leaves?",
+          "mode": "missing"
         },
         {
           "now": "The card says 2 cups rice but has no cook steps.",
-          "ask": "Is the rice raw? How much liquid and how long? Ground meat must reach 160°F."
+          "ask": "Is the rice raw? How much liquid and how long? Ground meat must reach 160°F.",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -600,7 +635,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -617,7 +653,8 @@
       "questions": [
         {
           "now": "The name on the card looks like Rose.",
-          "ask": "Who gave you this recipe?"
+          "ask": "Did Rose give us this recipe?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -641,7 +678,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -676,7 +714,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -692,7 +731,8 @@
       "questions": [
         {
           "now": "The bake steps are missing.",
-          "ask": "How long does it rise? What oven heat and bake time?"
+          "ask": "How long does it rise? What oven heat and bake time?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -709,11 +749,13 @@
       "questions": [
         {
           "now": "The file says 100 g starter, ½ cup milk and about 2 tbsp butter.",
-          "ask": "Are these amounts right? When do you add them?"
+          "ask": "Are these amounts right? Tell us when to add them if you know.",
+          "mode": "confirm"
         },
         {
           "now": "No pan size is listed.",
-          "ask": "What size pan?"
+          "ask": "What size pan?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -730,7 +772,8 @@
       "questions": [
         {
           "now": "The file says '12 salt' with no unit.",
-          "ask": "Is it 12 grams of salt?"
+          "ask": "Is it 12 grams of salt?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -749,7 +792,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -773,7 +817,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -798,7 +843,8 @@
       "questions": [
         {
           "now": "We have the food list but no steps.",
-          "ask": "How do you mix and bake the crust?"
+          "ask": "How do you mix and bake the crust?",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -819,7 +865,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -852,7 +899,8 @@
       "questions": [
         {
           "now": "The old recipe uses one raw egg.",
-          "ask": "Is this how you make it? Please use a pasteurized egg."
+          "ask": "Is this how you make it? Use a pasteurized egg.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -875,11 +923,13 @@
       "questions": [
         {
           "now": "The old card says boil 15 minutes. We guessed 240°F.",
-          "ask": "How do you know the syrup is done? Test before changing the heat or time."
+          "ask": "How do you know the syrup is done? Test before changing the heat or time.",
+          "mode": "missing"
         },
         {
           "now": "We do not know how many it makes.",
-          "ask": "How many do you get? How do you store them?"
+          "ask": "How many do you get? How do you store them?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -898,7 +948,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -913,11 +964,13 @@
       "questions": [
         {
           "now": "We wrote four layers of cake with raspberry spread and cream.",
-          "ask": "Is this how Aunt May made it?"
+          "ask": "Is this how Aunt May made it?",
+          "mode": "confirm"
         },
         {
           "now": "We wrote to chill it all night.",
-          "ask": "Is that right?"
+          "ask": "Is that right?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -958,7 +1011,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -975,7 +1029,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1001,11 +1056,13 @@
       "questions": [
         {
           "now": "The note says 2 tbsp yeast or 2 packets.",
-          "ask": "How much yeast do you use?"
+          "ask": "How much yeast do you use?",
+          "mode": "missing"
         },
         {
           "now": "The card says bake until puffed.",
-          "ask": "How long does each loaf bake?"
+          "ask": "How long does each loaf bake?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1030,7 +1087,8 @@
       "questions": [
         {
           "now": "We have the food list, but the last page is gone.",
-          "ask": "Can you find the mix, chill, bake and icing steps?"
+          "ask": "Can you find the mix, chill, bake and icing steps?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1062,19 +1120,23 @@
       "questions": [
         {
           "now": "The note says 5 lb flour and 4 cups water. That may be too dry.",
-          "ask": "How much water do you use?"
+          "ask": "Are 5 lb flour and 4 cups water right?",
+          "mode": "confirm"
         },
         {
           "now": "We wrote 1 cup oil and 1 tbsp yeast.",
-          "ask": "What kind of oil and yeast?"
+          "ask": "Are 1 cup oil and 1 tbsp yeast right? Tell us the kind if you know.",
+          "mode": "confirm"
         },
         {
           "now": "We do not have the rise time.",
-          "ask": "How long do you knead it and let it rise?"
+          "ask": "How long do you knead it and let it rise?",
+          "mode": "missing"
         },
         {
           "now": "We do not know how many pies it makes.",
-          "ask": "How many pies do you get?"
+          "ask": "How many pies do you get?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1099,7 +1161,8 @@
       "questions": [
         {
           "now": "Part of the food list and all the steps are missing.",
-          "ask": "Can you find the full recipe?"
+          "ask": "Can you find the full recipe?",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -1128,7 +1191,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1146,7 +1210,8 @@
       "questions": [
         {
           "now": "We have Aunt Nancy's amounts, two crusts and buttercream. The crust and icing steps are our best guess.",
-          "ask": "How did Aunt Nancy make the crust and icing?"
+          "ask": "How did Aunt Nancy make the crust and icing?",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -1183,7 +1248,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1200,7 +1266,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1216,7 +1283,8 @@
       "questions": [
         {
           "now": "The card says ¾ cup almond yogurt.",
-          "ask": "How much dry mix goes in the yogurt?"
+          "ask": "How much dry mix goes in the yogurt?",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -1253,7 +1321,8 @@
       "questions": [
         {
           "now": "The last kind of muffin has missing amounts.",
-          "ask": "What goes in the spinach, pepper and feta kind?"
+          "ask": "What goes in the spinach, pepper and feta kind?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1333,15 +1402,18 @@
       "questions": [
         {
           "now": "The old note says '1 of fresh' mint.",
-          "ask": "How much fresh mint?"
+          "ask": "How much fresh mint?",
+          "mode": "missing"
         },
         {
           "now": "We have beef and lamb.",
-          "ask": "Do you cook the meat first?"
+          "ask": "Do you cook the meat first?",
+          "mode": "missing"
         },
         {
           "now": "The bake steps are missing.",
-          "ask": "How do you shape and bake the pies? Ground meat must reach 160°F."
+          "ask": "How do you shape and bake the pies? Ground meat must reach 160°F.",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1357,15 +1429,18 @@
       "questions": [
         {
           "now": "The card says 4 bags of spinach.",
-          "ask": "How big are the bags? Fresh or frozen?"
+          "ask": "How big are the bags? Fresh or frozen?",
+          "mode": "missing"
         },
         {
           "now": "We guessed 2–3 tbsp sumac and ¼–½ tsp pepper.",
-          "ask": "Are these amounts right?"
+          "ask": "Are these amounts right?",
+          "mode": "confirm"
         },
         {
           "now": "We have the filling but not the bake steps.",
-          "ask": "How do you fold the pies? What oven heat and time?"
+          "ask": "How do you fold the pies? What oven heat and time?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1381,11 +1456,13 @@
       "questions": [
         {
           "now": "This is a new recipe, not an old family card.",
-          "ask": "Have you tried this mix of cheese?"
+          "ask": "Have you tried this mix of cheese?",
+          "mode": "missing"
         },
         {
           "now": "We guessed 24 pies and 400°F for 15–20 minutes.",
-          "ask": "Does the dough work? How long do they bake?"
+          "ask": "Are 24 pies and 400°F for 15–20 minutes right?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1419,7 +1496,8 @@
       "questions": [
         {
           "now": "We copied this from the old recipe.",
-          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong.",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1452,7 +1530,8 @@
       "questions": [
         {
           "now": "The file says one block of cream cheese and one bag of toffee bits.",
-          "ask": "How many ounces in each?"
+          "ask": "How many ounces in each?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1475,19 +1554,23 @@
       "questions": [
         {
           "now": "The card has no name.",
-          "ask": "What do you call this dish?"
+          "ask": "What do you call this dish?",
+          "mode": "missing"
         },
         {
           "now": "We see sugar and yogurt, but no flour or grain.",
-          "ask": "What food is missing? How much?"
+          "ask": "What food is missing? How much?",
+          "mode": "missing"
         },
         {
           "now": "The baking soda amount is hard to read.",
-          "ask": "How much baking soda?"
+          "ask": "How much baking soda?",
+          "mode": "missing"
         },
         {
           "now": "The bake and syrup steps are not clear.",
-          "ask": "How long do you bake it? When do you add syrup?"
+          "ask": "How long do you bake it? When do you add syrup?",
+          "mode": "missing"
         }
       ],
       "directions": [
@@ -1504,11 +1587,13 @@
       "questions": [
         {
           "now": "We wrote 4 egg yolks, 1 tbsp gelatin and 1 cup cream.",
-          "ask": "Are these amounts right?"
+          "ask": "Are these amounts right?",
+          "mode": "confirm"
         },
         {
           "now": "We have steps for the cream.",
-          "ask": "Is this how Aunt May made it?"
+          "ask": "Is this how Aunt May made it?",
+          "mode": "confirm"
         }
       ],
       "directions": [
@@ -1526,7 +1611,8 @@
       "questions": [
         {
           "now": "The file says 1 cup lemon juice and ½ cup vinegar.",
-          "ask": "Are those amounts right? How do you make it?"
+          "ask": "Are those amounts right? How do you make it?",
+          "mode": "missing"
         }
       ],
       "directions": []
@@ -1571,7 +1657,8 @@
       "questions": [
         {
           "now": "We made up the name from the food list.",
-          "ask": "What is the real name?"
+          "ask": "What is the real name?",
+          "mode": "missing"
         }
       ],
       "directions": [
