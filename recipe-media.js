@@ -1,15 +1,70 @@
 'use strict';
 const RecipeMedia=(()=>{
 // Only verified, recipe-specific assets belong in this map. The SVG is an explicitly labeled placeholder.
-const catalog={'maple-cinnamon-apple-crisp':{src:'assets/apple-crisp.webp',label:'AI-generated dish illustration'}};
+const catalog={
+  "maple-cinnamon-apple-crisp": {
+    "src": "assets/apple-crisp.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "sugar-cookies-fresh-milled-flour": {
+    "src": "assets/recipes/sugar-cookies-fresh-milled-flour.webp",
+    "small": "assets/recipes/sugar-cookies-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "english-muffins-fresh-milled-flour": {
+    "src": "assets/recipes/english-muffins-fresh-milled-flour.webp",
+    "small": "assets/recipes/english-muffins-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "cranberry-orange-scones-fresh-milled-flour": {
+    "src": "assets/recipes/cranberry-orange-scones-fresh-milled-flour.webp",
+    "small": "assets/recipes/cranberry-orange-scones-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "chewy-double-chocolate-chip-cookies-fresh-milled-flour": {
+    "src": "assets/recipes/chewy-double-chocolate-chip-cookies-fresh-milled-flour.webp",
+    "small": "assets/recipes/chewy-double-chocolate-chip-cookies-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "vegan-sandwich-bread-fresh-milled-flour": {
+    "src": "assets/recipes/vegan-sandwich-bread-fresh-milled-flour.webp",
+    "small": "assets/recipes/vegan-sandwich-bread-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "fresh-milled-flour-tortillas": {
+    "src": "assets/recipes/fresh-milled-flour-tortillas.webp",
+    "small": "assets/recipes/fresh-milled-flour-tortillas-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "ny-style-bagels-fresh-milled-flour": {
+    "src": "assets/recipes/ny-style-bagels-fresh-milled-flour.webp",
+    "small": "assets/recipes/ny-style-bagels-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "everyday-sandwich-bread-fresh-milled-flour": {
+    "src": "assets/recipes/everyday-sandwich-bread-fresh-milled-flour.webp",
+    "small": "assets/recipes/everyday-sandwich-bread-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "fresh-milled-flour-pop-tarts": {
+    "src": "assets/recipes/fresh-milled-flour-pop-tarts.webp",
+    "small": "assets/recipes/fresh-milled-flour-pop-tarts-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "angel-food-cake-fresh-milled-flour": {
+    "src": "assets/recipes/angel-food-cake-fresh-milled-flour.webp",
+    "small": "assets/recipes/angel-food-cake-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  }
+};
 const fallback='assets/recipe-photo-pending.svg';
 let dbPromise;
 function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(Error('Local photo storage is unavailable.'));return;}const req=indexedDB.open('haven-creek-recipe-photos',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('Local photo storage is unavailable.'));});return dbPromise;}
 async function transact(mode,action){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('photos',mode);const req=action(tx.objectStore('photos'));tx.oncomplete=()=>resolve(req.result);tx.onerror=tx.onabort=()=>reject(Error('Could not access local photo storage.'));});}
 function shared(r){return catalog[r.id]||{src:fallback,label:'Photo needed'};}
-function set(figure,r,src,label){const img=figure.querySelector('img'),cap=figure.querySelector('figcaption');if(figure.dataset.objectUrl){URL.revokeObjectURL(figure.dataset.objectUrl);delete figure.dataset.objectUrl;}img.src=src;img.alt=label==='Photo needed'?'Recipe photo not yet available':r.title+' — '+label;cap.textContent=label;}
-async function refresh(figure,r){const a=shared(r);set(figure,r,a.src,a.label);try{const blob=await transact('readonly',s=>s.get(r.id));if(blob instanceof Blob){const src=URL.createObjectURL(blob);set(figure,r,src,'Family photo · local');figure.dataset.objectUrl=src;}}catch{}}
-function figure(r){const f=document.createElement('figure');f.className='recipe-photo';const img=document.createElement('img'),cap=document.createElement('figcaption');img.loading='lazy';img.width=960;img.height=540;f.append(img,cap);img.addEventListener('error',()=>{if(!img.src.endsWith(fallback))set(f,r,fallback,'Photo needed');});refresh(f,r);return f;}
+function set(figure,r,src,label,small=null){const img=figure.querySelector('img'),cap=figure.querySelector('figcaption');if(figure.dataset.objectUrl){URL.revokeObjectURL(figure.dataset.objectUrl);delete figure.dataset.objectUrl;}img.removeAttribute('srcset');img.removeAttribute('sizes');if(small&&!figure.dataset.fullResolution){img.sizes='(max-width: 700px) 100vw, 640px';img.srcset=small+' 640w, '+src+' 1448w';}img.src=src;img.alt=label==='Photo needed'?'Recipe photo not yet available':r.title+' — '+label;cap.textContent=label;}
+async function refresh(figure,r){const a=shared(r);set(figure,r,a.src,a.label,a.small);try{const blob=await transact('readonly',s=>s.get(r.id));if(blob instanceof Blob){const src=URL.createObjectURL(blob);set(figure,r,src,'Family photo · local');figure.dataset.objectUrl=src;}}catch{}}
+function figure(r,{fullResolution=false}={}){const f=document.createElement('figure');if(fullResolution)f.dataset.fullResolution='true';f.className='recipe-photo';const img=document.createElement('img'),cap=document.createElement('figcaption');img.loading='lazy';img.width=1448;img.height=1086;f.append(img,cap);img.addEventListener('error',()=>{if(!img.src.endsWith(fallback))set(f,r,fallback,'Photo needed');});refresh(f,r);return f;}
 async function save(id,file){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw Error('Choose a JPEG, PNG or WebP photo under 20 MB.');const bitmap=await createImageBitmap(file);try{const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw Error('Photo processing is unavailable.');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Photo could not be processed.')),'image/webp',.86));await transact('readwrite',s=>s.put(blob,id));}finally{bitmap.close();}}
 async function remove(id){await transact('readwrite',s=>s.delete(id));}
 return {figure,refresh,save,remove};
