@@ -28,5 +28,5 @@ body .farm-masthead{--mast:#203b2d;--ivory:#faf5eb;--ink:#203b2d;--gold:#b29a70;
 @media(max-width:24rem){.farm-masthead .masthead-nav{justify-content:flex-start;gap:0}.farm-masthead .masthead-nav :is(a,button,summary){font-size:.82rem;padding-inline:.3rem}.farm-masthead .masthead-wordmark small{font-size:.53rem}}
 .farm-masthead .masthead-nav{position:relative}.farm-masthead .nav-more{position:static}.farm-masthead .nav-more-panel{right:0;top:100%;max-width:100%}
 
-/* Owner-approved simplified phone wordmark: title only, keep desktop tagline. */
-@media (orientation:portrait) and (max-width:48rem){.farm-masthead .masthead-wordmark small{display:none}}
+/* Owner-approved title-only masthead on every portrait display, including large wall screens. Retain landscape desktop tagline. */
+@media (orientation:portrait){.farm-masthead .masthead-wordmark small{display:none}}
