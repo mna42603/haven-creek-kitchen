@@ -131,11 +131,37 @@ function read(r){
 const mealTypes=['Breakfast','Lunch','Dinner','Snack','Prep'];
 function mealType(p){return mealTypes.includes(p.meal)?p.meal:p.day?'Dinner':'Prep';}
 function add(id,day='',meal='Dinner',batches=1){if(!recipes.some(r=>r.id===id&&ready(r))||!Number.isFinite(batches)||batches<.25||batches>100)return false;const x=plan.find(p=>p.id===id&&(p.day||'')===day&&mealType(p)===meal);if(x&&x.batches+batches>100)return false;if(x)x.batches+=batches;else plan.push({id,batches,day,meal});renderPlan();calc();return true;}
-function refillRecipes(q='',selected=''){const s=$('choose');s.replaceChildren();const rows=recipes.filter(ready).filter(r=>!q||norm(r.title+' '+r.category).includes(norm(q))||r.id===selected);for(const r of rows){const o=N('option',r.title);o.value=r.id;s.append(o);}if(selected&&rows.some(r=>r.id===selected))s.value=selected;mealYield();}
-function mealYield(){const r=recipes.find(x=>x.id===$('choose').value);const n=Number($('choose-batches').value);$('meal-yield').textContent=r?(r.yield||'Original recipe')+(Number.isFinite(n)&&n>0?' × '+KT.fmt(n)+' batch(es)':''): 'No matching recipes';}
-function openMeal(day='',id='',existing=null){editingMeal=existing;preferredRecipe=id;const d=$('meal-dialog');$('meal-dialog-title').textContent=existing?'Edit meal':'Add a meal';$('add').textContent=existing?'Save changes':'Add to calendar';$('delete-meal').hidden=!existing;$('meal-search').value='';$('choose-day').value=day;$('choose-meal').value=existing?mealType(existing):day?'Dinner':'Prep';$('choose-batches').value=existing?existing.batches:1;refillRecipes('',id);if(!d.open)d.showModal();$('meal-search').focus();}
+function refillRecipes(q='',selected=''){
+ const s=$('choose'),meal=$('choose-meal').value,all=$('meal-show-all').checked;
+ const rows=MealChoices.find(recipes,meal,q,all);
+ s.replaceChildren();const placeholder=N('option',rows.length?'Choose a recipe…':'No matching recipes');placeholder.value='';s.append(placeholder);
+ for(const r of rows){const o=N('option',r.title);o.value=r.id;s.append(o);}
+ s.value=rows.some(r=>r.id===selected)?selected:'';
+ preferredRecipe=s.value;
+ $('meal-match-count').textContent=rows.length+' matching '+(rows.length===1?'recipe':'recipes')+(all||meal==='Prep'?'':' for '+meal.toLowerCase())+(rows.length?'':'. Change the search or show recipes for any meal.');
+ mealYield();
+}
+function mealYield(){
+ const r=recipes.find(x=>x.id===$('choose').value),n=Number($('choose-batches').value),valid=!!r&&ready(r)&&Number.isFinite(n)&&n>=.25&&n<=100;
+ $('add').disabled=!valid;
+ $('meal-yield').textContent=r?(r.yield||'Original recipe')+(Number.isFinite(n)&&n>0?' × '+KT.fmt(n)+' batch(es)':''):'Choose a recipe to continue.';
+}
+function openMeal(day='',id='',existing=null){
+ editingMeal=existing;preferredRecipe=id;const d=$('meal-dialog');
+ $('meal-dialog-title').textContent=existing?'Edit meal':'Add a meal';$('add').textContent=existing?'Save changes':'Add to calendar';$('delete-meal').hidden=!existing;
+ $('meal-search').value='';$('choose-day').value=day;$('choose-meal').value=existing?mealType(existing):day?'Dinner':'Prep';$('choose-batches').value=existing?existing.batches:1;
+ const chosen=recipes.find(r=>r.id===id);$('meal-show-all').checked=!!chosen&&!MealChoices.suitable(chosen,$('choose-meal').value);
+ refillRecipes('',id);if(!d.open)d.showModal();$('choose-day').focus();
+}
 $('close-meal').onclick=()=>$('meal-dialog').close();
-$('meal-search').oninput=()=>refillRecipes($('meal-search').value,preferredRecipe);
+$('choose-day').onchange=()=>{
+ if(!$('choose-day').value)$('choose-meal').value='Prep';
+ else if($('choose-meal').value==='Prep')$('choose-meal').value='Dinner';
+ refillRecipes($('meal-search').value,$('choose').value);
+};
+$('choose-meal').onchange=()=>{$('meal-show-all').checked=false;refillRecipes($('meal-search').value,$('choose').value);};
+$('meal-show-all').onchange=()=>refillRecipes($('meal-search').value,$('choose').value);
+$('meal-search').oninput=()=>refillRecipes($('meal-search').value,$('choose').value);
 $('choose').onchange=()=>{preferredRecipe=$('choose').value;mealYield();};
 $('choose-batches').oninput=mealYield;
 $('meal-form').onsubmit=e=>{e.preventDefault();const id=$('choose').value,day=$('choose-day').value,meal=$('choose-meal').value,batches=Number($('choose-batches').value);if(!recipes.some(r=>r.id===id&&ready(r))||!Number.isFinite(batches)||batches<.25||batches>100)return;const existing=editingMeal;if(existing){const duplicate=plan.find(p=>p!==existing&&p.id===id&&(p.day||'')===day&&mealType(p)===meal);if(duplicate&&duplicate.batches+batches>100){$('meal-yield').textContent='Combined batches must not exceed 100.';return;}if(duplicate){duplicate.batches+=batches;plan=plan.filter(p=>p!==existing);}else Object.assign(existing,{id,day,meal,batches});renderPlan();calc();}else if(!add(id,day,meal,batches)){$('meal-yield').textContent='Combined batches must not exceed 100.';return;}$('meal-dialog').close();};
