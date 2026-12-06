@@ -1,0 +1,925 @@
+[
+  {
+    "id": "best-banana-muffins",
+    "title": "Best Banana Muffins",
+    "category": "Breads & baking",
+    "yield": "Approximately 24 standard muffins (two 12-cup muffin tins)",
+    "servings": 24,
+    "ingredients": [
+      {
+        "text": "4 large, very ripe bananas, mashed",
+        "group": "Muffin batter",
+        "quantity_text": "4",
+        "unit": null,
+        "ingredient": "banana"
+      },
+      {
+        "text": "1 egg, lightly beaten",
+        "group": "Muffin batter",
+        "quantity_text": "1",
+        "unit": null,
+        "ingredient": "egg"
+      },
+      {
+        "text": "½ cup sugar",
+        "group": "Muffin batter",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "sugar"
+      },
+      {
+        "text": "⅓ cup melted butter",
+        "group": "Muffin batter",
+        "quantity_text": "⅓",
+        "unit": "cup",
+        "ingredient": "butter"
+      },
+      {
+        "text": "1½ cups all-purpose flour",
+        "group": "Muffin batter",
+        "quantity_text": "1½",
+        "unit": "cup",
+        "ingredient": "all-purpose flour"
+      },
+      {
+        "text": "1 tsp baking powder",
+        "group": "Muffin batter",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "baking powder"
+      },
+      {
+        "text": "1 tsp baking soda",
+        "group": "Muffin batter",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "baking soda"
+      },
+      {
+        "text": "½ tsp salt",
+        "group": "Muffin batter",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "½ cup all-purpose flour",
+        "group": "Optional streusel topping",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "all-purpose flour"
+      },
+      {
+        "text": "¼ cup brown sugar",
+        "group": "Optional streusel topping",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "brown sugar"
+      },
+      {
+        "text": "½ stick cold butter (57 g)",
+        "group": "Optional streusel topping",
+        "quantity_text": "½",
+        "unit": "stick",
+        "ingredient": "butter"
+      },
+      {
+        "text": "¼ tsp cinnamon",
+        "group": "Optional streusel topping",
+        "quantity_text": "¼",
+        "unit": "tsp",
+        "ingredient": "cinnamon"
+      }
+    ],
+    "instructions": [
+      "Heat the oven to 350°F. Grease two standard muffin pans.",
+      "Mix bananas, egg, sugar and butter. Separately combine flour, baking powder, soda and salt.",
+      "Fold wet and dry mixtures together briefly. Divide into 24 wells.",
+      "If desired, combine the topping ingredients into crumbs and sprinkle over batter. Bake about 20 minutes, until the tops spring back."
+    ]
+  },
+  {
+    "id": "homemade-hamburger-helper",
+    "title": "Homemade Hamburger Helper",
+    "category": "Main dishes",
+    "yield": "6 servings",
+    "servings": 6,
+    "ingredients": [
+      {
+        "text": "1 lb ground beef or ground turkey",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "lb",
+        "ingredient": "ground beef or ground turkey"
+      },
+      {
+        "text": "½ cup diced onions",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "onion"
+      },
+      {
+        "text": "1 tbsp butter (optional)",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "butter (optional)"
+      },
+      {
+        "text": "2 cups milk",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "milk"
+      },
+      {
+        "text": "1 cup cold water",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "cold water"
+      },
+      {
+        "text": "2 cups uncooked elbow macaroni",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "elbow macaroni"
+      },
+      {
+        "text": "½ tsp sugar",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "sugar"
+      },
+      {
+        "text": "1 tsp salt or seasoning salt",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "salt or seasoning salt"
+      },
+      {
+        "text": "¼ tsp black pepper",
+        "group": null,
+        "quantity_text": "¼",
+        "unit": "tsp",
+        "ingredient": "black pepper"
+      },
+      {
+        "text": "¾ tsp oregano",
+        "group": null,
+        "quantity_text": "¾",
+        "unit": "tsp",
+        "ingredient": "oregano"
+      },
+      {
+        "text": "¾ tsp parsley",
+        "group": null,
+        "quantity_text": "¾",
+        "unit": "tsp",
+        "ingredient": "parsley"
+      },
+      {
+        "text": "¾ tsp garlic powder",
+        "group": null,
+        "quantity_text": "¾",
+        "unit": "tsp",
+        "ingredient": "garlic powder"
+      },
+      {
+        "text": "½ tsp chili powder",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "chili powder"
+      },
+      {
+        "text": "1 tsp paprika",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "paprika"
+      },
+      {
+        "text": "2 cups shredded cheddar cheese",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "cheddar cheese"
+      }
+    ],
+    "instructions": [
+      "Brown meat with onion in a skillet and drain the fat.",
+      "Stir in milk, water, dry pasta and seasonings. Bring to a boil, then cover and simmer about 10 minutes until pasta is tender.",
+      "Take off the heat, stir in cheddar and let stand until thickened."
+    ]
+  },
+  {
+    "id": "arugula-corn-salad",
+    "title": "Arugula Corn Salad",
+    "category": "Salads & side dishes",
+    "yield": "6 servings",
+    "servings": 6,
+    "ingredients": [
+      {
+        "text": "6 cups baby arugula, lightly packed (about 5 oz or 142 g)",
+        "group": null,
+        "quantity_text": "6",
+        "unit": "cup",
+        "ingredient": "arugula"
+      },
+      {
+        "text": "4 ears fresh corn, cooked and cut from the cob",
+        "group": null,
+        "quantity_text": "4",
+        "unit": "ear",
+        "ingredient": "corn"
+      },
+      {
+        "text": "1 tsp butter (salted preferred)",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "butter"
+      },
+      {
+        "text": "⅓ cup pine nuts",
+        "group": null,
+        "quantity_text": "⅓",
+        "unit": "cup",
+        "ingredient": "pine nuts"
+      },
+      {
+        "text": "Juice of ½ lemon, more to taste",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "lemon",
+        "ingredient": "lemon juice"
+      },
+      {
+        "text": "2–3 tbsp extra-virgin olive oil, more to taste",
+        "group": null,
+        "quantity_text": "2–3",
+        "unit": "tbsp",
+        "ingredient": "extra-virgin olive oil"
+      },
+      {
+        "text": "½ cup shaved or grated Parmesan (Parmigiano Reggiano preferred)",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "Parmesan"
+      },
+      {
+        "text": "Flaky sea salt, to taste",
+        "group": null,
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "flaky sea salt"
+      },
+      {
+        "text": "Freshly ground black pepper, to taste",
+        "group": null,
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "black pepper"
+      }
+    ],
+    "instructions": [
+      "Remove cooked corn kernels from the cobs. Toast pine nuts in butter over low heat and let cool.",
+      "Toss arugula with lemon juice, olive oil and seasonings. Add corn, Parmesan and pine nuts just before serving."
+    ]
+  },
+  {
+    "id": "best-ever-guacamole",
+    "title": "Best Ever Guacamole",
+    "category": "Appetizers & dips",
+    "yield": "4 servings",
+    "servings": 4,
+    "ingredients": [
+      {
+        "text": "3 large ripe Hass avocados",
+        "group": "Main",
+        "quantity_text": "3",
+        "unit": "",
+        "ingredient": "avocado"
+      },
+      {
+        "text": "½ small yellow onion, finely diced (red onion alternative)",
+        "group": "Main",
+        "quantity_text": "0.5",
+        "unit": "",
+        "ingredient": "onion"
+      },
+      {
+        "text": "2 Roma tomatoes, diced",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "",
+        "ingredient": "Roma tomato"
+      },
+      {
+        "text": "3 tbsp finely chopped fresh cilantro",
+        "group": "Main",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "cilantro"
+      },
+      {
+        "text": "1 jalapeño, seeded and finely diced (adjust to taste)",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "",
+        "ingredient": "jalapeño"
+      },
+      {
+        "text": "2 garlic cloves, minced",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "clove",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "Juice of 1 fresh lime",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "",
+        "ingredient": "lime"
+      },
+      {
+        "text": "½ tsp sea salt",
+        "group": "Main",
+        "quantity_text": "0.5",
+        "unit": "tsp",
+        "ingredient": "sea salt"
+      }
+    ],
+    "instructions": [
+      "Scoop the avocado flesh into a bowl and roughly mash it.",
+      "Mix in diced onion, tomatoes, cilantro, jalapeño, garlic, lime and salt. Adjust to taste."
+    ]
+  },
+  {
+    "id": "stovetop-mac-and-cheese",
+    "title": "Stovetop Mac and Cheese",
+    "category": "Main dishes",
+    "yield": "6 servings",
+    "servings": 6,
+    "ingredients": [
+      {
+        "text": "1 lb elbow macaroni",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "lb",
+        "ingredient": "elbow macaroni"
+      },
+      {
+        "text": "3 tbsp butter",
+        "group": "Main",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "butter"
+      },
+      {
+        "text": "3 tbsp all-purpose flour",
+        "group": "Main",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "all-purpose flour"
+      },
+      {
+        "text": "2½ cups cold whole milk",
+        "group": "Main",
+        "quantity_text": "2.5",
+        "unit": "cup",
+        "ingredient": "whole milk"
+      },
+      {
+        "text": "3 cups freshly grated sharp cheddar",
+        "group": "Main",
+        "quantity_text": "3",
+        "unit": "cup",
+        "ingredient": "sharp cheddar"
+      },
+      {
+        "text": "1 cup freshly grated Monterey Jack (Gruyère may replace some or all)",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "Monterey Jack"
+      },
+      {
+        "text": "1 tbsp stone-ground mustard",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "stone-ground mustard"
+      },
+      {
+        "text": "½ tsp paprika",
+        "group": "Main",
+        "quantity_text": "0.5",
+        "unit": "tsp",
+        "ingredient": "paprika"
+      },
+      {
+        "text": "½ tsp salt",
+        "group": "Main",
+        "quantity_text": "0.5",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "½ tsp ground black pepper",
+        "group": "Main",
+        "quantity_text": "0.5",
+        "unit": "tsp",
+        "ingredient": "black pepper"
+      }
+    ],
+    "instructions": [
+      "Boil macaroni according to its package, then drain.",
+      "Melt butter, stir in flour and cook for two minutes. Whisk in milk, bring briefly to a boil and simmer 5–10 minutes.",
+      "Off the heat, melt in both cheeses. Add seasonings and mustard, then mix with pasta."
+    ]
+  },
+  {
+    "id": "baked-homemade-meatballs",
+    "title": "Baked Homemade Meatballs",
+    "category": "Main dishes",
+    "yield": "36–40 meatballs (about 8 servings)",
+    "servings": 8,
+    "ingredients": [
+      {
+        "text": "2 lb grass-fed ground beef (85–90% lean preferred)",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "lb",
+        "ingredient": "ground beef"
+      },
+      {
+        "text": "2 large eggs (farm eggs preferred)",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "",
+        "ingredient": "egg"
+      },
+      {
+        "text": "2 tbsp coconut flour",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "coconut flour"
+      },
+      {
+        "text": "¼ cup freshly grated Parmigiano Reggiano",
+        "group": "Main",
+        "quantity_text": "0.25",
+        "unit": "cup",
+        "ingredient": "Parmesan"
+      },
+      {
+        "text": "2 garlic cloves, minced",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "clove",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "1 tbsp Italian herb blend",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "Italian herb blend"
+      },
+      {
+        "text": "1 tsp oregano",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "oregano"
+      },
+      {
+        "text": "2 tsp fine sea salt",
+        "group": "Main",
+        "quantity_text": "2",
+        "unit": "tsp",
+        "ingredient": "sea salt"
+      },
+      {
+        "text": "¼ tsp ground black pepper",
+        "group": "Main",
+        "quantity_text": "0.25",
+        "unit": "tsp",
+        "ingredient": "black pepper"
+      },
+      {
+        "text": "1 tsp cracked fennel seed",
+        "group": "Main",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "fennel seed"
+      },
+      {
+        "text": "¼ tsp red pepper flakes (optional)",
+        "group": "Main",
+        "quantity_text": "0.25",
+        "unit": "tsp",
+        "ingredient": "red pepper flakes"
+      }
+    ],
+    "instructions": [
+      "Heat oven to 375°F and line two trays with parchment.",
+      "Mix the ingredients, form balls of about two tablespoons each, and space them on the trays.",
+      "Bake 18–20 minutes, or until centers register 160°F."
+    ]
+  },
+  {
+    "id": "fresh-basil-pesto",
+    "title": "Fresh Basil Pesto",
+    "category": "Sauces & dressings",
+    "yield": "1½ cups",
+    "servings": null,
+    "ingredients": [
+      {
+        "text": "½ cup pine nuts",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "pine nuts"
+      },
+      {
+        "text": "2 cloves garlic",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "cloves",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "2 cups fresh basil leaves",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "basil"
+      },
+      {
+        "text": "½ tsp salt",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "2 tbsp lemon juice",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "lemon juice"
+      },
+      {
+        "text": "½ cup extra-virgin olive oil, plus more as needed",
+        "group": null,
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "extra-virgin olive oil"
+      },
+      {
+        "text": "¼ cup finely grated Parmesan cheese",
+        "group": null,
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "Parmesan"
+      }
+    ],
+    "instructions": [
+      "Coarsely pulse pine nuts and garlic. Add basil, salt and lemon juice.",
+      "Blend in olive oil gradually, then Parmesan. Refrigerate promptly at 40°F or below for up to three days, or freeze. Do not home-can."
+    ]
+  },
+  {
+    "id": "instant-pot-korean-ground-beef",
+    "title": "Instant Pot Korean Ground Beef",
+    "category": "Main dishes",
+    "yield": "4–6 servings",
+    "servings": null,
+    "ingredients": [
+      {
+        "text": "2 tsp vegetable oil",
+        "group": "Korean ground beef",
+        "quantity_text": "2",
+        "unit": "tsp",
+        "ingredient": "vegetable oil"
+      },
+      {
+        "text": "1½ lb ground beef or ground turkey (90% lean preferred)",
+        "group": "Korean ground beef",
+        "quantity_text": "1½",
+        "unit": "lb",
+        "ingredient": "ground beef or ground turkey"
+      },
+      {
+        "text": "7 cloves garlic (or 1 tbsp pressed garlic)",
+        "group": "Korean ground beef",
+        "quantity_text": "7",
+        "unit": "cloves",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "⅓ cup low-sodium soy sauce",
+        "group": "Korean ground beef",
+        "quantity_text": "⅓",
+        "unit": "cup",
+        "ingredient": "low-sodium soy sauce"
+      },
+      {
+        "text": "½ cup water",
+        "group": "Korean ground beef",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "water"
+      },
+      {
+        "text": "3 tbsp brown sugar",
+        "group": "Korean ground beef",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "brown sugar"
+      },
+      {
+        "text": "1 tbsp sesame oil",
+        "group": "Korean ground beef",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "sesame oil"
+      },
+      {
+        "text": "1 tbsp grated ginger root (or 1 tsp powdered ginger)",
+        "group": "Korean ground beef",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "grated ginger root"
+      },
+      {
+        "text": "½ Asian pear, grated (optional)",
+        "group": "Korean ground beef",
+        "quantity_text": "½",
+        "unit": null,
+        "ingredient": "Asian pear"
+      },
+      {
+        "text": "¾ tsp red pepper flakes (or more to taste)",
+        "group": "Korean ground beef",
+        "quantity_text": "¾",
+        "unit": "tsp",
+        "ingredient": "red pepper flakes"
+      },
+      {
+        "text": "½ tsp white pepper (or black pepper)",
+        "group": "Korean ground beef",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "white or black pepper"
+      },
+      {
+        "text": "1½ cups jasmine rice, rinsed",
+        "group": "Jasmine rice",
+        "quantity_text": "1½",
+        "unit": "cup",
+        "ingredient": "jasmine rice"
+      },
+      {
+        "text": "1½ cups water",
+        "group": "Jasmine rice",
+        "quantity_text": "1½",
+        "unit": "cup",
+        "ingredient": "water"
+      },
+      {
+        "text": "2 tbsp butter",
+        "group": "Jasmine rice",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "butter"
+      },
+      {
+        "text": "Tortillas for tacos",
+        "group": "For serving",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "tortillas"
+      },
+      {
+        "text": "Lettuce leaves for wraps",
+        "group": "For serving",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "lettuce leaves"
+      },
+      {
+        "text": "2 green onions, sliced",
+        "group": "Garnish",
+        "quantity_text": "2",
+        "unit": null,
+        "ingredient": "green onions"
+      },
+      {
+        "text": "Sesame seeds",
+        "group": "Garnish",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "sesame seeds"
+      }
+    ],
+    "instructions": [
+      "Brown meat on Sauté, drain excess fat, then stir in sauce ingredients and scrape the pot bottom.",
+      "Place a pressure-safe rice pan on a trivet above meat; add rinsed rice, water and butter to the pan.",
+      "Cook on high pressure for three minutes, wait nine minutes for natural release, then vent according to appliance instructions. Open only after depressurization.",
+      "Fluff the rice and serve with beef and optional garnishes."
+    ]
+  },
+  {
+    "id": "best-paleo-pancakes",
+    "title": "Best Paleo Pancakes",
+    "category": "Breakfast",
+    "yield": "8 pancakes",
+    "servings": null,
+    "ingredients": [
+      {
+        "text": "½ cup almond flour",
+        "group": "Dry ingredients",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "almond flour"
+      },
+      {
+        "text": "⅓ cup tapioca flour",
+        "group": "Dry ingredients",
+        "quantity_text": "⅓",
+        "unit": "cup",
+        "ingredient": "tapioca flour"
+      },
+      {
+        "text": "¼ cup coconut flour",
+        "group": "Dry ingredients",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "coconut flour"
+      },
+      {
+        "text": "½ tsp baking soda",
+        "group": "Dry ingredients",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "baking soda"
+      },
+      {
+        "text": "¼ tsp salt",
+        "group": "Dry ingredients",
+        "quantity_text": "¼",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "4 large eggs",
+        "group": "Wet ingredients",
+        "quantity_text": "4",
+        "unit": null,
+        "ingredient": "egg"
+      },
+      {
+        "text": "¼ cup almond milk",
+        "group": "Wet ingredients",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "almond milk"
+      },
+      {
+        "text": "1 tbsp honey or maple syrup",
+        "group": "Wet ingredients",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "honey or maple syrup"
+      },
+      {
+        "text": "1 tsp white wine vinegar",
+        "group": "Wet ingredients",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "white wine vinegar"
+      },
+      {
+        "text": "1 tsp vanilla extract",
+        "group": "Wet ingredients",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "vanilla extract"
+      },
+      {
+        "text": "Ghee, butter or coconut oil to coat the skillet",
+        "group": "For cooking",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "ghee, butter or coconut oil"
+      }
+    ],
+    "instructions": [
+      "Combine dry ingredients and wet ingredients separately, then whisk together.",
+      "Lightly grease a hot griddle and portion into 3–4-inch pancakes.",
+      "Cook 2–3 minutes on the first side and 1–2 minutes after flipping."
+    ]
+  },
+  {
+    "id": "stuffed-pepper-soup",
+    "title": "Stuffed Pepper Soup",
+    "category": "Soups & stews",
+    "yield": "6 servings",
+    "servings": 6,
+    "ingredients": [
+      {
+        "text": "3 cups cooked brown rice (omit or substitute cauliflower rice for Paleo)",
+        "group": null,
+        "quantity_text": "3",
+        "unit": "cup",
+        "ingredient": "cooked brown rice"
+      },
+      {
+        "text": "1 lb 90–95% lean ground beef",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "lb",
+        "ingredient": "ground beef"
+      },
+      {
+        "text": "½ cup chopped green bell pepper",
+        "group": null,
+        "quantity_text": "0.5",
+        "unit": "cup",
+        "ingredient": "green bell pepper"
+      },
+      {
+        "text": "½ cup chopped red bell pepper",
+        "group": null,
+        "quantity_text": "0.5",
+        "unit": "cup",
+        "ingredient": "red bell pepper"
+      },
+      {
+        "text": "1 cup finely diced onion",
+        "group": null,
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "onion"
+      },
+      {
+        "text": "3 cloves garlic, chopped",
+        "group": null,
+        "quantity_text": "3",
+        "unit": "clove",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "Two 14½ oz cans petite diced tomatoes",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "14½ oz can",
+        "ingredient": "diced tomatoes"
+      },
+      {
+        "text": "1¾ cups tomato sauce",
+        "group": null,
+        "quantity_text": "1.75",
+        "unit": "cup",
+        "ingredient": "tomato sauce"
+      },
+      {
+        "text": "2 cups low-sodium chicken broth (beef broth alternative)",
+        "group": null,
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "low-sodium chicken broth"
+      },
+      {
+        "text": "½ tsp dried marjoram",
+        "group": null,
+        "quantity_text": "0.5",
+        "unit": "tsp",
+        "ingredient": "marjoram"
+      },
+      {
+        "text": "Salt and freshly ground pepper, to taste",
+        "group": null,
+        "quantity_text": null,
+        "unit": "",
+        "ingredient": "salt and pepper"
+      }
+    ],
+    "instructions": [
+      "Brown beef to 160°F in a large pot; drain fat. Add chopped peppers, onion and garlic and cook five minutes.",
+      "Stir in tomatoes, tomato sauce, broth and seasonings. Cover and simmer 30 minutes.",
+      "Serve soup with cooked rice, about half a cup per serving."
+    ]
+  }
+]
