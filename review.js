@@ -19,7 +19,7 @@ function field(label,value,multi=false){const l=N('label',label),i=N(multi?'text
 function questionDone(q,a){
  return q.mode==='confirm' ? a.choice==='right'||(a.choice==='change'&&!!a.text.trim()) : a.choice==='change'&&!!a.text.trim();
 }
-function makeQuestion(q,previous,onChange,number){
+function makeQuestion(q,previous,onChange,number,onResolve){
  const box=N('section');box.className='question simple-question';
  const heading=N('h3',q.ask);heading.id='check-question-'+number;
  box.setAttribute('aria-labelledby',heading.id);
@@ -31,7 +31,7 @@ function makeQuestion(q,previous,onChange,number){
  let choice=['right','change','unsure'].includes(previous?.choice)?previous.choice:'';
  if(q.mode!=='confirm'&&choice==='right')choice='';
  const buttons=[];
- function select(v,focus=false){choice=v;refresh();onChange();if(focus&&!label.hidden)txt.focus();}
+ function select(v,focus=false){choice=v;refresh();onChange();if(focus&&!label.hidden)txt.focus();if(v==='right')onResolve();}
  function refresh(){
   for(const [b,v] of buttons)b.setAttribute('aria-pressed',String(v===choice));
   label.hidden=q.mode==='confirm'?choice!=='change':choice==='unsure';
@@ -42,19 +42,48 @@ function makeQuestion(q,previous,onChange,number){
  else{row.classList.add('missing-answer');}
  const skip=N('button','Not sure? Skip');skip.type='button';skip.className='answer-skip';skip.onclick=()=>{if(choice==='unsure'){select(q.mode==='confirm'?'':'change',q.mode!=='confirm');}else select('unsure');};buttons.push([skip,'unsure']);row.append(skip);
  txt.oninput=()=>{if(q.mode!=='confirm')choice='change';refresh();onChange();};
- if(q.mode==='confirm')box.append(row,label);else box.append(label,row);refresh();
+ const commit=N('button','Save answer');commit.type='button';commit.className='primary question-commit';commit.onclick=()=>{if(questionDone(q,{choice,text:txt.value}))onResolve();else txt.focus();};
+ const syncCommit=()=>{commit.hidden=choice!=='change';commit.disabled=!txt.value.trim();};
+ const oldRefresh=refresh;refresh=function(){oldRefresh();syncCommit();};
+ if(q.mode==='confirm')box.append(row,label,commit);else box.append(label,commit,row);refresh();
  return {box,answer:()=>({choice,text:choice==='change'?txt.value.trim():''}),complete:()=>questionDone(q,{choice,text:txt.value})};
 }
 function edit(r,creating=false){
  selected=r.id;dirty=false;
- const before=creating?base(r):current(r),m=meta.get(r.id),root=$('editor');
+ let before=creating?base(r):current(r);const m=meta.get(r.id),root=$('editor');
  root.replaceChildren(N('h2',creating?'Add a family recipe':before.title));
  const form=N('form');const [person,who]=field('Your name',name);who.required=true;who.autocomplete='name';
  if(name){const personBox=N('details');personBox.className='review-person';personBox.append(N('summary','Checking as '+name),person);form.append(personBox);}else form.append(person);
- const qs=m?.questions||[],controls=[];let old=[];try{old=JSON.parse(before.answers)}catch{}
- const mark=()=>{dirty=true;progress.textContent=controls.filter(c=>c.complete()).length+' of '+qs.length+' checked';};
- const progress=N('p');progress.className='review-progress';
- if(qs.length){form.append(N('h2','Check these parts'),progress);qs.forEach((q,i)=>{const control=makeQuestion(q,old[i],mark,i);controls.push(control);form.append(control.box);});progress.textContent=controls.filter(c=>c.complete()).length+' of '+qs.length+' checked';}
+ const qs=m?.questions||[],controls=[];let old=[];try{old=JSON.parse(before.answers)}catch{}if(!Array.isArray(old))old=[];
+ let savedAnswers=qs.map((q,i)=>old[i]||{choice:'',text:''});
+ const reopened=new Set(),questionList=N('div'),resolved=N('details'),resolvedSummary=N('summary'),resolvedList=N('div');
+ resolved.className='resolved-answers';resolved.append(resolvedSummary,resolvedList);
+ const progress=N('p');progress.className='review-progress';progress.setAttribute('role','status');
+ const mark=()=>{dirty=true;};
+ function refreshQuestions(){
+  const complete=qs.filter((q,i)=>questionDone(q,savedAnswers[i])).length;
+  progress.textContent=(qs.length-complete)+' left to check · '+complete+' of '+qs.length+' saved';
+  resolvedSummary.textContent='Show checked answers ('+complete+')';resolved.hidden=complete===0;resolvedList.replaceChildren();
+  controls.forEach((c,i)=>{
+   const checked=questionDone(qs[i],savedAnswers[i]);c.box.hidden=checked&&!reopened.has(i);
+   if(checked){const row=N('div');row.className='resolved-answer';const answer=savedAnswers[i];row.append(N('strong',qs[i].ask),N('p',answer.choice==='right'?'Yes — correct':answer.text));const change=N('button','Change answer');change.type='button';change.onclick=()=>{reopened.add(i);refreshQuestions();c.box.scrollIntoView({block:'center'});};row.append(change);resolvedList.append(row);}
+  });
+ }
+ function canFinish(v,answers){return controls.length>0&&qs.every((q,i)=>questionDone(q,answers[i]))&&((v.ingredients&&v.directions)||answers.some(a=>a.choice==='change'&&a.text));}
+ function saveQuestion(i){
+  const actor=who.value.trim();if(!actor){feedback('Please add your name, then save this answer.');if(person.closest('details'))person.closest('details').open=true;who.focus();return;}
+  const answer=controls[i].answer();if(!questionDone(qs[i],answer))return;
+  const next=savedAnswers.map((a,j)=>j===i?answer:a);
+  const after={...before,answers:JSON.stringify(next),state:'working'};
+  if(canFinish(after,next))after.state='done';
+  const change={id:crypto.randomUUID(),recipeId:r.id,actor,at:new Date().toISOString(),created:false,previous:latest(r.id)?.id||null,before,after};
+  if(!saveLog([...events,change],actor)){feedback('Could not save. Please try again.');return;}
+  before=after;savedAnswers=next;reopened.delete(i);
+  dirty=Object.entries(inputs).some(([k,v])=>v.value.trim()!==before[k])||controls.some((c,j)=>JSON.stringify(c.answer())!==JSON.stringify(savedAnswers[j]));
+  refreshQuestions();drawQueue();drawHistory();
+  feedback(after.state==='done'?'All questions checked. This recipe is ready to send.':'Answer saved. Keep going.');
+ }
+ if(qs.length){form.append(N('h2','Check these parts'),progress,questionList);qs.forEach((q,i)=>{const control=makeQuestion(q,savedAnswers[i],mark,i,()=>saveQuestion(i));controls.push(control);questionList.append(control.box);});form.append(resolved);refreshQuestions();}
  const ed=N('div');ed.className='edit-grid';const inputs={};
  for(const k of ['title','yield','attribution','family','ingredients','directions']){
   const multi=['ingredients','directions'].includes(k),[l,i]=field(LABEL[k],before[k],multi);
@@ -72,7 +101,7 @@ function edit(r,creating=false){
  form.onsubmit=e=>{
   e.preventDefault();const actor=who.value.trim();if(!actor){feedback('Please add your name.');who.focus();return;}
   const after={...before};for(const [k,i] of Object.entries(inputs))after[k]=i.value.trim();
-  const answers=controls.map(c=>c.answer());after.answers=JSON.stringify(answers);after.state=e.submitter===done?'done':'working';
+  const answers=controls.map(c=>c.answer());after.answers=JSON.stringify(answers);after.state=e.submitter===done||canFinish(after,answers)?'done':'working';
   if(after.state==='done'&&controls.some(c=>!c.complete())){feedback('A question still needs an answer. You can save for later.');const first=controls.find(c=>!c.complete());first.box.scrollIntoView({block:'center'});return;}
   // A correction can supply missing facts in the answer box; the owner reconciles them before release.
   if(after.state==='done'&&(!after.ingredients||!after.directions)&&!answers.some(a=>a.choice==='change'&&a.text)){full.open=true;feedback('Please add the missing foods or steps. You can save for later.');return;}
@@ -83,7 +112,7 @@ function edit(r,creating=false){
  };
  root.append(form);
  const history=N('details');history.className='history';history.append(N('summary','Who changed what?'));
- const log=events.filter(e=>e.recipeId===r.id).slice().reverse();for(const ev of log){const d=N('details');d.append(N('summary',ev.actor+' · '+new Date(ev.at).toLocaleString()));for(const k of FIELDS){if(ev.before?.[k]===ev.after[k])continue;d.append(N('h3',LABEL[k]),N('pre','Before: '+(ev.before?.[k]||'—')+'\nAfter: '+(ev.after[k]||'—')));}history.append(d);}if(!log.length)history.append(N('p','No changes yet.'));root.append(history);drawQueue();
+ function drawHistory(){history.replaceChildren(N('summary','Who changed what?'));const log=events.filter(e=>e.recipeId===r.id).slice().reverse();for(const ev of log){const d=N('details');d.append(N('summary',ev.actor+' · '+new Date(ev.at).toLocaleString()));for(const k of FIELDS){if(ev.before?.[k]===ev.after[k])continue;d.append(N('h3',LABEL[k]),N('pre','Before: '+(ev.before?.[k]||'—')+'\nAfter: '+(ev.after[k]||'—')));}history.append(d);}if(!log.length)history.append(N('p','No changes yet.'));}drawHistory();root.append(history);drawQueue();
 }
 $('search').oninput=drawQueue;$('filter').onchange=drawQueue;$('new').onclick=()=>{if(dirty&&!confirm('Leave without saving these changes?'))return;edit({id:'local-'+crypto.randomUUID(),title:'',status:'draft',ingredients:[],instructions:[],notes:[]},true);};
 $('seen').onclick=()=>{try{seen=new Set(all().map(r=>r.id));localStorage.setItem(SEEN,JSON.stringify([...seen]));drawQueue();say('New recipes marked as seen.');}catch{say('Could not save on this device.');}};
