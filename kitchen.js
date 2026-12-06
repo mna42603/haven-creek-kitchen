@@ -48,7 +48,7 @@ function read(r){
  heading.firstChild.className='eyebrow';
  const title=N('h1',r.title);title.id='recipe-reader-title';title.tabIndex=-1;
  heading.append(title);
- const meta=N('p',[r.yield,r.attribution?'Recipe from: '+r.attribution:null].filter(Boolean).join(' · '));meta.className='reader-meta';
+ const meta=N('p',[r.yield,r.attribution?'Recipe from: '+r.attribution:null,r.family_source?'Family: '+r.family_source:null].filter(Boolean).join(' · '));meta.className='reader-meta';
  heading.append(meta);
  const layout=N('div');layout.className='reader-layout';
  const ingredients=N('section');ingredients.className='reader-ingredients reader-panel';

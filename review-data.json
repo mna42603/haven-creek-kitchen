@@ -1,0 +1,1585 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "id": "whole-wheat-english-muffins",
+      "family": false,
+      "recent": false,
+      "missing": true,
+      "questions": [
+        {
+          "now": "We only have the last page.",
+          "ask": "Can you find the first page with the food list and oven heat?"
+        }
+      ],
+      "directions": [
+        "Captured step 9: heat griddle medium-low; gently lift each disk, cook about 2 minutes per side until lightly browned, in batches.",
+        "Return to baking sheet and bake 10–15 minutes until center reaches 200°F (oven temperature missing).",
+        "Cool completely on rack; fork-split, toast and serve."
+      ]
+    },
+    {
+      "id": "almond-date-chocolate-energy-balls",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Pulse dates in blender; add almond butter, chia and oats and blend.",
+        "Stir in chocolate chips, roll into bite-size balls and freeze."
+      ]
+    },
+    {
+      "id": "angel-food-cake-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "apple-coffee-cake-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "arugula-corn-salad",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "baked-cod-in-coconut-lemon-cream-sauce",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "baked-homemade-meatballs",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "banana-bread-walnuts",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Cream butter and sugar; beat eggs in one at a time and blend bananas.",
+        "Mix dry ingredients and walnuts separately; stir into wet just until moistened.",
+        "Transfer to greased loaf pan and bake 350°F about 1 hour until toothpick clean. Cool 10 minutes in pan, then rack."
+      ]
+    },
+    {
+      "id": "banana-walnut-coconut-flour-muffins",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Preheat 350°F, grease 12-cup tin. Whisk dry ingredients; separately mix eggs, oil, honey, banana and vanilla.",
+        "Beat wet and dry together about 1 minute; stir ¼ cup nuts in, divide batter and top with remaining nuts.",
+        "Bake 20 minutes until toothpick clean; cool in pan 10 minutes then rack."
+      ]
+    },
+    {
+      "id": "best-banana-muffins",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "best-bread-machine-bread",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The file does not say how big the machine is.",
+          "ask": "What loaf size do you use?"
+        }
+      ],
+      "directions": [
+        "Put water, sugar and yeast in bread machine pan; let foam 10 minutes.",
+        "Add oil, flour and salt. Select Basic or White Bread setting and start."
+      ]
+    },
+    {
+      "id": "best-corn-bread",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The file says ½ cornmeal and ⅓ oil.",
+          "ask": "Are both amounts in cups?"
+        },
+        {
+          "now": "The pan size is not listed.",
+          "ask": "What size pan?"
+        }
+      ],
+      "directions": [
+        "Preheat 350°F. Combine dry ingredients and separately combine liquids.",
+        "Combine just until moistened (source wording appears erroneous); pour in greased cake pan and bake 30 minutes."
+      ]
+    },
+    {
+      "id": "best-ever-guacamole",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "best-paleo-pancakes",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "best-vegan-queso",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "better-than-olive-garden-alfredo-sauce",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "bread-machine-rolls",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We do not have the machine setting or yield.",
+          "ask": "What setting? How many rolls?"
+        }
+      ],
+      "directions": [
+        "Allow dough to rise in bread machine.",
+        "Shape rolls; place on greased sheet, cover and rise 45 minutes.",
+        "Bake at 400°F for 15 minutes."
+      ]
+    },
+    {
+      "id": "brown-bread-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "brown-butter-brownies-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "carrot-ginger-zucchini-soup",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "cassava-pumpkin-pie-crust",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We named this from the food list.",
+          "ask": "What do you call it? What filling do you use?"
+        }
+      ],
+      "directions": [
+        "Preheat to 400°F. Combine all except coconut milk with dough cutter; add coconut milk.",
+        "Divide in two and roll between parchment. Line pie pan and prebake bottom 5–8 minutes.",
+        "Fill, add top crust and vent. Bake 35–45 minutes; source recommends shielding crust for first 15–20 minutes."
+      ]
+    },
+    {
+      "id": "chewy-chocolate-chip-granola-bars",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We wrote the family batch with butter and puffed wheat.",
+          "ask": "Is the 9×13 pan right? Are the amounts right?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "chewy-double-chocolate-chip-cookies-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "chicken-korma",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The card points to notes we do not have.",
+          "ask": "Can you find the last page and notes 1–6?"
+        },
+        {
+          "now": "We guessed when to add cayenne and nuts.",
+          "ask": "When do you add these?"
+        }
+      ],
+      "directions": [
+        "Whisk water, yogurt, almond butter, chili, salt and turmeric; set aside.",
+        "Heat oil over medium; fry whole spices 2 minutes. Add onion and sauté 10 minutes until translucent; stir in garlic and ginger paste 2 minutes.",
+        "Add chicken; stir, cover and cook 5 minutes.",
+        "Add yogurt mixture, lower heat, simmer uncovered 10 minutes or until thickened and chicken reaches 165°F. Season to taste.",
+        "Proposed finishing: remove whole spices and garnish with cilantro and toasted nuts."
+      ]
+    },
+    {
+      "id": "chicken-tikka-masala",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "cinnamon-donut-bread",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Preheat 350°F; grease loaf pan. Mix oil, butter, sugar, eggs and vanilla. Add dry ingredients and buttermilk.",
+        "Separate ½ cup batter and stir cinnamon and molasses into it. Layer half plain batter, dollops cinnamon batter, remaining plain and cinnamon batter, then swirl.",
+        "Bake 45–50 minutes until toothpick clean. Cool 10 minutes, remove while warm, coat with melted butter then combined topping sugars and cinnamon."
+      ]
+    },
+    {
+      "id": "classic-chocolate-chip-cookies",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We wrote 8 tbsp butter. The old note may say 6.",
+          "ask": "How much butter?"
+        },
+        {
+          "now": "The note swaps shortening for ½ cup avocado oil.",
+          "ask": "Is this how you make them?"
+        }
+      ],
+      "directions": [
+        "Preheat 375°F and line two baking sheets.",
+        "Beat sugars, butter, oil, salt, extracts, vinegar and baking soda until smooth; beat in egg and scrape bowl.",
+        "Mix in flour then chocolate chips.",
+        "Scoop 1¼-inch balls with 2 inches spacing; optional sea salt on tops.",
+        "Bake 11–12 minutes until edges browned and tops light golden. Cool on pan until set.",
+        "Wrap and store at room temperature up to 5 days or freeze."
+      ]
+    },
+    {
+      "id": "classic-pot-roast-with-carrots-and-onions",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "cowboy-candy-candied-jalapenos",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "cranberry-orange-scones-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "creamy-salmon-corn-chowder",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "creamy-sausage-gnocchi-soup",
+      "family": false,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "We have the food list but no steps.",
+          "ask": "Can you find the cook steps?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "creamy-tex-mex-sauce",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Blend on high until smooth."
+      ]
+    },
+    {
+      "id": "crunchy-caramel-apple-pie",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "dairy-free-green-bean-casserole",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "easy-one-pot-spicy-miso-ramen",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "easy-overnight-coffee-cake",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "Cinnamon and brown sugar are on the list but not in the steps.",
+          "ask": "When do you add them?"
+        },
+        {
+          "now": "We wrote to chill the rolls all night.",
+          "ask": "How big is the pan? How do the rolls rise?"
+        }
+      ],
+      "directions": [
+        "Grease Bundt pan, sprinkle pecans on bottom and sides; arrange rolls, sprinkle pudding and place butter over top.",
+        "Original says cover with towel and rise overnight; safer proposed method: refrigerate overnight and finish proofing according to roll package directions.",
+        "Bake 350°F 30 minutes and invert immediately onto plate."
+      ]
+    },
+    {
+      "id": "einkorn-bourbon-chocolate-chip-cookies",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Combine dry ingredients including pecans and chips. Whip butter and sugars with paddle, add egg, bourbon and vanilla.",
+        "Stir dry mix into wet. Preheat 350°F and line sheets with parchment.",
+        "Scoop 2½ tbsp portions, six per sheet, flatten slightly. Bake 12–15 minutes."
+      ]
+    },
+    {
+      "id": "english-muffins-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "family-chocolate-cake",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "No pan size is on the card.",
+          "ask": "What size pan did Kathy use?"
+        },
+        {
+          "now": "We wrote 4 oz unsweetened chocolate.",
+          "ask": "Is that the right kind?"
+        },
+        {
+          "now": "The icing note may say one egg white.",
+          "ask": "Does the icing use an egg white? How do you make it? Use a pasteurized egg white if it is not cooked."
+        }
+      ],
+      "directions": [
+        "Melt 4 oz chocolate and stir in ⅓ cup water.",
+        "Cream butter and brown sugar; add eggs and vanilla, mix well, then beat in chocolate.",
+        "Sift flour, soda and salt; add alternately with up to 1 cup water.",
+        "Bake at 350°F 30–35 minutes, checking doneness; original pan size missing. Cool completely.",
+        "Melt icing chocolate; sift sugar. Proposed assembly: mix icing chocolate, sugar, butter, water, pasteurized egg white if confirmed, and vanilla. Set bowl in ice water and whip until stiff. Frost cooled cake."
+      ]
+    },
+    {
+      "id": "kibey-family-formulas",
+      "family": true,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "The cards say wheat, but not what kind.",
+          "ask": "Which wheat? How do you soak and grind it?"
+        },
+        {
+          "now": "The small batch amounts are hard to read.",
+          "ask": "Check the wheat, salt and spices."
+        },
+        {
+          "now": "We have a food list but no steps.",
+          "ask": "How do you shape and cook the kibey? Ground meat must reach 160°F."
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "family-pumpkin-bars",
+      "family": true,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We wrote 1⅓ cups of sugar.",
+          "ask": "Is this right?"
+        },
+        {
+          "now": "The card says half a batch of cream cheese icing.",
+          "ask": "How do you make the icing?"
+        }
+      ],
+      "directions": [
+        "Combine flour, sugar, baking powder, cinnamon, soda, salt and cloves. Stir in eggs, pumpkin and oil until combined.",
+        "Spread into ungreased 15×10×1-inch pan; bake at 350°F about 25–30 minutes until toothpick clean.",
+        "Cool 2 hours on rack, frost and cut into bars."
+      ]
+    },
+    {
+      "id": "family-pumpkin-rolls",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We wrote 1 tsp baking powder.",
+          "ask": "Is it baking powder or baking soda?"
+        },
+        {
+          "now": "The big batch says one big can of pumpkin.",
+          "ask": "How many ounces are in the can?"
+        },
+        {
+          "now": "We guessed how to roll and fill the cake.",
+          "ask": "How does Kathy make the rolls?"
+        },
+        {
+          "now": "The big batch says 3½ cups of sugar.",
+          "ask": "Is that right for four rolls?"
+        }
+      ],
+      "directions": [
+        "Preheat 350°F; line 11 × 14-inch pan with parchment instead of original wax paper.",
+        "Combine and beat cake ingredients as written; spread in pan. Bake about 15 minutes, checking doneness.",
+        "Proposed reconstruction: turn warm cake onto clean floured towel, roll gently, cool. Beat filling, unroll cake, spread filling and reroll. Refrigerate before slicing."
+      ]
+    },
+    {
+      "id": "stuffed-grape-leaves-family",
+      "family": true,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "The card says 1½ tbsp salt and mint.",
+          "ask": "Is that 1½ tbsp of each?"
+        },
+        {
+          "now": "Garlic and leaf amounts are not clear.",
+          "ask": "How much garlic and how many leaves?"
+        },
+        {
+          "now": "The card says 2 cups rice but has no cook steps.",
+          "ask": "Is the rice raw? How much liquid and how long? Ground meat must reach 160°F."
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "feather-sponge-cake",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "fell-off-the-wagon-apples",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Toast pecans with 1 tsp butter at 350°F for 13 minutes, stirring occasionally; cool.",
+        "Simmer honey, sugar, butter and concentrate. Add liqueurs, vanilla, lemon, spices and salt; bring to boil.",
+        "Add cornstarch mixed with water and boil until thick, stirring. Toss with apples and pecans; serve warm over ice cream."
+      ]
+    },
+    {
+      "id": "fluffy-pumpkin-cheesecake-pie",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The name on the card looks like Rose.",
+          "ask": "Who gave you this recipe?"
+        }
+      ],
+      "directions": [
+        "Beat cream cheese, sugar and spice at medium speed. Stir in pumpkin; add eggs and mix until blended.",
+        "Pour into crust and bake 350°F for 40 minutes. Cool and refrigerate at least 3 hours; serve with whipped cream."
+      ]
+    },
+    {
+      "id": "fresh-basil-pesto",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "fresh-milled-blueberry-danish",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Melt butter with sour cream on low; bloom yeast in water and ½ tsp sugar 5 minutes. Add ¼ cup sugar and salt to sour cream, dissolve and cool slightly.",
+        "Beat egg into sour cream mixture, add yeast and flour; cover and refrigerate at least 2 hours or overnight.",
+        "Cook 1 cup berries, ⅓ cup sugar and water until thick, add remaining berries and chill. Mix cream cheese, ¼ cup sugar and vanilla.",
+        "Roll dough between cling wrap; cut circles, slit at four compass points, fill centers with cream cheese and berries, pull up and pinch edges.",
+        "Bake 350°F 12–15 minutes, cool, mix glaze and drizzle."
+      ]
+    },
+    {
+      "id": "everyday-sandwich-bread-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "fresh-milled-flour-pop-tarts",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "fresh-milled-herbed-pizza-dough",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Knead about 8 minutes. Rise 5–60 minutes as time permits.",
+        "Roll thin, brush with olive oil, add toppings and bake 425°F for 9–11 minutes."
+      ]
+    },
+    {
+      "id": "fresh-milled-sourdough-batard",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The bake steps are missing.",
+          "ask": "How long does it rise? What oven heat and bake time?"
+        }
+      ],
+      "directions": [
+        "Mix flour and water, autolyse at least 2 hours. Add starter and salt, knead with dough hook 7–10 minutes no higher than speed 2 until cohesive.",
+        "Transfer to tub for bulk fermentation, shape and cold-proof in banneton 12–14 hours.",
+        "Source uses Römertopf with parchment to bake batard; no bake temperature/time provided."
+      ]
+    },
+    {
+      "id": "fresh-milled-sourdough-sandwich-bread",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The file says 100 g starter, ½ cup milk and about 2 tbsp butter.",
+          "ask": "Are these amounts right? When do you add them?"
+        },
+        {
+          "now": "No pan size is listed.",
+          "ask": "What size pan?"
+        }
+      ],
+      "directions": [
+        "Mix in stand mixer on low 20 minutes. Shape ball, rise in bowl in Instant Pot yogurt setting about 2½ hours, watching dough.",
+        "Shape in loaf pan and rise until above pan with slow spring-back.",
+        "Bake 400°F 15 minutes then 350°F 30 minutes. Original adds ice to hot pan for steam; use only oven-safe steam method approved by appliance manufacturer."
+      ]
+    },
+    {
+      "id": "fresh-milled-croissants",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The file says '12 salt' with no unit.",
+          "ask": "Is it 12 grams of salt?"
+        }
+      ],
+      "directions": [
+        "Mix flour, sugar, salt, yeast, water and milk until hydrated; cover 10 minutes. Add 57 g butter and knead 3–8 minutes.",
+        "Form ball, slash T, rise to 150% original size, refrigerate covered 4 hours. Pound 340 g butter into 8-inch square and chill.",
+        "Roll dough twice length of block, enclose butter, roll to 24 inches, book fold, chill 1 hour. Roll, letter fold, chill 1 hour.",
+        "Roll to 14×17 inches, wrap, chill 8–12 hours. Trim and cut triangles; shape, loosely cover and proof in oven with steaming water until puffy and doubled.",
+        "Refrigerate 20 minutes, remove water pan, preheat 375°F, brush yolk/cream wash. Bake about 18 minutes, rotate, bake another 5–15 minutes watching bottoms."
+      ]
+    },
+    {
+      "id": "fresh-whipped-cream-icing",
+      "family": true,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Chill bowl and beaters. Beat cream at medium speed until slightly thickened.",
+        "Add powdered sugar and vanilla; beat until soft-to-medium peaks. Frost immediately."
+      ]
+    },
+    {
+      "id": "gluten-free-chocolate-walnut-cookies",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "gluten-free-rolls",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Combine dry ingredients. Mix liquids with water to total 2½ cups; add to dry ingredients to make soft dough slightly thicker than muffin batter.",
+        "Rise 1–2 hours; shape with oiled hands, rise 30 minutes on sheet.",
+        "Preheat 425°F, reduce to 350°F and bake 15–20 minutes. Turn oven off and let stand 5 minutes."
+      ]
+    },
+    {
+      "id": "gordon-ramsay-style-shepherds-pie",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "grain-free-pizza-crust",
+      "family": false,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "We have the food list but no steps.",
+          "ask": "How do you mix and bake the crust?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "healthy-homemade-chocolate",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "healthy-spinach-artichoke-dip",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Preheat 400°F; grease 8×8 dish. Sauté onion in ghee, add garlic then spinach until wilted about 5 minutes, then artichokes 2–3 minutes. Season.",
+        "Whisk mayo, coconut cream, nutritional yeast, lemon juice, starch and seasonings. Drain excess liquid from vegetables and combine.",
+        "Bake 25–30 minutes until bubbling; cool 5–10 minutes and serve warm."
+      ]
+    },
+    {
+      "id": "homemade-chocolate-granola",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "homemade-hamburger-helper",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "homemade-mayonnaise-immersion-blender",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The old recipe uses one raw egg.",
+          "ask": "Is this how you make it? Please use a pasteurized egg."
+        }
+      ],
+      "directions": [
+        "Layer ingredients in jar in listed order; place immersion blender at bottom and blend until white and fluffy, then move blender up and down."
+      ]
+    },
+    {
+      "id": "homemade-natural-cola-syrup",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "honey-and-maple-marshmallows",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The old card says boil 15 minutes. We guessed 240°F.",
+          "ask": "How do you know the syrup is done? Test before changing the heat or time."
+        },
+        {
+          "now": "We do not know how many it makes.",
+          "ask": "How many do you get? How do you store them?"
+        }
+      ],
+      "directions": [
+        "Bloom gelatin in 1 cup water in mixer bowl. Coat pan with arrowroot.",
+        "In a large saucepan, combine remaining cup water, honey and maple syrup. Bring to boil carefully; original says medium-high boil 15 minutes. Proposed thermometer-based adaptation: aim for soft-ball stage about 240°F, to be tested for this formula; monitor to avoid boil-over.",
+        "Carefully stream hot syrup into bloomed gelatin with mixer on low; use splash guard if available, keep hands clear. Do not place a loose towel near moving mixer parts.",
+        "Increase speed gradually and whip about 10 minutes until pale and approximately tripled in volume; add vanilla if using.",
+        "Spread quickly in prepared pan; allow to set, dust top with arrowroot, slice and coat pieces."
+      ]
+    },
+    {
+      "id": "hummus-sauce",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Blend on high until smooth."
+      ]
+    },
+    {
+      "id": "ice-box-pudding-cake",
+      "family": true,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We wrote four layers of cake with raspberry spread and cream.",
+          "ask": "Is this how Aunt May made it?"
+        },
+        {
+          "now": "We wrote to chill it all night.",
+          "ask": "Is that right?"
+        }
+      ],
+      "directions": [
+        "Line a 9-inch round or springform pan with parchment or wax paper. Place first sponge layer, spread thin raspberry layer and thin Bavarian cream layer.",
+        "Repeat with remaining layers, finishing with cake. Cover tightly and refrigerate at least 8 hours, preferably overnight.",
+        "Unmold, frost with fresh whipped cream, serve or refrigerate."
+      ]
+    },
+    {
+      "id": "instant-pot-korean-ground-beef",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "instant-pot-vegetable-beef-soup",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "irish-potato-candy",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "lambert-rolls-ii",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Bloom yeast with teaspoon sugar in water 5–10 minutes. Mix milk, butter, sugar, egg, salt and yeast. Stir 3 cups flour then knead in remaining flour until elastic 5–10 minutes.",
+        "Cover greased dough, rise 60–90 minutes until doubled. Divide into 24 balls; place two per buttered muffin cup.",
+        "Cover and rise 45 minutes until nearly doubled. Bake 350°F 20–25 minutes; check at 15 minutes, tent if needed."
+      ]
+    },
+    {
+      "id": "lamberts-rolls",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Bloom yeast with teaspoon sugar 5–10 minutes. Combine milk, butter, sugar, egg, salt, yeast and 3½ cups flour; add more as needed.",
+        "Rest while buttering bowl; knead gently 25 minutes until silky. Cover and rise until double.",
+        "Divide into balls about 1½ inches, place two per buttered muffin cup. Cover loosely and rise 45 minutes.",
+        "Bake 350°F 20–25 minutes until light brown."
+      ]
+    },
+    {
+      "id": "lazy-cake",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "lebanese-bread-fresh-milled",
+      "family": true,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The note says 2 tbsp yeast or 2 packets.",
+          "ask": "How much yeast do you use?"
+        },
+        {
+          "now": "The card says bake until puffed.",
+          "ask": "How long does each loaf bake?"
+        }
+      ],
+      "directions": [
+        "Mix 6½ cups flour and 2 cups water; rest 20–30 minutes. Dissolve yeast and sugar in remaining ½ cup water until foamy.",
+        "Combine mixtures, add salt; add remaining flour a little at a time if needed. Add oil and knead 8–10 minutes. Cover and rise 30–60 minutes until doubled.",
+        "Divide into 20 balls, preheat pizza stone to 550°F if rated. Roll each very thin without holes, bake one at a time until puffed and remove."
+      ]
+    },
+    {
+      "id": "lebanese-chicken-shawarma",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "lemon-thumbprints",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We have the food list, but the last page is gone.",
+          "ask": "Can you find the mix, chill, bake and icing steps?"
+        }
+      ],
+      "directions": [
+        "Whisk flour, cornstarch and salt; set aside.",
+        "Source begins mixer step but the rest of the directions are missing."
+      ]
+    },
+    {
+      "id": "light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "maple-cinnamon-apple-crisp",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "master-syrian-pastry-dough",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The note says 5 lb flour and 4 cups water. That may be too dry.",
+          "ask": "How much water do you use?"
+        },
+        {
+          "now": "We wrote 1 cup oil and 1 tbsp yeast.",
+          "ask": "What kind of oil and yeast?"
+        },
+        {
+          "now": "We do not have the rise time.",
+          "ask": "How long do you knead it and let it rise?"
+        },
+        {
+          "now": "We do not know how many pies it makes.",
+          "ask": "How many pies do you get?"
+        }
+      ],
+      "directions": [
+        "Mix yeast and sugar with water, stir in flour and knead (original short directions).",
+        "Proposed method: use lukewarm water, incorporate salt and oil, add flour gradually and knead until cohesive. Do not force all the flour into a dry dough; adjust water or flour by feel and record actual amount in testing.",
+        "Rise, portion, shape and bake according to the intended pie; exact rise and bake parameters require family confirmation."
+      ]
+    },
+    {
+      "id": "ny-style-bagels-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "paleo-cornbread-muffins",
+      "family": false,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "Part of the food list and all the steps are missing.",
+          "ask": "Can you find the full recipe?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "peanut-butter-chocolate-chip-powerballs",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "perfect-all-butter-pie-crust",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "restaurant-quality-pizza-dough",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Mix flour, yeast and salt; add water and oil on low. Knead 5–10 minutes on low adding flour as needed until soft and elastic.",
+        "Oil bowl, cover and rise 1½–2 hours until doubled; or divide and rest 30 minutes for quick option.",
+        "Deflate, divide into rounds, rest covered up to 30 minutes as stone preheats at 500°F. Stretch and top, brush crust with oil.",
+        "Bake 8–12 minutes until golden and bubbly. Use peel or parchment rated for oven temperature."
+      ]
+    },
+    {
+      "id": "pineapple-slices",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We have Aunt Nancy's amounts, two crusts and buttercream. The crust and icing steps are our best guess.",
+          "ask": "How did Aunt Nancy make the crust and icing?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "pineapple-upside-down-cake",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "pita-bread-freshly-milled-wheat",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "pumpkin-pie-bars-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "quick-and-easy-dinner-rolls",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Dissolve yeast in water, add egg, sugar, salt and oil. Beat in half flour until smooth, then remainder.",
+        "Fill greased muffin pans half full and rise until doubled.",
+        "Bake 400°F 15 minutes and brush warm tops with butter."
+      ]
+    },
+    {
+      "id": "quick-and-easy-pizza-dough",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Mix one cup flour and all other ingredients; gradually add remaining flour and knead to ball.",
+        "Cover and rest 10–15 minutes. Spread on greased pizza pan, top and bake 375°F about 15 minutes."
+      ]
+    },
+    {
+      "id": "ranch-seasoning-mix",
+      "family": false,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "The card says ¾ cup almond yogurt.",
+          "ask": "How much dry mix goes in the yogurt?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "restaurant-teriyaki-sauce",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "rye-gingerbread-cookies-for-molding",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "sausage-green-bean-potato-casserole",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "healthy-breakfast-egg-muffins",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The last kind of muffin has missing amounts.",
+          "ask": "What goes in the spinach, pepper and feta kind?"
+        }
+      ],
+      "directions": [
+        "Choose one variation, not all. Proposed common method: whisk eggs, seasonings, flour and baking powder; mix vegetables and cheese as specified; divide among 12 greased or silicone-lined muffin cups and top with reserved cheese.",
+        "Bake at 350°F approximately 20–25 minutes until set and center reaches 160°F. Cool promptly; refrigerate or freeze individually, reheat to 165°F."
+      ]
+    },
+    {
+      "id": "smoked-salmon-chowder",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "freshly-milled-wheat-pancakes",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "sourdough-discard-chocolate-chip-cookies-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "sourdough-pumpkin-waffles",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "southern-shrimp-and-grits",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "stovetop-mac-and-cheese",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "stuffed-pepper-soup",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "sugar-cookies-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "syrian-meat-pies",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The old note says '1 of fresh' mint.",
+          "ask": "How much fresh mint?"
+        },
+        {
+          "now": "We have beef and lamb.",
+          "ask": "Do you cook the meat first?"
+        },
+        {
+          "now": "The bake steps are missing.",
+          "ask": "How do you shape and bake the pies? Ground meat must reach 160°F."
+        }
+      ],
+      "directions": [
+        "Original handwritten filling list has no cooking instructions.",
+        "Proposed method: finely chop tomatoes and onion and drain excess liquid; mix with meat and spices. For a conservative draft method, cook filling until ground meat reaches 160°F, cool briefly, portion onto dough and bake until pastry is cooked. Confirm family shape and raw versus precooked filling before standardizing."
+      ]
+    },
+    {
+      "id": "syrian-spinach-pies",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The card says 4 bags of spinach.",
+          "ask": "How big are the bags? Fresh or frozen?"
+        },
+        {
+          "now": "We guessed 2–3 tbsp sumac and ¼–½ tsp pepper.",
+          "ask": "Are these amounts right?"
+        },
+        {
+          "now": "We have the filling but not the bake steps.",
+          "ask": "How do you fold the pies? What oven heat and time?"
+        }
+      ],
+      "directions": [
+        "Original handwritten page gives filling ingredients only.",
+        "Proposed method: chop spinach and onions, squeeze excess moisture, combine with seasonings. Divide master dough into portions, fill and pinch into triangles. Bake until dough is cooked and golden; proposed 400°F, timing dependent on size, not family-confirmed."
+      ]
+    },
+    {
+      "id": "syrian-lebanese-cheese-pies",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "This is a new recipe, not an old family card.",
+          "ask": "Have you tried this mix of cheese?"
+        },
+        {
+          "now": "We guessed 24 pies and 400°F for 15–20 minutes.",
+          "ask": "Does the dough work? How long do they bake?"
+        }
+      ],
+      "directions": [
+        "If Akkawi is salty, soak in cold water under refrigeration and drain thoroughly.",
+        "Combine crumbled or grated cheeses, parsley, nigella, pepper and beaten egg.",
+        "Divide dough into 24 portions, roll 4-inch ovals; fill and pinch ends into open boats.",
+        "Brush exposed dough with egg; bake on parchment at 400°F for about 15–20 minutes, until golden and filling reaches 160°F."
+      ]
+    },
+    {
+      "id": "almond-flour-sugar-cookies",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "best-creamy-rice-pudding",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "whole-wheat-biscuits",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We copied this from the old recipe.",
+          "ask": "Do the amounts and steps look right? Fix anything that is wrong."
+        }
+      ],
+      "directions": [
+        "Whisk dry ingredients; cut in butter to coarse crumbs with pea-size pieces.",
+        "Stir in milk, knead 8–10 times, and pat to ¾ inch.",
+        "Cut rounds and bake on an ungreased sheet or cast iron at 450°F for 10–12 minutes until golden."
+      ]
+    },
+    {
+      "id": "keto-bread",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "fresh-milled-flour-tortillas",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "toffee-dip",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The file says one block of cream cheese and one bag of toffee bits.",
+          "ask": "How many ounces in each?"
+        }
+      ],
+      "directions": [
+        "Combine with electric mixer."
+      ]
+    },
+    {
+      "id": "traditional-bread-stuffing",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "untitled-yogurt-and-syrup-dessert",
+      "family": true,
+      "recent": false,
+      "missing": false,
+      "questions": [
+        {
+          "now": "The card has no name.",
+          "ask": "What do you call this dish?"
+        },
+        {
+          "now": "We see sugar and yogurt, but no flour or grain.",
+          "ask": "What food is missing? How much?"
+        },
+        {
+          "now": "The baking soda amount is hard to read.",
+          "ask": "How much baking soda?"
+        },
+        {
+          "now": "The bake and syrup steps are not clear.",
+          "ask": "How long do you bake it? When do you add syrup?"
+        }
+      ],
+      "directions": [
+        "Original handwritten directions: preheat 400°F; mix well; butter bottom of pan.",
+        "Original includes 'cook 4 1hr' (likely cook for 1 hour) and 'take about 15 minute' near syrup heading; relationship uncertain.",
+        "Incomplete source: do not prepare using this record as a complete recipe. Identify missing dry ingredient and exact mixing, baking and syrup steps first."
+      ]
+    },
+    {
+      "id": "vanilla-bavarian-cream",
+      "family": true,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We wrote 4 egg yolks, 1 tbsp gelatin and 1 cup cream.",
+          "ask": "Are these amounts right?"
+        },
+        {
+          "now": "We have steps for the cream.",
+          "ask": "Is this how Aunt May made it?"
+        }
+      ],
+      "directions": [
+        "Bloom gelatin in cold water 5 minutes. Heat milk without boiling.",
+        "Whisk yolks with ¼ cup sugar and salt. Temper with hot milk, return to pan and cook stirring to 170–175°F.",
+        "Remove from heat, stir remaining sugar and vanilla, dissolve gelatin. Cool custard until room temperature and fluid.",
+        "Whip cream to soft peaks, fold into custard, cover surface and refrigerate until set."
+      ]
+    },
+    {
+      "id": "vegan-ranch-dressing",
+      "family": false,
+      "recent": true,
+      "missing": true,
+      "questions": [
+        {
+          "now": "The file says 1 cup lemon juice and ½ cup vinegar.",
+          "ask": "Are those amounts right? How do you make it?"
+        }
+      ],
+      "directions": []
+    },
+    {
+      "id": "vegan-sandwich-bread-fresh-milled-flour",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "vegan-sweet-potato-casserole-with-pecan-crumble",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "white-chicken-chili",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "whole30-mongolian-beef-stir-fry",
+      "family": false,
+      "recent": false,
+      "missing": false,
+      "questions": [],
+      "directions": []
+    },
+    {
+      "id": "zucchini-banana-buckwheat-muffins",
+      "family": false,
+      "recent": true,
+      "missing": false,
+      "questions": [
+        {
+          "now": "We made up the name from the food list.",
+          "ask": "What is the real name?"
+        }
+      ],
+      "directions": [
+        "Preheat to 180°C/355°F and grease muffin tin with coconut oil.",
+        "Grate zucchini. Combine flour and leaveners; blend remaining ingredients except zucchini until smooth.",
+        "Combine wet and dry; stir in zucchini and divide into cups.",
+        "Bake about 20 minutes until toothpick clean; cool in pan 5 minutes then on rack."
+      ]
+    }
+  ]
+}
