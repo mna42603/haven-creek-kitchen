@@ -1,0 +1,17 @@
+/* Shared application shell. Header geometry is independent of the current view. */
+html{scrollbar-gutter:stable}
+body .site-header{box-sizing:border-box;display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem 1rem;width:100%;min-width:0;min-height:5.25rem;padding:.45rem max(1.25rem,calc((100% - 85rem)/2));position:relative;top:auto;z-index:3;text-align:left;color:#faf5eb;background:#19382c;border:0;border-radius:0 0 42% 1.1% / 0 0 .5rem .6rem}
+.site-header .brand{display:flex;flex:0 1 auto;align-items:center;gap:.85rem;text-decoration:none;color:#faf5eb;min-width:0;max-width:100%}
+.site-header .farm-logo{display:block;flex:none;width:5.1rem;height:auto;max-width:30%}
+.site-header .brand-text{min-width:0;border-left:1px solid #9baea5;padding-left:.85rem}
+.site-header .brand strong{display:block;font:italic 500 1.85rem/1.15 Georgia,"Times New Roman",serif;color:#f7e9cf}
+.site-header .brand .eyebrow{display:block;color:#e8dfc9;font:700 .61rem/1.35 system-ui,sans-serif;letter-spacing:.09em;margin-top:.25rem}
+.site-header nav{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem;margin:0;min-width:0}
+.site-header nav button,.site-header nav a{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font:600 .9rem/1.2 Georgia,"Times New Roman",serif;white-space:nowrap;color:#faf5eb;background:transparent;border:1px solid transparent;border-radius:.4rem;min-height:2.5rem;padding:.55rem .65rem;margin:0;text-decoration:none;cursor:pointer}
+.site-header nav button:hover,.site-header nav a:hover{background:#ffffff24}
+.site-header nav [aria-current="page"]{background:transparent;color:#fff;text-decoration:underline;text-underline-offset:.3rem}
+.site-header nav .nav-scan{background:#9a4320;color:#fff;border-radius:2rem}
+.site-header nav .nav-scan:hover{background:#813719}
+.site-header :is(a,button):focus-visible{outline:2px solid #e8c36a;outline-offset:-3px}
+@media(min-width:64rem) and (min-height:42rem) and (max-height:49rem){body .site-header{min-height:4.6rem;padding:.28rem 1.3rem}.site-header .farm-logo{width:4.45rem}.site-header .brand strong{font-size:1.65rem}}
+@media(max-width:40rem){body .site-header{gap:.5rem;padding:.65rem .85rem}.site-header .brand{gap:.6rem}.site-header .brand-text{padding-left:.6rem}.site-header .brand strong{font-size:1.55rem}.site-header .brand .eyebrow{font-size:.53rem;letter-spacing:.04em}.site-header nav button,.site-header nav a{min-height:2.75rem;font-size:.85rem;padding:.45rem .55rem}}

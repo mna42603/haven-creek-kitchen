@@ -28,9 +28,9 @@ body{background:radial-gradient(ellipse at 25% 0%,#fffaf1 0,transparent 55%),var
 
 /* Reference-matched compact dashboard. Only the landing view uses the viewport grid. */
 .home-view{--deep:#18382b;--paper:#faf5eb;--cream:#f7efe1;--line:#dac6a2}
-.home-view footer{display:none}.home-view header{padding:.45rem max(1.25rem,calc((100% - 85rem)/2));gap:.75rem;background:#19382c;border-radius:0 0 42% 1.1% / 0 0 .5rem .6rem}
-.home-view .brand{gap:.85rem}.home-view .farm-logo{width:5.1rem;max-width:none}.home-view .brand strong{font-size:1.85rem;font-style:italic;color:#f7e9cf}.home-view .brand .eyebrow{font-size:.61rem;letter-spacing:.09em;margin-top:.25rem}
-.home-view nav{gap:.1rem}.home-view nav button,.home-view nav a{font:600 .9rem/1.2 Georgia,serif;padding:.55rem .65rem;min-height:2.5rem}.home-view nav [aria-current]{background:transparent;color:#fff;text-decoration:underline;text-underline-offset:.3rem}.home-view nav .nav-scan{background:var(--clay);border-radius:2rem;color:#fff}
+.home-view footer{display:none}
+
+
 .home-view main{max-width:88rem;padding:.9rem 1.5rem 1rem;margin:0 auto;width:100%}
 #home .hero{margin:0;padding:0;gap:0;grid-template-columns:41% 59%;align-items:stretch;position:relative;min-height:0}
 #home .hero-copy{align-self:center;position:relative;z-index:1;padding:.4rem 0 .4rem 1.5rem}
@@ -59,12 +59,12 @@ body{background:radial-gradient(ellipse at 25% 0%,#fffaf1 0,transparent 55%),var
 .weekly-body .agenda>div{grid-template-columns:2.55rem minmax(0,1fr) auto;gap:.35rem;padding:.12rem 0}.weekly-body .agenda span{font:700 .62rem Georgia,serif;padding:.16rem .2rem}.weekly-body .agenda button{font:.82rem/1.15 Georgia,serif;border:0;padding:.1rem 0;min-height:1.15rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:0;text-align:left}.weekly-body .agenda small{font-size:.65rem}.weekly-body p,.weekly-body small{font:.78rem/1.2 Georgia,serif;margin:0}.home-shop-row{display:flex;align-items:center;gap:.3rem;font:.78rem/1.2 Georgia,serif;margin:.18rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.home-shop-row input{display:inline-block;width:.7rem;height:.7rem;margin:0 .3rem 0 0;accent-color:var(--moss);vertical-align:baseline}
 @media(min-width:64rem) and (min-height:42rem){
  .home-view{height:100vh;height:100dvh;display:flex;flex-direction:column}
- .home-view header{flex:none;min-height:5.25rem}
+ 
  .home-view main{flex:1;min-height:0;display:flex;padding:.8rem 1.5rem 1rem}
  .home-view #home{flex:1;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(13.5rem,1.5fr) minmax(4.3rem,.39fr) 1.25rem minmax(10.4rem,1fr);gap:.65rem}
 }
 @media(min-width:64rem) and (min-height:42rem) and (max-height:49rem){
- .home-view header{min-height:4.6rem;padding:.28rem 1.3rem}.home-view .farm-logo{width:4.45rem}.home-view .brand strong{font-size:1.65rem}
+ 
  .home-view #home{gap:.5rem;grid-template-rows:minmax(12.5rem,1.45fr) minmax(4.05rem,.37fr) 1rem minmax(10.2rem,1fr)}
  .home-view main{padding:.5rem 1.3rem .7rem}#home .hero h1{font-size:3.05rem}#home .hero .lede{font-size:1.24rem}#home .hero p:not(.lede){font-size:.92rem}#home .hero-copy{padding-left:1.1rem}
  #home .tiles button,#home .tiles a{padding:.45rem .6rem;column-gap:.45rem;grid-template-columns:2.2rem minmax(0,1fr)}#home .tiles .feature-icon{width:2rem;height:2rem}#home .tiles strong{font-size:.98rem}#home .tiles p{font-size:.76rem}
@@ -74,5 +74,5 @@ body{background:radial-gradient(ellipse at 25% 0%,#fffaf1 0,transparent 55%),var
  #home .hero{margin-bottom:1rem}#home .hero h1{font-size:2.65rem}#home .hero-copy{padding-left:0}
  #home .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}#home .botanical-divider{margin:1rem 0}.dashboard-bottom{grid-template-columns:1fr}.featured-panel{min-height:12rem}.weekly-panel{min-height:13rem}
 }
-@media(max-width:40rem){.home-view main{padding:.8rem}.home-view .brand strong{font-size:1.55rem}.home-view .brand .eyebrow{font-size:.53rem}#home .hero{grid-template-columns:1fr;gap:.75rem}#home .hero-photo{height:auto}#home .hero-photo img{height:auto;aspect-ratio:2.1}#home .hero-photo:after{display:none}#home .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}#home .tiles button,#home .tiles a{grid-template-columns:1fr;gap:.3rem}#home .tiles .feature-icon{grid-row:auto}.featured-panel{grid-template-columns:42% 58%}.featured-copy h2{font-size:1.3rem}.featured-copy p{font-size:.85rem}.weekly-heading h2{font-size:1.05rem}.weekly-body{grid-template-columns:1fr 1fr}}
+@media(max-width:40rem){.home-view main{padding:.8rem}#home .hero{grid-template-columns:1fr;gap:.75rem}#home .hero-photo{height:auto}#home .hero-photo img{height:auto;aspect-ratio:2.1}#home .hero-photo:after{display:none}#home .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}#home .tiles button,#home .tiles a{grid-template-columns:1fr;gap:.3rem}#home .tiles .feature-icon{grid-row:auto}.featured-panel{grid-template-columns:42% 58%}.featured-copy h2{font-size:1.3rem}.featured-copy p{font-size:.85rem}.weekly-heading h2{font-size:1.05rem}.weekly-body{grid-template-columns:1fr 1fr}}
 /* Accessibility: let content reflow instead of clipping if large text or an unusually short viewport needs more space. */
