@@ -1,0 +1,970 @@
+{
+  "auditedOn": "2026-12-06",
+  "totalRecipes": 123,
+  "assigned": 18,
+  "missing": 105,
+  "style": "Realistic recipe-specific finished dish, warm natural window light, rustic farmhouse surfaces, consistent 4:3 crop, no text or watermark. Use actual recipe ingredients and method; review drafts before illustrating ambiguous recipes. Preserve original family photos.",
+  "dimensions": {
+    "full": [
+      1448,
+      1086
+    ],
+    "small": [
+      640,
+      480
+    ]
+  },
+  "publishRules": [
+    "Verify both files exist, are valid WebP, and match the recipe ID before adding to recipe-media.js.",
+    "Keep AI provenance in catalog; leave visible generated-caption preference unchanged.",
+    "Never reuse a different recipe's image or overwrite a family photo.",
+    "Check recipe reader and print view and bump script cache version on index.html and print.html when changing recipe-media.js."
+  ],
+  "items": [
+    {
+      "id": "pineapple-slices",
+      "title": "Aunt Nancy's Pineapple Slices",
+      "category": "Desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/pineapple-slices.webp",
+      "small": "assets/recipes/pineapple-slices-640.webp"
+    },
+    {
+      "id": "baked-cod-in-coconut-lemon-cream-sauce",
+      "title": "Baked Cod in Coconut Lemon Cream Sauce",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce.webp",
+      "small": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce-640.webp"
+    },
+    {
+      "id": "baked-homemade-meatballs",
+      "title": "Baked Homemade Meatballs",
+      "category": "Main dishes",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/baked-homemade-meatballs.webp",
+      "small": "assets/recipes/baked-homemade-meatballs-640.webp"
+    },
+    {
+      "id": "best-ever-guacamole",
+      "title": "Best Ever Guacamole",
+      "category": "Appetizers & dips",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/best-ever-guacamole.webp",
+      "small": "assets/recipes/best-ever-guacamole-640.webp"
+    },
+    {
+      "id": "best-paleo-pancakes",
+      "title": "Best Paleo Pancakes",
+      "category": "Breakfast",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/best-paleo-pancakes.webp",
+      "small": "assets/recipes/best-paleo-pancakes-640.webp"
+    },
+    {
+      "id": "better-than-olive-garden-alfredo-sauce",
+      "title": "Better Than Olive Garden Alfredo Sauce",
+      "category": "Master recipes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/better-than-olive-garden-alfredo-sauce.webp",
+      "small": "assets/recipes/better-than-olive-garden-alfredo-sauce-640.webp"
+    },
+    {
+      "id": "brown-butter-brownies-fresh-milled-flour",
+      "title": "Brownies With Brown Butter (Fresh Milled Flour)",
+      "category": "Desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/brown-butter-brownies-fresh-milled-flour.webp",
+      "small": "assets/recipes/brown-butter-brownies-fresh-milled-flour-640.webp"
+    },
+    {
+      "id": "carrot-ginger-zucchini-soup",
+      "title": "Carrot Ginger Zucchini Soup",
+      "category": "Soups & stews",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/carrot-ginger-zucchini-soup.webp",
+      "small": "assets/recipes/carrot-ginger-zucchini-soup-640.webp"
+    },
+    {
+      "id": "chewy-chocolate-chip-granola-bars",
+      "title": "Chewy Chocolate Chip Granola Bars (Copycat Quaker) — Family Double Batch",
+      "category": "Appetizers & snacks",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/chewy-chocolate-chip-granola-bars.webp",
+      "small": "assets/recipes/chewy-chocolate-chip-granola-bars-640.webp"
+    },
+    {
+      "id": "chicken-tikka-masala",
+      "title": "Chicken Tikka Masala",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/chicken-tikka-masala.webp",
+      "small": "assets/recipes/chicken-tikka-masala-640.webp"
+    },
+    {
+      "id": "classic-pot-roast-with-carrots-and-onions",
+      "title": "Classic Pot Roast with Carrots and Onions",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/classic-pot-roast-with-carrots-and-onions.webp",
+      "small": "assets/recipes/classic-pot-roast-with-carrots-and-onions-640.webp"
+    },
+    {
+      "id": "cowboy-candy-candied-jalapenos",
+      "title": "Cowboy Candy — Candied Jalapeños",
+      "category": "Preserves",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/cowboy-candy-candied-jalapenos.webp",
+      "small": "assets/recipes/cowboy-candy-candied-jalapenos-640.webp"
+    },
+    {
+      "id": "crunchy-caramel-apple-pie",
+      "title": "Crunchy Caramel Apple Pie",
+      "category": "Desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/crunchy-caramel-apple-pie.webp",
+      "small": "assets/recipes/crunchy-caramel-apple-pie-640.webp"
+    },
+    {
+      "id": "dairy-free-green-bean-casserole",
+      "title": "Dairy-Free Green Bean Casserole",
+      "category": "Holiday sides",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/dairy-free-green-bean-casserole.webp",
+      "small": "assets/recipes/dairy-free-green-bean-casserole-640.webp"
+    },
+    {
+      "id": "easy-one-pot-spicy-miso-ramen",
+      "title": "Easy One-Pot Spicy Miso Ramen",
+      "category": "Soups & stews",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/easy-one-pot-spicy-miso-ramen.webp",
+      "small": "assets/recipes/easy-one-pot-spicy-miso-ramen-640.webp"
+    },
+    {
+      "id": "feather-sponge-cake",
+      "title": "Feather Sponge Cake",
+      "category": "Master recipes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/feather-sponge-cake.webp",
+      "small": "assets/recipes/feather-sponge-cake-640.webp"
+    },
+    {
+      "id": "fresh-basil-pesto",
+      "title": "Fresh Basil Pesto",
+      "category": "Sauces & dressings",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-basil-pesto.webp",
+      "small": "assets/recipes/fresh-basil-pesto-640.webp"
+    },
+    {
+      "id": "gluten-free-chocolate-walnut-cookies",
+      "title": "Gluten-Free Chocolate Cookies with Walnuts and Chocolate Chips",
+      "category": "Cookies",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/gluten-free-chocolate-walnut-cookies.webp",
+      "small": "assets/recipes/gluten-free-chocolate-walnut-cookies-640.webp"
+    },
+    {
+      "id": "gordon-ramsay-style-shepherds-pie",
+      "title": "Gordon Ramsay-Style Shepherd's Pie",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/gordon-ramsay-style-shepherds-pie.webp",
+      "small": "assets/recipes/gordon-ramsay-style-shepherds-pie-640.webp"
+    },
+    {
+      "id": "healthy-homemade-chocolate",
+      "title": "Healthy Homemade Chocolate",
+      "category": "Pantry staples",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/healthy-homemade-chocolate.webp",
+      "small": "assets/recipes/healthy-homemade-chocolate-640.webp"
+    },
+    {
+      "id": "homemade-chocolate-granola",
+      "title": "Homemade Chocolate Granola",
+      "category": "Breakfast",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/homemade-chocolate-granola.webp",
+      "small": "assets/recipes/homemade-chocolate-granola-640.webp"
+    },
+    {
+      "id": "homemade-hamburger-helper",
+      "title": "Homemade Hamburger Helper",
+      "category": "Main dishes",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/homemade-hamburger-helper.webp",
+      "small": "assets/recipes/homemade-hamburger-helper-640.webp"
+    },
+    {
+      "id": "homemade-natural-cola-syrup",
+      "title": "Homemade Natural Cola Syrup",
+      "category": "Pantry staples",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/homemade-natural-cola-syrup.webp",
+      "small": "assets/recipes/homemade-natural-cola-syrup-640.webp"
+    },
+    {
+      "id": "instant-pot-korean-ground-beef",
+      "title": "Instant Pot Korean Ground Beef",
+      "category": "Main dishes",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/instant-pot-korean-ground-beef.webp",
+      "small": "assets/recipes/instant-pot-korean-ground-beef-640.webp"
+    },
+    {
+      "id": "instant-pot-vegetable-beef-soup",
+      "title": "Instant Pot Vegetable Beef Soup",
+      "category": "Soups & stews",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/instant-pot-vegetable-beef-soup.webp",
+      "small": "assets/recipes/instant-pot-vegetable-beef-soup-640.webp"
+    },
+    {
+      "id": "irish-potato-candy",
+      "title": "Irish Potato Candy (Authentic Philadelphia Recipe)",
+      "category": "Candy",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/irish-potato-candy.webp",
+      "small": "assets/recipes/irish-potato-candy-640.webp"
+    },
+    {
+      "id": "lazy-cake",
+      "title": "Lazy Cake",
+      "category": "Heritage desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/lazy-cake.webp",
+      "small": "assets/recipes/lazy-cake-640.webp"
+    },
+    {
+      "id": "lebanese-chicken-shawarma",
+      "title": "Lebanese Chicken Shawarma",
+      "category": "Heritage recipes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/lebanese-chicken-shawarma.webp",
+      "small": "assets/recipes/lebanese-chicken-shawarma-640.webp"
+    },
+    {
+      "id": "light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon",
+      "title": "Light Lemon Garlic Pasta with Mushrooms, Mini Scallops & Tarragon",
+      "category": "Seafood",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon.webp",
+      "small": "assets/recipes/light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon-640.webp"
+    },
+    {
+      "id": "peanut-butter-chocolate-chip-powerballs",
+      "title": "Peanut Butter Chocolate Chip Powerballs",
+      "category": "Appetizers & snacks",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/peanut-butter-chocolate-chip-powerballs.webp",
+      "small": "assets/recipes/peanut-butter-chocolate-chip-powerballs-640.webp"
+    },
+    {
+      "id": "perfect-all-butter-pie-crust",
+      "title": "Perfect All-Butter Pie Crust",
+      "category": "Master recipes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/perfect-all-butter-pie-crust.webp",
+      "small": "assets/recipes/perfect-all-butter-pie-crust-640.webp"
+    },
+    {
+      "id": "pineapple-upside-down-cake",
+      "title": "Pineapple Upside Down Cake",
+      "category": "Desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/pineapple-upside-down-cake.webp",
+      "small": "assets/recipes/pineapple-upside-down-cake-640.webp"
+    },
+    {
+      "id": "pita-bread-freshly-milled-wheat",
+      "title": "Pita Bread With 100% Freshly Milled Wheat",
+      "category": "Breads & baking",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/pita-bread-freshly-milled-wheat.webp",
+      "small": "assets/recipes/pita-bread-freshly-milled-wheat-640.webp"
+    },
+    {
+      "id": "pumpkin-pie-bars-fresh-milled-flour",
+      "title": "Pumpkin Pie Bars Made With Fresh Milled Flour",
+      "category": "Desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/pumpkin-pie-bars-fresh-milled-flour.webp",
+      "small": "assets/recipes/pumpkin-pie-bars-fresh-milled-flour-640.webp"
+    },
+    {
+      "id": "restaurant-teriyaki-sauce",
+      "title": "Restaurant Teriyaki Sauce",
+      "category": "Sauces",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/restaurant-teriyaki-sauce.webp",
+      "small": "assets/recipes/restaurant-teriyaki-sauce-640.webp"
+    },
+    {
+      "id": "rye-gingerbread-cookies-for-molding",
+      "title": "Rye Gingerbread Cookies for Molding",
+      "category": "Cookies",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/rye-gingerbread-cookies-for-molding.webp",
+      "small": "assets/recipes/rye-gingerbread-cookies-for-molding-640.webp"
+    },
+    {
+      "id": "sausage-green-bean-potato-casserole",
+      "title": "Sausage Green Bean Potato Casserole",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/sausage-green-bean-potato-casserole.webp",
+      "small": "assets/recipes/sausage-green-bean-potato-casserole-640.webp"
+    },
+    {
+      "id": "smoked-salmon-chowder",
+      "title": "Smoked Salmon Chowder",
+      "category": "Soups & stews",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/smoked-salmon-chowder.webp",
+      "small": "assets/recipes/smoked-salmon-chowder-640.webp"
+    },
+    {
+      "id": "freshly-milled-wheat-pancakes",
+      "title": "Soft, Fluffy Pancakes with 100% Freshly Milled Wheat",
+      "category": "Breakfast",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/freshly-milled-wheat-pancakes.webp",
+      "small": "assets/recipes/freshly-milled-wheat-pancakes-640.webp"
+    },
+    {
+      "id": "sourdough-discard-chocolate-chip-cookies-fresh-milled-flour",
+      "title": "Sourdough Discard Chocolate Chip Cookies Made With Fresh Milled Flour",
+      "category": "Cookies",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/sourdough-discard-chocolate-chip-cookies-fresh-milled-flour.webp",
+      "small": "assets/recipes/sourdough-discard-chocolate-chip-cookies-fresh-milled-flour-640.webp"
+    },
+    {
+      "id": "sourdough-pumpkin-waffles",
+      "title": "Sourdough Pumpkin Waffles",
+      "category": "Breakfast",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/sourdough-pumpkin-waffles.webp",
+      "small": "assets/recipes/sourdough-pumpkin-waffles-640.webp"
+    },
+    {
+      "id": "southern-shrimp-and-grits",
+      "title": "Southern Shrimp and Grits",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/southern-shrimp-and-grits.webp",
+      "small": "assets/recipes/southern-shrimp-and-grits-640.webp"
+    },
+    {
+      "id": "stuffed-pepper-soup",
+      "title": "Stuffed Pepper Soup",
+      "category": "Soups & stews",
+      "recipeStatus": "unspecified",
+      "imageStatus": "missing",
+      "src": "assets/recipes/stuffed-pepper-soup.webp",
+      "small": "assets/recipes/stuffed-pepper-soup-640.webp"
+    },
+    {
+      "id": "almond-flour-sugar-cookies",
+      "title": "The Best Almond Flour Sugar Cookies",
+      "category": "Cookies",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/almond-flour-sugar-cookies.webp",
+      "small": "assets/recipes/almond-flour-sugar-cookies-640.webp"
+    },
+    {
+      "id": "best-creamy-rice-pudding",
+      "title": "The Best Creamy Rice Pudding",
+      "category": "Desserts",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/best-creamy-rice-pudding.webp",
+      "small": "assets/recipes/best-creamy-rice-pudding-640.webp"
+    },
+    {
+      "id": "keto-bread",
+      "title": "The Keto Bread",
+      "category": "Breads & baking",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/keto-bread.webp",
+      "small": "assets/recipes/keto-bread-640.webp"
+    },
+    {
+      "id": "traditional-bread-stuffing",
+      "title": "Traditional Bread Stuffing",
+      "category": "Holiday sides",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/traditional-bread-stuffing.webp",
+      "small": "assets/recipes/traditional-bread-stuffing-640.webp"
+    },
+    {
+      "id": "vegan-sweet-potato-casserole-with-pecan-crumble",
+      "title": "Vegan Sweet Potato Casserole with Pecan Crumble",
+      "category": "Holiday sides",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/vegan-sweet-potato-casserole-with-pecan-crumble.webp",
+      "small": "assets/recipes/vegan-sweet-potato-casserole-with-pecan-crumble-640.webp"
+    },
+    {
+      "id": "white-chicken-chili",
+      "title": "White Chicken Chili",
+      "category": "Soups & stews",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/white-chicken-chili.webp",
+      "small": "assets/recipes/white-chicken-chili-640.webp"
+    },
+    {
+      "id": "whole30-mongolian-beef-stir-fry",
+      "title": "Whole30 Mongolian Beef Stir Fry",
+      "category": "Main dishes",
+      "recipeStatus": "reviewed",
+      "imageStatus": "missing",
+      "src": "assets/recipes/whole30-mongolian-beef-stir-fry.webp",
+      "small": "assets/recipes/whole30-mongolian-beef-stir-fry-640.webp"
+    },
+    {
+      "id": "whole-wheat-english-muffins",
+      "title": "100% Whole Wheat English Muffins",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/whole-wheat-english-muffins.webp",
+      "small": "assets/recipes/whole-wheat-english-muffins-640.webp"
+    },
+    {
+      "id": "almond-date-chocolate-energy-balls",
+      "title": "Almond Date Chocolate Energy Balls",
+      "category": "Appetizers & snacks",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/almond-date-chocolate-energy-balls.webp",
+      "small": "assets/recipes/almond-date-chocolate-energy-balls-640.webp"
+    },
+    {
+      "id": "ice-box-pudding-cake",
+      "title": "Aunt May’s Ice Box Pudding Cake",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/ice-box-pudding-cake.webp",
+      "small": "assets/recipes/ice-box-pudding-cake-640.webp"
+    },
+    {
+      "id": "banana-bread-walnuts",
+      "title": "Banana Bread with Walnuts",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/banana-bread-walnuts.webp",
+      "small": "assets/recipes/banana-bread-walnuts-640.webp"
+    },
+    {
+      "id": "banana-walnut-coconut-flour-muffins",
+      "title": "Banana Walnut Coconut Flour Muffins",
+      "category": "Breakfast",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/banana-walnut-coconut-flour-muffins.webp",
+      "small": "assets/recipes/banana-walnut-coconut-flour-muffins-640.webp"
+    },
+    {
+      "id": "best-bread-machine-bread",
+      "title": "Best Bread Machine Bread",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/best-bread-machine-bread.webp",
+      "small": "assets/recipes/best-bread-machine-bread-640.webp"
+    },
+    {
+      "id": "best-corn-bread",
+      "title": "Best Corn Bread",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/best-corn-bread.webp",
+      "small": "assets/recipes/best-corn-bread-640.webp"
+    },
+    {
+      "id": "bread-machine-rolls",
+      "title": "Bread Machine Rolls",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/bread-machine-rolls.webp",
+      "small": "assets/recipes/bread-machine-rolls-640.webp"
+    },
+    {
+      "id": "cassava-pumpkin-pie-crust",
+      "title": "Cassava and Pumpkin Pie Crust",
+      "category": "Master recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/cassava-pumpkin-pie-crust.webp",
+      "small": "assets/recipes/cassava-pumpkin-pie-crust-640.webp"
+    },
+    {
+      "id": "chicken-korma",
+      "title": "Chicken Korma",
+      "category": "Main dishes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/chicken-korma.webp",
+      "small": "assets/recipes/chicken-korma-640.webp"
+    },
+    {
+      "id": "cinnamon-donut-bread",
+      "title": "Cinnamon Donut Bread",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/cinnamon-donut-bread.webp",
+      "small": "assets/recipes/cinnamon-donut-bread-640.webp"
+    },
+    {
+      "id": "classic-chocolate-chip-cookies",
+      "title": "Classic Chocolate Chip Cookies",
+      "category": "Cookies",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/classic-chocolate-chip-cookies.webp",
+      "small": "assets/recipes/classic-chocolate-chip-cookies-640.webp"
+    },
+    {
+      "id": "creamy-sausage-gnocchi-soup",
+      "title": "Creamy Sausage Gnocchi Soup",
+      "category": "Soups & stews",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/creamy-sausage-gnocchi-soup.webp",
+      "small": "assets/recipes/creamy-sausage-gnocchi-soup-640.webp"
+    },
+    {
+      "id": "creamy-tex-mex-sauce",
+      "title": "Creamy Tex Mex Sauce",
+      "category": "Sauces & dressings",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/creamy-tex-mex-sauce.webp",
+      "small": "assets/recipes/creamy-tex-mex-sauce-640.webp"
+    },
+    {
+      "id": "easy-overnight-coffee-cake",
+      "title": "Easy Overnight Coffee Cake",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/easy-overnight-coffee-cake.webp",
+      "small": "assets/recipes/easy-overnight-coffee-cake-640.webp"
+    },
+    {
+      "id": "einkorn-bourbon-chocolate-chip-cookies",
+      "title": "Einkorn Bourbon Chocolate Chip Cookies",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/einkorn-bourbon-chocolate-chip-cookies.webp",
+      "small": "assets/recipes/einkorn-bourbon-chocolate-chip-cookies-640.webp"
+    },
+    {
+      "id": "kibey-family-formulas",
+      "title": "Family Kibey (Kibbeh)",
+      "category": "Main dishes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/kibey-family-formulas.webp",
+      "small": "assets/recipes/kibey-family-formulas-640.webp"
+    },
+    {
+      "id": "stuffed-grape-leaves-family",
+      "title": "Family Stuffed Grape Leaves",
+      "category": "Main dishes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/stuffed-grape-leaves-family.webp",
+      "small": "assets/recipes/stuffed-grape-leaves-family-640.webp"
+    },
+    {
+      "id": "fell-off-the-wagon-apples",
+      "title": "Fell-Off-The-Wagon Apples",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fell-off-the-wagon-apples.webp",
+      "small": "assets/recipes/fell-off-the-wagon-apples-640.webp"
+    },
+    {
+      "id": "fluffy-pumpkin-cheesecake-pie",
+      "title": "Fluffy Pumpkin Cheesecake Pie",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fluffy-pumpkin-cheesecake-pie.webp",
+      "small": "assets/recipes/fluffy-pumpkin-cheesecake-pie-640.webp"
+    },
+    {
+      "id": "fresh-milled-blueberry-danish",
+      "title": "Fresh Milled Blueberry Cream Cheese Danish",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-milled-blueberry-danish.webp",
+      "small": "assets/recipes/fresh-milled-blueberry-danish-640.webp"
+    },
+    {
+      "id": "fresh-milled-herbed-pizza-dough",
+      "title": "Fresh Milled Herbed Pizza Dough",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-milled-herbed-pizza-dough.webp",
+      "small": "assets/recipes/fresh-milled-herbed-pizza-dough-640.webp"
+    },
+    {
+      "id": "fresh-milled-sourdough-batard",
+      "title": "Fresh Milled Sourdough Batard",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-milled-sourdough-batard.webp",
+      "small": "assets/recipes/fresh-milled-sourdough-batard-640.webp"
+    },
+    {
+      "id": "fresh-milled-sourdough-sandwich-bread",
+      "title": "Fresh Milled Sourdough Sandwich Bread",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-milled-sourdough-sandwich-bread.webp",
+      "small": "assets/recipes/fresh-milled-sourdough-sandwich-bread-640.webp"
+    },
+    {
+      "id": "fresh-milled-croissants",
+      "title": "Fresh Milled Wheat Croissants",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-milled-croissants.webp",
+      "small": "assets/recipes/fresh-milled-croissants-640.webp"
+    },
+    {
+      "id": "fresh-whipped-cream-icing",
+      "title": "Fresh Whipped Cream Icing",
+      "category": "Master recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/fresh-whipped-cream-icing.webp",
+      "small": "assets/recipes/fresh-whipped-cream-icing-640.webp"
+    },
+    {
+      "id": "gluten-free-rolls",
+      "title": "Gluten-Free Rolls",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/gluten-free-rolls.webp",
+      "small": "assets/recipes/gluten-free-rolls-640.webp"
+    },
+    {
+      "id": "grain-free-pizza-crust",
+      "title": "Grain-Free Pizza Crust",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/grain-free-pizza-crust.webp",
+      "small": "assets/recipes/grain-free-pizza-crust-640.webp"
+    },
+    {
+      "id": "healthy-spinach-artichoke-dip",
+      "title": "Healthy Spinach Artichoke Dip",
+      "category": "Appetizers & snacks",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/healthy-spinach-artichoke-dip.webp",
+      "small": "assets/recipes/healthy-spinach-artichoke-dip-640.webp"
+    },
+    {
+      "id": "homemade-mayonnaise-immersion-blender",
+      "title": "Homemade Mayonnaise (Immersion Blender)",
+      "category": "Sauces & dressings",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/homemade-mayonnaise-immersion-blender.webp",
+      "small": "assets/recipes/homemade-mayonnaise-immersion-blender-640.webp"
+    },
+    {
+      "id": "honey-and-maple-marshmallows",
+      "title": "Honey and Maple Marshmallows",
+      "category": "Pantry staples",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/honey-and-maple-marshmallows.webp",
+      "small": "assets/recipes/honey-and-maple-marshmallows-640.webp"
+    },
+    {
+      "id": "hummus-sauce",
+      "title": "Hummus Sauce",
+      "category": "Sauces & dressings",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/hummus-sauce.webp",
+      "small": "assets/recipes/hummus-sauce-640.webp"
+    },
+    {
+      "id": "family-chocolate-cake",
+      "title": "Kathy Kirallah's Chocolate Cake with Chocolate Icing",
+      "category": "Heritage desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/family-chocolate-cake.webp",
+      "small": "assets/recipes/family-chocolate-cake-640.webp"
+    },
+    {
+      "id": "family-pumpkin-rolls",
+      "title": "Kathy Kirallah's Pumpkin Rolls",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/family-pumpkin-rolls.webp",
+      "small": "assets/recipes/family-pumpkin-rolls-640.webp"
+    },
+    {
+      "id": "lambert-rolls-ii",
+      "title": "Lambert Rolls II",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/lambert-rolls-ii.webp",
+      "small": "assets/recipes/lambert-rolls-ii-640.webp"
+    },
+    {
+      "id": "lamberts-rolls",
+      "title": "Lambert’s Rolls",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/lamberts-rolls.webp",
+      "small": "assets/recipes/lamberts-rolls-640.webp"
+    },
+    {
+      "id": "lebanese-bread-fresh-milled",
+      "title": "Lebanese Bread (Fresh Milled Flour)",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/lebanese-bread-fresh-milled.webp",
+      "small": "assets/recipes/lebanese-bread-fresh-milled-640.webp"
+    },
+    {
+      "id": "lemon-thumbprints",
+      "title": "Lemon Thumbprints",
+      "category": "Cookies",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/lemon-thumbprints.webp",
+      "small": "assets/recipes/lemon-thumbprints-640.webp"
+    },
+    {
+      "id": "master-syrian-pastry-dough",
+      "title": "Master Syrian Pastry Dough",
+      "category": "Master recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/master-syrian-pastry-dough.webp",
+      "small": "assets/recipes/master-syrian-pastry-dough-640.webp"
+    },
+    {
+      "id": "paleo-cornbread-muffins",
+      "title": "Paleo Cornbread Muffins",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/paleo-cornbread-muffins.webp",
+      "small": "assets/recipes/paleo-cornbread-muffins-640.webp"
+    },
+    {
+      "id": "restaurant-quality-pizza-dough",
+      "title": "Perfect Restaurant-Quality Pizza Dough",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/restaurant-quality-pizza-dough.webp",
+      "small": "assets/recipes/restaurant-quality-pizza-dough-640.webp"
+    },
+    {
+      "id": "quick-and-easy-dinner-rolls",
+      "title": "Quick and Easy Dinner Rolls",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/quick-and-easy-dinner-rolls.webp",
+      "small": "assets/recipes/quick-and-easy-dinner-rolls-640.webp"
+    },
+    {
+      "id": "quick-and-easy-pizza-dough",
+      "title": "Quick and Easy Pizza Dough",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/quick-and-easy-pizza-dough.webp",
+      "small": "assets/recipes/quick-and-easy-pizza-dough-640.webp"
+    },
+    {
+      "id": "ranch-seasoning-mix",
+      "title": "Ranch Seasoning Mix",
+      "category": "Sauces & dressings",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/ranch-seasoning-mix.webp",
+      "small": "assets/recipes/ranch-seasoning-mix-640.webp"
+    },
+    {
+      "id": "healthy-breakfast-egg-muffins",
+      "title": "Seven Healthy Breakfast Egg Muffins",
+      "category": "Breakfast",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/healthy-breakfast-egg-muffins.webp",
+      "small": "assets/recipes/healthy-breakfast-egg-muffins-640.webp"
+    },
+    {
+      "id": "family-pumpkin-bars",
+      "title": "Shirley Reinhart-Jones’ Pumpkin Bars",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/family-pumpkin-bars.webp",
+      "small": "assets/recipes/family-pumpkin-bars-640.webp"
+    },
+    {
+      "id": "syrian-meat-pies",
+      "title": "Syrian Meat Pies (Fatayer bi Lahme)",
+      "category": "Heritage recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/syrian-meat-pies.webp",
+      "small": "assets/recipes/syrian-meat-pies-640.webp"
+    },
+    {
+      "id": "syrian-spinach-pies",
+      "title": "Syrian Spinach Pies (Fatayer bi Sabanegh)",
+      "category": "Heritage recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/syrian-spinach-pies.webp",
+      "small": "assets/recipes/syrian-spinach-pies-640.webp"
+    },
+    {
+      "id": "syrian-lebanese-cheese-pies",
+      "title": "Syrian-Lebanese Cheese Pies (Fatayer bi Jibneh)",
+      "category": "Heritage recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/syrian-lebanese-cheese-pies.webp",
+      "small": "assets/recipes/syrian-lebanese-cheese-pies-640.webp"
+    },
+    {
+      "id": "whole-wheat-biscuits",
+      "title": "The Best Whole Wheat Biscuits",
+      "category": "Breads & baking",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/whole-wheat-biscuits.webp",
+      "small": "assets/recipes/whole-wheat-biscuits-640.webp"
+    },
+    {
+      "id": "toffee-dip",
+      "title": "Toffee Dip",
+      "category": "Desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/toffee-dip.webp",
+      "small": "assets/recipes/toffee-dip-640.webp"
+    },
+    {
+      "id": "untitled-yogurt-and-syrup-dessert",
+      "title": "Untitled Yogurt and Syrup Dessert",
+      "category": "Heritage desserts",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/untitled-yogurt-and-syrup-dessert.webp",
+      "small": "assets/recipes/untitled-yogurt-and-syrup-dessert-640.webp"
+    },
+    {
+      "id": "vanilla-bavarian-cream",
+      "title": "Vanilla Bavarian Cream",
+      "category": "Master recipes",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/vanilla-bavarian-cream.webp",
+      "small": "assets/recipes/vanilla-bavarian-cream-640.webp"
+    },
+    {
+      "id": "vegan-ranch-dressing",
+      "title": "Vegan Ranch Dressing",
+      "category": "Sauces & dressings",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/vegan-ranch-dressing.webp",
+      "small": "assets/recipes/vegan-ranch-dressing-640.webp"
+    },
+    {
+      "id": "zucchini-banana-buckwheat-muffins",
+      "title": "Zucchini Banana Buckwheat Muffins",
+      "category": "Breakfast",
+      "recipeStatus": "draft",
+      "imageStatus": "missing",
+      "src": "assets/recipes/zucchini-banana-buckwheat-muffins.webp",
+      "small": "assets/recipes/zucchini-banana-buckwheat-muffins-640.webp"
+    }
+  ]
+}
