@@ -888,7 +888,13 @@
       "family": false,
       "recent": false,
       "missing": false,
-      "questions": [],
+      "questions": [
+        {
+          "now": "We have 1 tbsp of butter. The steps do not say when to add it.",
+          "ask": "When do you add the butter? Or should we leave it out?",
+          "mode": "missing"
+        }
+      ],
       "directions": []
     },
     {
@@ -984,7 +990,13 @@
       "family": false,
       "recent": false,
       "missing": false,
-      "questions": [],
+      "questions": [
+        {
+          "now": "We have 2 tsp of oil. The steps do not say when to add it.",
+          "ask": "When do you add the oil?",
+          "mode": "missing"
+        }
+      ],
       "directions": []
     },
     {
@@ -1367,7 +1379,13 @@
       "family": false,
       "recent": false,
       "missing": false,
-      "questions": [],
+      "questions": [
+        {
+          "now": "We have salt, seasoned salt and pepper. The steps do not say where they go.",
+          "ask": "Which ones go in the grits? Which ones go with the shrimp?",
+          "mode": "missing"
+        }
+      ],
       "directions": []
     },
     {
