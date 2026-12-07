@@ -95,6 +95,11 @@ const catalog={
     "src": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce.webp",
     "small": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "baked-homemade-meatballs": {
+    "src": "assets/recipes/baked-homemade-meatballs.webp",
+    "small": "assets/recipes/baked-homemade-meatballs-640.webp",
+    "label": "AI-generated dish illustration"
   }
 };
 const fallback='assets/recipe-photo-pending.svg';

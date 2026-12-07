@@ -1,8 +1,8 @@
 {
   "auditedOn": "2026-12-06",
   "totalRecipes": 123,
-  "assigned": 19,
-  "missing": 104,
+  "assigned": 20,
+  "missing": 103,
   "style": "Realistic recipe-specific finished dish, warm natural window light, rustic farmhouse surfaces, consistent 4:3 crop, no text or watermark. Use actual recipe ingredients and method; review drafts before illustrating ambiguous recipes. Preserve original family photos.",
   "dimensions": {
     "full": [
@@ -29,15 +29,6 @@
       "imageStatus": "missing",
       "src": "assets/recipes/pineapple-slices.webp",
       "small": "assets/recipes/pineapple-slices-640.webp"
-    },
-    {
-      "id": "baked-homemade-meatballs",
-      "title": "Baked Homemade Meatballs",
-      "category": "Main dishes",
-      "recipeStatus": "unspecified",
-      "imageStatus": "missing",
-      "src": "assets/recipes/baked-homemade-meatballs.webp",
-      "small": "assets/recipes/baked-homemade-meatballs-640.webp"
     },
     {
       "id": "best-ever-guacamole",
