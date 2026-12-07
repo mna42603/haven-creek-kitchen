@@ -393,44 +393,100 @@
       {
         "text": "4 cod fillets, about 6 oz each (wild-caught preferred)",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "4",
+        "unit": "fillet",
+        "ingredient": "cod"
       },
       {
         "text": "1 tsp salt",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "salt"
       },
       {
         "text": "½ tsp black pepper",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "black pepper"
       },
       {
         "text": "½ tsp paprika",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "paprika"
       },
       {
         "text": "1 tbsp olive oil",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "olive oil"
       },
       {
-        "text": "Sauce: 1 cup full-fat coconut milk; 2 tbsp fresh lemon juice; 1 tsp lemon zest; 2 minced garlic cloves; 1 tsp Dijon; ½ tsp ground cumin; ½ tsp turmeric (include); ½ tsp red pepper flakes (optional); 1 tbsp chopped parsley for garnish",
-        "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "text": "1 cup full-fat coconut milk",
+        "group": "Sauce",
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "coconut milk"
+      },
+      {
+        "text": "2 tbsp fresh lemon juice",
+        "group": "Sauce",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "lemon juice"
+      },
+      {
+        "text": "1 tsp lemon zest",
+        "group": "Sauce",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "lemon zest"
+      },
+      {
+        "text": "2 minced garlic cloves",
+        "group": "Sauce",
+        "quantity_text": "2",
+        "unit": "clove",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "1 tsp Dijon",
+        "group": "Sauce",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "dijon mustard"
+      },
+      {
+        "text": "½ tsp ground cumin",
+        "group": "Sauce",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "cumin"
+      },
+      {
+        "text": "½ tsp turmeric (include)",
+        "group": "Sauce",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "turmeric"
+      },
+      {
+        "text": "½ tsp red pepper flakes (optional)",
+        "group": "Sauce",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "red pepper flakes"
+      },
+      {
+        "text": "1 tbsp chopped parsley for garnish",
+        "group": "Sauce",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "parsley"
       }
     ],
     "instructions": [
@@ -1440,7 +1496,23 @@
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "500 g hard white wheat berries",
+            "group": null,
+            "quantity_text": "500",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "130 g Kamut wheat berries",
+            "group": null,
+            "quantity_text": "130",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "2 tbsp (26 g) brown sugar or Sucanat",
@@ -2792,7 +2864,30 @@
         "group": "Dough",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "90 g Kamut wheat berries",
+            "group": "Dough",
+            "quantity_text": "90",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          },
+          {
+            "text": "90 g soft white wheat berries",
+            "group": "Dough",
+            "quantity_text": "90",
+            "unit": "g",
+            "ingredient": "soft white wheat berries"
+          },
+          {
+            "text": "90 g hard white wheat berries",
+            "group": "Dough",
+            "quantity_text": "90",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          }
+        ]
       },
       {
         "text": "⅓ cup (67 g) sugar or honey (weight printed for sugar)",
@@ -3930,7 +4025,23 @@
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "250 g hard white wheat berries",
+            "group": null,
+            "quantity_text": "250",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "250 g Kamut wheat berries",
+            "group": null,
+            "quantity_text": "250",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "2 tsp instant yeast",
@@ -4786,7 +4897,23 @@
         "group": "Two 4×8 pans",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "405 g hard white wheat berries",
+            "group": "Two 4×8 pans",
+            "quantity_text": "405",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "80 g Kamut wheat berries",
+            "group": "Two 4×8 pans",
+            "quantity_text": "80",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "¾ cup (180 g) water",
@@ -4842,7 +4969,23 @@
         "group": "Two 4½×8½ pans",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "608 g hard white wheat berries",
+            "group": "Two 4½×8½ pans",
+            "quantity_text": "608",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "120 g Kamut wheat berries",
+            "group": "Two 4½×8½ pans",
+            "quantity_text": "120",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "1⅛ cups (270 g) water",
@@ -4898,7 +5041,23 @@
         "group": "Two 5×9 pans",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "810 g hard white wheat berries",
+            "group": "Two 5×9 pans",
+            "quantity_text": "810",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "160 g Kamut wheat berries",
+            "group": "Two 5×9 pans",
+            "quantity_text": "160",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "1½ cups (360 g) water",
@@ -4978,7 +5137,37 @@
         "group": "Dough",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "120 g hard white wheat berries",
+            "group": "Dough",
+            "quantity_text": "120",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "120 g Kamut wheat berries",
+            "group": "Dough",
+            "quantity_text": "120",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          },
+          {
+            "text": "120 g soft white wheat berries",
+            "group": "Dough",
+            "quantity_text": "120",
+            "unit": "g",
+            "ingredient": "soft white wheat berries"
+          },
+          {
+            "text": "Extra flour for rolling (amount not specified)",
+            "group": "Dough",
+            "quantity_text": null,
+            "unit": null,
+            "ingredient": "extra flour for rolling"
+          }
+        ]
       },
       {
         "text": "2 tsp (10 g) sugar (raw cane or honey granules)",
@@ -5635,25 +5824,158 @@
     "status": "reviewed",
     "ingredients": [
       {
-        "text": "Filling: 1½ lb ground lamb; 1 tbsp Worcestershire; 3 tbsp red wine; ¼ cup chicken stock; 4 oz tomato purée (proposed small can size); 2 tbsp olive oil; 1 large grated carrot; 1 large grated onion; 1 cup frozen peas (proposed bag amount); 1 sprig each rosemary and thyme; 1 minced garlic clove; ½ tsp salt; ¼ tsp black pepper",
-        "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "text": "1½ lb ground lamb",
+        "group": "Filling",
+        "quantity_text": "1½",
+        "unit": "lb",
+        "ingredient": "ground lamb"
       },
       {
-        "text": "Mash: 1½ lb golden potatoes peeled and sliced; ¼ cup heavy cream; 3½ tbsp butter; 2 egg yolks; ¼ cup grated Parmesan; 1 tsp salt; 1 tsp black pepper",
-        "group": null,
-        "quantity_text": null,
+        "text": "1 tbsp Worcestershire sauce",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "worcestershire sauce"
+      },
+      {
+        "text": "3 tbsp red wine",
+        "group": "Filling",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "red wine"
+      },
+      {
+        "text": "¼ cup chicken stock",
+        "group": "Filling",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "chicken stock"
+      },
+      {
+        "text": "4 oz tomato purée (proposed small can size)",
+        "group": "Filling",
+        "quantity_text": "4",
+        "unit": "oz",
+        "ingredient": "tomato purée"
+      },
+      {
+        "text": "2 tbsp olive oil",
+        "group": "Filling",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "olive oil"
+      },
+      {
+        "text": "1 large grated carrot",
+        "group": "Filling",
+        "quantity_text": "1",
         "unit": null,
-        "ingredient": null
+        "ingredient": "carrot"
+      },
+      {
+        "text": "1 large grated onion",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": null,
+        "ingredient": "onion"
+      },
+      {
+        "text": "1 cup frozen peas (proposed bag amount)",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "frozen peas"
+      },
+      {
+        "text": "1 sprig rosemary",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "sprig",
+        "ingredient": "rosemary"
+      },
+      {
+        "text": "1 sprig thyme",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "sprig",
+        "ingredient": "thyme"
+      },
+      {
+        "text": "1 minced garlic clove",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "clove",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "½ tsp salt",
+        "group": "Filling",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "¼ tsp black pepper",
+        "group": "Filling",
+        "quantity_text": "¼",
+        "unit": "tsp",
+        "ingredient": "black pepper"
+      },
+      {
+        "text": "1½ lb golden potatoes, peeled and sliced",
+        "group": "Mash",
+        "quantity_text": "1½",
+        "unit": "lb",
+        "ingredient": "golden potatoes"
+      },
+      {
+        "text": "¼ cup heavy cream",
+        "group": "Mash",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "heavy cream"
+      },
+      {
+        "text": "3½ tbsp butter",
+        "group": "Mash",
+        "quantity_text": "3½",
+        "unit": "tbsp",
+        "ingredient": "butter"
+      },
+      {
+        "text": "2 egg yolks",
+        "group": "Mash",
+        "quantity_text": "2",
+        "unit": null,
+        "ingredient": "egg yolk"
+      },
+      {
+        "text": "¼ cup grated Parmesan",
+        "group": "Mash",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "parmesan"
+      },
+      {
+        "text": "1 tsp salt",
+        "group": "Mash",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "1 tsp black pepper",
+        "group": "Mash",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "black pepper"
       },
       {
         "text": "Chopped parsley for garnish",
-        "group": null,
+        "group": "Garnish",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "parsley"
       }
     ],
     "instructions": [
@@ -7686,7 +8008,23 @@
         "group": "Dough",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "400 g hard white wheat berries",
+            "group": "Dough",
+            "quantity_text": "400",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "80 g Kamut wheat berries",
+            "group": "Dough",
+            "quantity_text": "80",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "2 tsp salt",
@@ -7909,44 +8247,51 @@
       {
         "text": "2½ cups all-purpose flour, plus extra for rolling",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "2½",
+        "unit": "cup",
+        "ingredient": "all-purpose flour"
       },
       {
         "text": "1 cup (2 sticks / 8 oz) very cold unsalted butter, ½-inch cubes",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "butter"
       },
       {
         "text": "1 tsp salt",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "salt"
       },
       {
         "text": "1 tsp sugar",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "sugar"
       },
       {
         "text": "4–8 tbsp ice water",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "water"
       },
       {
-        "text": "Optional egg wash: 1 large egg yolk; 1 tbsp heavy cream, half-and-half or milk",
-        "group": null,
-        "quantity_text": null,
+        "text": "1 large egg yolk",
+        "group": "Optional egg wash",
+        "quantity_text": "1",
         "unit": null,
-        "ingredient": null
+        "ingredient": "egg yolk"
+      },
+      {
+        "text": "1 tbsp heavy cream, half-and-half or milk",
+        "group": "Optional egg wash",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "heavy cream or half-and-half or milk"
       }
     ],
     "instructions": [
@@ -8027,25 +8372,137 @@
     "status": "reviewed",
     "ingredients": [
       {
-        "text": "Filling: 30 oz crushed pineapple, partially drained; ¾ cup water; 1 cup sugar; 3 tbsp cornstarch; 1 egg yolk; 1 tsp vanilla",
-        "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "text": "30 oz crushed pineapple, partially drained",
+        "group": "Filling",
+        "quantity_text": "30",
+        "unit": "oz",
+        "ingredient": "crushed pineapple"
       },
       {
-        "text": "Pastry: ⅔ cup milk, scalded and cooled; 1 tbsp sugar; 1 tbsp yeast; 3 egg yolks; 1 tsp vanilla; 1 cup butter; 3 cups sifted flour; 1 tbsp salt",
-        "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "text": "¾ cup water",
+        "group": "Filling",
+        "quantity_text": "¾",
+        "unit": "cup",
+        "ingredient": "water"
       },
       {
-        "text": "Suggested buttercream: ½ cup unsalted butter; 2 cups powdered sugar; 1 tsp vanilla; 1–2 tbsp whole milk; pinch salt",
-        "group": null,
+        "text": "1 cup sugar",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "sugar"
+      },
+      {
+        "text": "3 tbsp cornstarch",
+        "group": "Filling",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "cornstarch"
+      },
+      {
+        "text": "1 egg yolk",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": null,
+        "ingredient": "egg yolk"
+      },
+      {
+        "text": "1 tsp vanilla",
+        "group": "Filling",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "vanilla extract"
+      },
+      {
+        "text": "⅔ cup milk, scalded and cooled",
+        "group": "Pastry",
+        "quantity_text": "⅔",
+        "unit": "cup",
+        "ingredient": "milk"
+      },
+      {
+        "text": "1 tbsp sugar",
+        "group": "Pastry",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "sugar"
+      },
+      {
+        "text": "1 tbsp yeast",
+        "group": "Pastry",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "yeast"
+      },
+      {
+        "text": "3 egg yolks",
+        "group": "Pastry",
+        "quantity_text": "3",
+        "unit": null,
+        "ingredient": "egg yolk"
+      },
+      {
+        "text": "1 tsp vanilla",
+        "group": "Pastry",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "vanilla extract"
+      },
+      {
+        "text": "1 cup butter",
+        "group": "Pastry",
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "butter"
+      },
+      {
+        "text": "3 cups sifted flour",
+        "group": "Pastry",
+        "quantity_text": "3",
+        "unit": "cup",
+        "ingredient": "flour"
+      },
+      {
+        "text": "1 tbsp salt",
+        "group": "Pastry",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "½ cup unsalted butter",
+        "group": "Suggested buttercream",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "butter"
+      },
+      {
+        "text": "2 cup powdered sugar",
+        "group": "Suggested buttercream",
+        "quantity_text": "2",
+        "unit": "cup",
+        "ingredient": "powdered sugar"
+      },
+      {
+        "text": "1 tsp vanilla",
+        "group": "Suggested buttercream",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "vanilla extract"
+      },
+      {
+        "text": "1–2 tbsp whole milk",
+        "group": "Suggested buttercream",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "whole milk"
+      },
+      {
+        "text": "Pinch salt",
+        "group": "Suggested buttercream",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "salt"
       }
     ],
     "instructions": [
@@ -8072,18 +8529,88 @@
     "status": "reviewed",
     "ingredients": [
       {
-        "text": "Topping: ¼ cup (60 g) melted salted butter; ½ cup (100 g) tightly packed light brown sugar (dark alternative); 10 pineapple rings patted dry (20 oz can typically enough); maraschino cherries",
-        "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "text": "¼ cup (60 g) melted salted butter",
+        "group": "Topping",
+        "quantity_text": "¼",
+        "unit": "cup",
+        "ingredient": "butter"
       },
       {
-        "text": "Cake: ½ cup (115 g) softened unsalted butter; ¾ cup (150 g) granulated sugar; 2 large eggs; 1 tsp vanilla; 1½ cups (195 g) all-purpose flour; 1½ tsp baking powder; ¼ tsp salt; ½ cup (120 ml) whole milk",
-        "group": null,
+        "text": "½ cup (100 g) tightly packed light brown sugar (dark alternative)",
+        "group": "Topping",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "brown sugar"
+      },
+      {
+        "text": "10 pineapple rings patted dry (20 oz can typically enough)",
+        "group": "Topping",
+        "quantity_text": "10",
+        "unit": "ring",
+        "ingredient": "pineapple"
+      },
+      {
+        "text": "Maraschino cherries",
+        "group": "Topping",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "maraschino cherries"
+      },
+      {
+        "text": "½ cup (115 g) softened unsalted butter",
+        "group": "Cake",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "butter"
+      },
+      {
+        "text": "¾ cup (150 g) granulated sugar",
+        "group": "Cake",
+        "quantity_text": "¾",
+        "unit": "cup",
+        "ingredient": "sugar"
+      },
+      {
+        "text": "2 large eggs",
+        "group": "Cake",
+        "quantity_text": "2",
+        "unit": null,
+        "ingredient": "egg"
+      },
+      {
+        "text": "1 tsp vanilla",
+        "group": "Cake",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "vanilla extract"
+      },
+      {
+        "text": "1½ cups (195 g) all-purpose flour",
+        "group": "Cake",
+        "quantity_text": "1½",
+        "unit": "cup",
+        "ingredient": "all-purpose flour"
+      },
+      {
+        "text": "1½ tsp baking powder",
+        "group": "Cake",
+        "quantity_text": "1½",
+        "unit": "tsp",
+        "ingredient": "baking powder"
+      },
+      {
+        "text": "¼ tsp salt",
+        "group": "Cake",
+        "quantity_text": "¼",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "½ cup (120 ml) whole milk",
+        "group": "Cake",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "whole milk"
       }
     ],
     "instructions": [
@@ -9290,44 +9817,240 @@
       {
         "text": "5 strips bacon, diced",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "5",
+        "unit": "strip",
+        "ingredient": "bacon"
       },
       {
         "text": "3 tbsp Cajun seasoning, divided",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "cajun seasoning"
       },
       {
-        "text": "Olive oil, salt, seasoned salt and pepper",
+        "text": "olive oil",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "olive oil"
       },
       {
-        "text": "Shrimp sauce: 1½ lb large peeled deveined shrimp; 2 tbsp butter; 3 garlic cloves minced; 3 scallions sliced; 2 tbsp Calabrian pepper paste plus spoonful oil; ½ tsp red pepper flakes optional; ⅓ cup chicken stock; 1 tbsp fresh lemon juice; 1 tsp Worcestershire; 2 tbsp heavy cream; 2 tbsp chopped parsley",
+        "text": "salt",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "salt"
       },
       {
-        "text": "Grits: 3 cups chicken stock; 1 cup quick grits (not instant); 3 tbsp butter; ½ cup heavy cream; 2 oz softened cream cheese; ¾ cup sharp cheddar; ¾ cup Monterey Jack (pepper Jack alternative)",
+        "text": "seasoned salt",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "seasoned salt"
       },
       {
-        "text": "Cajun blend: 1 tbsp paprika; 1½ tsp salt; 1½ tsp garlic powder; 1 tsp onion powder; 1 tsp chili powder; ¾ tsp dried thyme; ½ tsp oregano; ½ tsp brown sugar; ½ tsp cayenne; ¼ tsp black pepper",
+        "text": "Pepper",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "black pepper"
+      },
+      {
+        "text": "1½ lb large peeled deveined shrimp",
+        "group": "Shrimp sauce",
+        "quantity_text": "1½",
+        "unit": "lb",
+        "ingredient": "shrimp"
+      },
+      {
+        "text": "2 tbsp butter",
+        "group": "Shrimp sauce",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "butter"
+      },
+      {
+        "text": "3 garlic cloves minced",
+        "group": "Shrimp sauce",
+        "quantity_text": "3",
+        "unit": "clove",
+        "ingredient": "garlic"
+      },
+      {
+        "text": "3 scallions sliced",
+        "group": "Shrimp sauce",
+        "quantity_text": "3",
+        "unit": null,
+        "ingredient": "scallion"
+      },
+      {
+        "text": "2 tbsp Calabrian pepper paste plus spoonful oil",
+        "group": "Shrimp sauce",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "calabrian pepper paste"
+      },
+      {
+        "text": "½ tsp red pepper flakes optional",
+        "group": "Shrimp sauce",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "red pepper flakes"
+      },
+      {
+        "text": "⅓ cup chicken stock",
+        "group": "Shrimp sauce",
+        "quantity_text": "⅓",
+        "unit": "cup",
+        "ingredient": "chicken stock"
+      },
+      {
+        "text": "1 tbsp fresh lemon juice",
+        "group": "Shrimp sauce",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "lemon juice"
+      },
+      {
+        "text": "1 tsp Worcestershire",
+        "group": "Shrimp sauce",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "worcestershire sauce"
+      },
+      {
+        "text": "2 tbsp heavy cream",
+        "group": "Shrimp sauce",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "heavy cream"
+      },
+      {
+        "text": "2 tbsp chopped parsley",
+        "group": "Shrimp sauce",
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "parsley"
+      },
+      {
+        "text": "3 cup chicken stock",
+        "group": "Grits",
+        "quantity_text": "3",
+        "unit": "cup",
+        "ingredient": "chicken stock"
+      },
+      {
+        "text": "1 cup quick grits (not instant)",
+        "group": "Grits",
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "quick grits"
+      },
+      {
+        "text": "3 tbsp butter",
+        "group": "Grits",
+        "quantity_text": "3",
+        "unit": "tbsp",
+        "ingredient": "butter"
+      },
+      {
+        "text": "½ cup heavy cream",
+        "group": "Grits",
+        "quantity_text": "½",
+        "unit": "cup",
+        "ingredient": "heavy cream"
+      },
+      {
+        "text": "2 oz softened cream cheese",
+        "group": "Grits",
+        "quantity_text": "2",
+        "unit": "oz",
+        "ingredient": "cream cheese"
+      },
+      {
+        "text": "¾ cup sharp cheddar",
+        "group": "Grits",
+        "quantity_text": "¾",
+        "unit": "cup",
+        "ingredient": "cheddar cheese"
+      },
+      {
+        "text": "¾ cup Monterey Jack (pepper Jack alternative)",
+        "group": "Grits",
+        "quantity_text": "¾",
+        "unit": "cup",
+        "ingredient": "monterey jack"
+      },
+      {
+        "text": "1 tbsp paprika",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "paprika"
+      },
+      {
+        "text": "1½ tsp salt",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "1½",
+        "unit": "tsp",
+        "ingredient": "salt"
+      },
+      {
+        "text": "1½ tsp garlic powder",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "1½",
+        "unit": "tsp",
+        "ingredient": "garlic powder"
+      },
+      {
+        "text": "1 tsp onion powder",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "onion powder"
+      },
+      {
+        "text": "1 tsp chili powder",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "chili powder"
+      },
+      {
+        "text": "¾ tsp dried thyme",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "¾",
+        "unit": "tsp",
+        "ingredient": "thyme"
+      },
+      {
+        "text": "½ tsp oregano",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "oregano"
+      },
+      {
+        "text": "½ tsp brown sugar",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "brown sugar"
+      },
+      {
+        "text": "½ tsp cayenne",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "cayenne"
+      },
+      {
+        "text": "¼ tsp black pepper",
+        "group": "Homemade Cajun blend (alternative to prepared seasoning)",
+        "quantity_text": "¼",
+        "unit": "tsp",
+        "ingredient": "black pepper"
       }
     ],
     "instructions": [
@@ -10202,7 +10925,23 @@
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": null,
+        "shopping_components": [
+          {
+            "text": "120 g hard white wheat berries",
+            "group": null,
+            "quantity_text": "120",
+            "unit": "g",
+            "ingredient": "hard white wheat berries"
+          },
+          {
+            "text": "120 g Kamut wheat berries",
+            "group": null,
+            "quantity_text": "120",
+            "unit": "g",
+            "ingredient": "kamut wheat berries"
+          }
+        ]
       },
       {
         "text": "1½ tsp baking powder",
@@ -10793,114 +11532,163 @@
       {
         "text": "Whole chicken",
         "group": null,
-        "quantity_text": null,
+        "quantity_text": "1",
         "unit": null,
-        "ingredient": null
+        "ingredient": "whole chicken"
       },
       {
-        "text": "Dry rub: 1 tbsp cumin; 1 tsp smoked paprika; 1 tsp oregano; 1 tsp coriander; 1 tbsp salt",
-        "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "text": "1 tbsp cumin",
+        "group": "Dry rub",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "cumin"
+      },
+      {
+        "text": "1 tsp smoked paprika",
+        "group": "Dry rub",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "smoked paprika"
+      },
+      {
+        "text": "1 tsp oregano",
+        "group": "Dry rub",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "oregano"
+      },
+      {
+        "text": "1 tsp coriander",
+        "group": "Dry rub",
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "coriander"
+      },
+      {
+        "text": "1 tbsp salt",
+        "group": "Dry rub",
+        "quantity_text": "1",
+        "unit": "tbsp",
+        "ingredient": "salt"
       },
       {
         "text": "2 onions, diced",
         "group": null,
-        "quantity_text": null,
+        "quantity_text": "2",
         "unit": null,
-        "ingredient": null
+        "ingredient": "onion"
       },
       {
         "text": "4 large or 8 small garlic cloves, minced",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "garlic"
       },
       {
-        "text": "2 quarts chicken broth",
+        "text": "2 qt chicken broth",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "2",
+        "unit": "qt",
+        "ingredient": "chicken broth"
       },
       {
         "text": "1 cup finely chopped fermented jalapeños (adjust heat)",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "cup",
+        "ingredient": "fermented jalapeños"
       },
       {
         "text": "6 cups cooked Great Northern beans (original alternatively 3 cups dried)",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "great northern beans"
       },
       {
-        "text": "2½ cups frozen corn",
+        "text": "2½ cup frozen corn",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "2½",
+        "unit": "cup",
+        "ingredient": "frozen corn"
       },
       {
         "text": "2 tbsp lime juice",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "2",
+        "unit": "tbsp",
+        "ingredient": "lime juice"
       },
       {
         "text": "4 tbsp cilantro",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "4",
+        "unit": "tbsp",
+        "ingredient": "cilantro"
       },
       {
         "text": "1 tsp salt or to taste",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "1",
+        "unit": "tsp",
+        "ingredient": "salt"
       },
       {
         "text": "½ tsp cumin",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "cumin"
       },
       {
         "text": "½ tsp paprika",
         "group": null,
-        "quantity_text": null,
-        "unit": null,
-        "ingredient": null
+        "quantity_text": "½",
+        "unit": "tsp",
+        "ingredient": "paprika"
       },
       {
         "text": "2–3 cups water for roasting",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "water"
       },
       {
         "text": "Oil for sautéing",
         "group": null,
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "oil"
       },
       {
-        "text": "Optional sour cream, green onions, tortilla chips, Monterey Jack or cheddar",
-        "group": null,
+        "text": "sour cream",
+        "group": "Optional toppings",
         "quantity_text": null,
         "unit": null,
-        "ingredient": null
+        "ingredient": "sour cream"
+      },
+      {
+        "text": "green onions",
+        "group": "Optional toppings",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "green onions"
+      },
+      {
+        "text": "tortilla chips",
+        "group": "Optional toppings",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "tortilla chips"
+      },
+      {
+        "text": "Monterey Jack or cheddar",
+        "group": "Optional toppings",
+        "quantity_text": null,
+        "unit": null,
+        "ingredient": "monterey jack or cheddar"
       }
     ],
     "instructions": [
