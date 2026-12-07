@@ -130,7 +130,7 @@ body:not(.home-view) footer{margin-top:.8rem;padding:.7rem}
 @media(max-width:45rem){.week-calendar{grid-template-columns:1fr;gap:.4rem}.calendar-day{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto}.day-heading{grid-column:1/-1}.day-meals{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}.calendar-day .calendar-add{align-self:end;min-height:2.75rem}.calendar-day:not(:has(.calendar-meal)) .day-meals{display:none}.calendar-day:not(:has(.calendar-meal)) .calendar-add{grid-column:1/-1}.week-calendar .batch-controls button,.week-calendar .meal-tile-top button{min-height:2.75rem!important;min-width:2.75rem}.prep-day{grid-column:auto}.calendar-actions small{width:100%;margin-left:0}.pantry-inline{flex-wrap:wrap}.pantry-inline label{flex-basis:100%}.calendar-week button{min-height:2.75rem!important}.meal-form-grid{grid-template-columns:1fr 1fr}.meal-form-grid label:last-child{grid-column:1/-1}}
 
 /* Meal-first planner dialog */
-#meal-form .meal-form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;align-items:start}
+#meal-form .meal-form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;align-items:end}
 #meal-form .meal-form-grid label{grid-column:auto;min-width:0}
 #meal-form .meal-field-number{display:inline-grid;place-items:center;width:1.35rem;height:1.35rem;margin-right:.15rem;border-radius:50%;background:#e4e9d8;color:#203b2d;font-size:.78rem;font-weight:700;vertical-align:middle}
 #meal-form .meal-recipe-picker{border-top:1px solid var(--line);margin-top:.7rem;padding-top:.65rem}
@@ -139,4 +139,6 @@ body:not(.home-view) footer{margin-top:.8rem;padding:.7rem}
 #meal-form .meal-show-all{display:flex;gap:.5rem;align-items:center;font-weight:400;margin:.3rem 0;min-height:2.75rem}
 #meal-form .meal-show-all input{width:1.15rem;height:1.15rem;min-height:0;flex:none;margin:0}
 #meal-form #add:disabled{opacity:.55;cursor:not-allowed}
-@media(max-width:28rem){#meal-form .meal-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#meal-form .meal-form-grid label:last-child{grid-column:1/-1}}
+/* Keep the three fields aligned on normal phones; reflow for very narrow screens or enlarged text. */
+#meal-form .meal-form-grid label :is(input,select){height:2.75rem;min-height:2.75rem;width:100%;box-sizing:border-box}
+@media(max-width:23rem){#meal-form .meal-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr))}}
