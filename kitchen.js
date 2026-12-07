@@ -101,7 +101,7 @@ function read(r){
   active=active===s?-1:s;const linked=new Set(mapped.links[active]||[]);
   rows.forEach((li,i)=>li.classList.toggle('is-step-match',linked.has(i)));
   stepViews.forEach((v,i)=>{const on=i===active;v.b.setAttribute('aria-pressed',String(on));v.li.classList.toggle('is-active-step',on);v.details.hidden=!on;});
-  status.textContent=active<0?'All ingredients shown.':'Step '+(active+1)+': '+(linked.size?linked.size+' linked ingredients.':'No ingredient links found; check directions.');
+  status.textContent=active<0?'All ingredients shown.':'Step '+(active+1)+': '+(linked.size?linked.size+' linked ingredients.':(mapped.curated?'No new ingredients to add.':'No ingredient links found; check directions.'));
  }
  if(ready(r)){
   const ol=N('ol');ol.className='reader-steps';
@@ -113,7 +113,7 @@ function read(r){
     const details=N('div');details.className='reader-step-ingredients';details.hidden=true;details.id='recipe-step-ingredients-'+s;b.setAttribute('aria-controls',details.id);
     const a=mapped.links[s]||[];
     if(a.length){details.append(N('strong','Ingredients for this step'),N('p','Original recipe amounts — a step may use only part of an ingredient.'));const ul=N('ul');for(const i of a)ul.append(N('li',r.ingredients[i].text+(r.ingredients[i].group?' · '+r.ingredients[i].group:'')));details.append(ul);}
-    else details.append(N('p','No ingredient links found for this step. Check the original directions.'));
+    else details.append(N('p',mapped.curated?'No new ingredients to add. Follow the directions above.':'No ingredient links found for this step. Check the original directions.'));
     li.append(b,details);stepViews.push({li,b,details});
    }else li.textContent=instruction;
    ol.append(li);

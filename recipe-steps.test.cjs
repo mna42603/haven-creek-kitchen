@@ -14,5 +14,11 @@ const dup={ingredients:[{text:'sugar',ingredient:'sugar'},{text:'sugar',ingredie
 assert.deepEqual(plain(R.map(dup).links),[[]]);
 const compound={ingredients:[{text:'milk',ingredient:'milk'},{text:'coconut milk',ingredient:'coconut milk'}],instructions:['Add coconut milk.']};
 assert.deepEqual(plain(R.map(compound).links),[[1]]);
+const crisp=recipes.find(r=>r.id==='maple-cinnamon-apple-crisp');
+assert.equal(R.map(crisp).curated,true);
+assert.deepEqual(plain(R.map(crisp).links),[[0,2,1,3],[5,4,6,7,8,9],[]]);
+assert.deepEqual(plain(R.map(crisp).unmatched),[]);
+assert.ok(R.map(crisp).links[0].every(i=>crisp.ingredients[i].group==='Filling'));
+assert.ok(R.map(crisp).links[1].every(i=>crisp.ingredients[i].group==='Topping'));
 for(const r of recipes){const before=JSON.stringify(r),m=R.map(r),all=[...m.ordered.flat(),...m.unmatched];assert.equal(all.length,r.ingredients.length);assert.equal(new Set(all).size,r.ingredients.length);assert.ok(all.every(i=>Number.isInteger(i)&&i>=0&&i<r.ingredients.length));assert.equal(JSON.stringify(r),before);assert.equal(m.links.length,r.instructions.length);}
 console.log('Ingredient links and complete ingredient coverage passed.');
