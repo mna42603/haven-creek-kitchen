@@ -90,6 +90,11 @@ const catalog={
     "src": "assets/recipes/stovetop-mac-and-cheese.webp",
     "small": "assets/recipes/stovetop-mac-and-cheese-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "baked-cod-in-coconut-lemon-cream-sauce": {
+    "src": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce.webp",
+    "small": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce-640.webp",
+    "label": "AI-generated dish illustration"
   }
 };
 const fallback='assets/recipe-photo-pending.svg';

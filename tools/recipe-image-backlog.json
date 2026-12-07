@@ -1,8 +1,8 @@
 {
   "auditedOn": "2026-12-06",
   "totalRecipes": 123,
-  "assigned": 18,
-  "missing": 105,
+  "assigned": 19,
+  "missing": 104,
   "style": "Realistic recipe-specific finished dish, warm natural window light, rustic farmhouse surfaces, consistent 4:3 crop, no text or watermark. Use actual recipe ingredients and method; review drafts before illustrating ambiguous recipes. Preserve original family photos.",
   "dimensions": {
     "full": [
@@ -29,15 +29,6 @@
       "imageStatus": "missing",
       "src": "assets/recipes/pineapple-slices.webp",
       "small": "assets/recipes/pineapple-slices-640.webp"
-    },
-    {
-      "id": "baked-cod-in-coconut-lemon-cream-sauce",
-      "title": "Baked Cod in Coconut Lemon Cream Sauce",
-      "category": "Main dishes",
-      "recipeStatus": "reviewed",
-      "imageStatus": "missing",
-      "src": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce.webp",
-      "small": "assets/recipes/baked-cod-in-coconut-lemon-cream-sauce-640.webp"
     },
     {
       "id": "baked-homemade-meatballs",
