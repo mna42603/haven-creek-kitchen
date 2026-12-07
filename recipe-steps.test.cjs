@@ -22,3 +22,8 @@ assert.ok(R.map(crisp).links[0].every(i=>crisp.ingredients[i].group==='Filling')
 assert.ok(R.map(crisp).links[1].every(i=>crisp.ingredients[i].group==='Topping'));
 for(const r of recipes){const before=JSON.stringify(r),m=R.map(r),all=[...m.ordered.flat(),...m.unmatched];assert.equal(all.length,r.ingredients.length);assert.equal(new Set(all).size,r.ingredients.length);assert.ok(all.every(i=>Number.isInteger(i)&&i>=0&&i<r.ingredients.length));assert.equal(JSON.stringify(r),before);assert.equal(m.links.length,r.instructions.length);}
 console.log('Ingredient links and complete ingredient coverage passed.');
+
+// Complete reviewed-catalog audit: exact text and group guards, curated maps and only documented ambiguities.
+const exceptions={"homemade-hamburger-helper":[2],"instant-pot-korean-ground-beef":[0],"southern-shrimp-and-grits":[3,4,5]};
+for(const r of recipes.filter(r=>r.status!=='draft')){const m=R.map(r);assert.equal(m.curated,true,r.id);assert.deepEqual(plain(m.unmatched),exceptions[r.id]||[],r.id);for(const s of m.links)assert.equal(new Set(s).size,s.length,r.id);const changed=plain(r);changed.ingredients[0].group='changed group for test';assert.equal(R.map(changed).curated,false,r.id);}
+console.log('All reviewed recipe step mappings verified.');

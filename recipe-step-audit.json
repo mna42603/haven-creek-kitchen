@@ -1,0 +1,49 @@
+{
+  "catalogCount": 123,
+  "reviewedCount": 68,
+  "drafts": 55,
+  "ingredientEntries": 852,
+  "previousUnmatched": 490,
+  "remainingUnmatched": 5,
+  "fullyLinked": 65,
+  "method": "Reviewed each published ingredient list and direction; mapped explicit additions, prep, repeats, components and alternatives. No ingredient amounts or cooking directions changed. A link is not proof of kitchen testing.",
+  "exceptions": [
+    {
+      "id": "homemade-hamburger-helper",
+      "ingredients": [
+        "1 tbsp butter (optional)"
+      ],
+      "note": "Optional butter is listed but the directions do not say when to add it."
+    },
+    {
+      "id": "instant-pot-korean-ground-beef",
+      "ingredients": [
+        "2 tsp vegetable oil"
+      ],
+      "note": "Vegetable oil is listed but its use is not specified in the directions. The tortillas and lettuce are serving options."
+    },
+    {
+      "id": "southern-shrimp-and-grits",
+      "ingredients": [
+        "salt",
+        "seasoned salt",
+        "Pepper"
+      ],
+      "note": "Use prepared Cajun seasoning OR the homemade blend; do not add both. The recipe does not specify which of the three general seasonings go in which step."
+    }
+  ],
+  "guidance": {
+    "everyday-sandwich-bread-fresh-milled-flour": "Choose only ONE pan-size formula. The ingredient groups are alternatives, not amounts to add together.",
+    "fresh-milled-flour-pop-tarts": "Choose either brown sugar filling and glaze or jam filling and glaze. Do not use both full formulas.",
+    "sourdough-pumpkin-waffles": "Choose same-day (step 1) OR overnight (step 2). The overnight method adds leaveners and salt in the morning.",
+    "creamy-salmon-corn-chowder": "Choose ONE salmon cooking method (oven, air fryer or skillet). Steps 13–23 describe those alternatives, not extra cooking after serving.",
+    "lebanese-chicken-shawarma": "Choose the oven or pan cooking method, not both.",
+    "southern-shrimp-and-grits": "Use prepared Cajun seasoning OR the homemade blend; do not add both. The recipe does not specify which of the three general seasonings go in which step.",
+    "homemade-hamburger-helper": "Optional butter is listed but the directions do not say when to add it.",
+    "instant-pot-korean-ground-beef": "Vegetable oil is listed but its use is not specified in the directions. The tortillas and lettuce are serving options.",
+    "best-vegan-queso": "Reserve the jalapeños, tomatoes and cilantro as directed; only the remaining ingredients go into the blender. Listed amounts are for the whole recipe.",
+    "brown-bread-fresh-milled-flour": "The active dry yeast option uses part of the listed water and honey; it is not an extra amount.",
+    "crunchy-caramel-apple-pie": "The crumb topping is prepared in steps 1–2; the '1 batch crumb topping' entry refers to that prepared mixture, not a second batch.",
+    "pineapple-slices": "The pastry method was reconstructed and the buttercream is suggested. The existing family review still applies."
+  }
+}

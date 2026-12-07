@@ -76,8 +76,8 @@ function read(r){
  const originalBtn=button('Original order',()=>{cookingOrder=false;renderIngredients();});
  orderedBtn.type=originalBtn.type='button';controls.append(orderedBtn,originalBtn);
  if(mapped.hasLinks)ingredients.append(controls);
- const guide=N('p',mapped.hasLinks?'Tap a direction to highlight ingredients. Step links are a guide; follow the original directions.':'Ingredients are shown in their original order.');guide.className='reader-step-guide';
- ingredients.append(guide,ingredientBody);
+ const guide=N('p',mapped.hasLinks?(mapped.curated?'Tap a direction to see its matched ingredients. Follow the amounts and choices in the directions.':'Tap a direction to highlight ingredients. Step links are a guide; follow the original directions.'):'Ingredients are shown in their original order.');guide.className='reader-step-guide';
+ ingredients.append(guide);if(mapped.guidance){const note=N('p',mapped.guidance);note.className='reader-draft';ingredients.append(note);}ingredients.append(ingredientBody);
  const rows=r.ingredients.map(i=>{const li=N('li'),label=N('label'),check=N('input');check.type='checkbox';label.append(check,N('span',i.text));li.append(label);check.onchange=()=>li.classList.toggle('is-checked',check.checked);return li;});
  function group(indices,name,source){
   if(!indices.length)return;
@@ -89,7 +89,7 @@ function read(r){
  function renderIngredients(){
   ingredientBody.replaceChildren();orderedBtn.setAttribute('aria-pressed',String(cookingOrder));originalBtn.setAttribute('aria-pressed',String(!cookingOrder));
   if(!rows.length){ingredientBody.append(N('p','Ingredients not yet captured.'));return;}
-  if(cookingOrder){mapped.ordered.forEach((a,s)=>group(a,'Step '+(s+1)+' · First use',true));group(mapped.unmatched,'Not linked to a step',true);}
+  if(cookingOrder){mapped.ordered.forEach((a,s)=>group(a,'Step '+(s+1)+' · First use',true));group(mapped.unmatched,mapped.curated?'Check when to add these':'Not linked to a step',true);}
   else{let name=null,a=[];for(let i=0;i<rows.length;i++){const g=r.ingredients[i].group||null;if(a.length&&g!==name){group(a,name,false);a=[];}name=g;a.push(i);}group(a,name,false);}
  }
  renderIngredients();
