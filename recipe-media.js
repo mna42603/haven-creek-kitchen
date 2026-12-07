@@ -55,6 +55,41 @@ const catalog={
     "src": "assets/recipes/angel-food-cake-fresh-milled-flour.webp",
     "small": "assets/recipes/angel-food-cake-fresh-milled-flour-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "apple-coffee-cake-fresh-milled-flour": {
+    "src": "assets/recipes/apple-coffee-cake-fresh-milled-flour.webp",
+    "small": "assets/recipes/apple-coffee-cake-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "best-vegan-queso": {
+    "src": "assets/recipes/best-vegan-queso.webp",
+    "small": "assets/recipes/best-vegan-queso-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "brown-bread-fresh-milled-flour": {
+    "src": "assets/recipes/brown-bread-fresh-milled-flour.webp",
+    "small": "assets/recipes/brown-bread-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "best-banana-muffins": {
+    "src": "assets/recipes/best-banana-muffins.webp",
+    "small": "assets/recipes/best-banana-muffins-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "arugula-corn-salad": {
+    "src": "assets/recipes/arugula-corn-salad.webp",
+    "small": "assets/recipes/arugula-corn-salad-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "creamy-salmon-corn-chowder": {
+    "src": "assets/recipes/creamy-salmon-corn-chowder.webp",
+    "small": "assets/recipes/creamy-salmon-corn-chowder-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "stovetop-mac-and-cheese": {
+    "src": "assets/recipes/stovetop-mac-and-cheese.webp",
+    "small": "assets/recipes/stovetop-mac-and-cheese-640.webp",
+    "label": "AI-generated dish illustration"
   }
 };
 const fallback='assets/recipe-photo-pending.svg';
