@@ -125,6 +125,11 @@ const catalog={
     "src": "assets/recipes/best-corn-bread.webp",
     "small": "assets/recipes/best-corn-bread-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "best-ever-guacamole": {
+    "src": "assets/recipes/best-ever-guacamole.webp",
+    "small": "assets/recipes/best-ever-guacamole-640.webp",
+    "label": "AI-generated dish illustration"
   }
 };
 const fallback='assets/recipe-photo-pending.svg';
