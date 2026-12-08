@@ -2,6 +2,11 @@
 const RecipeMedia=(()=>{
 // Only verified, recipe-specific assets belong in this map. The SVG is an explicitly labeled placeholder.
 const catalog={
+  "stuffed-pepper-soup": {
+    "src": "assets/recipes/stuffed-pepper-soup.webp",
+    "small": "assets/recipes/stuffed-pepper-soup-640.webp",
+    "label": "AI-generated dish illustration"
+  },
   "white-chicken-chili": {
     "src": "assets/recipes/white-chicken-chili.webp",
     "small": "assets/recipes/white-chicken-chili-640.webp",
