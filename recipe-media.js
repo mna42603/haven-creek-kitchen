@@ -100,6 +100,31 @@ const catalog={
     "src": "assets/recipes/baked-homemade-meatballs.webp",
     "small": "assets/recipes/baked-homemade-meatballs-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "almond-date-chocolate-energy-balls": {
+    "src": "assets/recipes/almond-date-chocolate-energy-balls.webp",
+    "small": "assets/recipes/almond-date-chocolate-energy-balls-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "banana-bread-walnuts": {
+    "src": "assets/recipes/banana-bread-walnuts.webp",
+    "small": "assets/recipes/banana-bread-walnuts-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "banana-walnut-coconut-flour-muffins": {
+    "src": "assets/recipes/banana-walnut-coconut-flour-muffins.webp",
+    "small": "assets/recipes/banana-walnut-coconut-flour-muffins-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "best-bread-machine-bread": {
+    "src": "assets/recipes/best-bread-machine-bread.webp",
+    "small": "assets/recipes/best-bread-machine-bread-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "best-corn-bread": {
+    "src": "assets/recipes/best-corn-bread.webp",
+    "small": "assets/recipes/best-corn-bread-640.webp",
+    "label": "AI-generated dish illustration"
   }
 };
 const fallback='assets/recipe-photo-pending.svg';
