@@ -91,3 +91,7 @@ Next builder action: #7, create the reproducible deployment branch and verify it
 - https://developers.cloudflare.com/d1/reference/time-travel/
 
 These are planning references; confirm current service limits, pricing and configuration requirements during implementation.
+
+## Independent audit amendments — 2026-12-07
+
+Read [code and migration readiness audit](cloudflare-readiness-audit.md) before implementation. Static mirror is a conditional GO; shared-data activation and cutover are NO GO until P0 findings are resolved. Add publication-field allowlist and anonymous direct-route checks; distinguish isolated previews from version URLs; protect static routes where necessary; make CI/browser testing and durable save failure handling mandatory. Reconcile canonical archive and strict status/variant semantics before shared shopping. Add storage adapter and tested atomic import, transaction/idempotency, R2 staged attachment recovery, restore targets and monitoring. Track findings against #6–#10; no new public/private data disclosure or production activation is authorized.
