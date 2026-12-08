@@ -2,6 +2,11 @@
 const RecipeMedia=(()=>{
 // Only verified, recipe-specific assets belong in this map. The SVG is an explicitly labeled placeholder.
 const catalog={
+  "feather-sponge-cake": {
+    "src": "assets/recipes/feather-sponge-cake.webp",
+    "small": "assets/recipes/feather-sponge-cake-640.webp",
+    "label": "AI-generated dish illustration"
+  },
   "maple-cinnamon-apple-crisp": {
     "src": "assets/apple-crisp.webp",
     "label": "AI-generated dish illustration"
