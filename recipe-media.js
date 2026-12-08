@@ -2,6 +2,11 @@
 const RecipeMedia=(()=>{
 // Only verified, recipe-specific assets belong in this map. The SVG is an explicitly labeled placeholder.
 const catalog={
+  "easy-overnight-coffee-cake": {
+    "src": "assets/recipes/easy-overnight-coffee-cake.webp",
+    "small": "assets/recipes/easy-overnight-coffee-cake-640.webp",
+    "label": "AI-generated dish illustration"
+  },
   "fresh-milled-croissants": {
     "src": "assets/recipes/fresh-milled-croissants.webp",
     "small": "assets/recipes/fresh-milled-croissants-640.webp",
