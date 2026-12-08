@@ -2,6 +2,11 @@
 const RecipeMedia=(()=>{
 // Only verified, recipe-specific assets belong in this map. The SVG is an explicitly labeled placeholder.
 const catalog={
+  "aunt-mays-ice-box-pudding-cake": {
+    "src": "assets/recipes/aunt-mays-ice-box-pudding-cake.webp",
+    "small": "assets/recipes/aunt-mays-ice-box-pudding-cake-640.webp",
+    "label": "AI-generated dish illustration"
+  },
   "fresh-whipped-cream-icing": {
     "src": "assets/recipes/fresh-whipped-cream-icing.webp",
     "small": "assets/recipes/fresh-whipped-cream-icing-640.webp",
