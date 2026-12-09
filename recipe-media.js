@@ -17,7 +17,7 @@ const catalog={
     "small": "assets/recipes/fresh-milled-croissants-640.webp",
     "label": "AI-generated dish illustration"
   },
-  "aunt-mays-ice-box-pudding-cake": {
+  "ice-box-pudding-cake": {
     "src": "assets/recipes/aunt-mays-ice-box-pudding-cake.webp",
     "small": "assets/recipes/aunt-mays-ice-box-pudding-cake-640.webp",
     "label": "AI-generated dish illustration"

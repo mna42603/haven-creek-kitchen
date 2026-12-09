@@ -1,0 +1,70 @@
+name: Recipe artwork
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Enable paid API generation and publish approved images"
+        type: boolean
+        default: false
+      limit:
+        description: "Maximum recipes for this run (1-123)"
+        type: number
+        default: 5
+      workers:
+        description: "Parallel generation workers (1-5)"
+        type: number
+        default: 5
+      include_drafts:
+        description: "Also process draft/unreviewed recipes"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: recipe-artwork-main
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'Pillow>=11,<13'
+      - name: Generate or inventory
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          APPLY: ${{ inputs.apply }}
+          LIMIT: ${{ inputs.limit }}
+          WORKERS: ${{ inputs.workers }}
+          INCLUDE_DRAFTS: ${{ inputs.include_drafts }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--limit "$LIMIT" --workers "$WORKERS")
+          if [[ "$APPLY" == "true" ]]; then args+=(--apply); fi
+          if [[ "$INCLUDE_DRAFTS" == "true" ]]; then args+=(--include-drafts); fi
+          python scripts/generate_recipe_artwork.py "${args[@]}"
+      - name: Publish approved assets
+        if: inputs.apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add assets/recipes/ recipe-media.js index.html print.html
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "Haven Creek Artwork"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish validated recipe artwork"
+          git push origin HEAD:main
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recipe-artwork-report
+          path: artwork-report.json
+          if-no-files-found: warn
