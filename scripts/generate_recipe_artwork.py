@@ -64,8 +64,10 @@ def inventory(catalog, recipes):
         if any((ROOT / f"assets/recipes/{rid}{suffix}.webp").exists() for suffix in ("", "-640")):
             blocked.append({"id":rid,"reason":"Existing unregistered asset; reconcile manually"})
             continue
-        if not r.get("ingredients") or not r.get("instructions"):
-            blocked.append({"id":rid,"reason":"Recipe missing ingredients or instructions"})
+        absent = [field for field in ("ingredients", "instructions") if not r.get(field)]
+        if absent:
+            blocked.append({"id":rid,"status":r.get("status","legacy"),"missing_fields":absent,
+                            "reason":"Draft preview withholds recipe details; reconcile with canonical archive" if r.get("status") == "draft" else "Recipe missing " + ", ".join(absent)})
             continue
         missing.append(r)
     return missing, broken, blocked
@@ -160,12 +162,19 @@ def main():
         parser.error("limit 1–123, workers 1–5, attempts 1–2")
     _, before, after, catalog, recipes = load()
     missing, broken, blocked = inventory(catalog,recipes)
-    missing.sort(key=lambda r:(r.get("status")!="reviewed",r["id"]))
-    selected = [r for r in missing if args.include_drafts or r.get("status")=="reviewed"][:args.limit]
+    # Legacy published recipes omit status; complete legacy records are eligible for artwork.
+    # Explicit drafts remain opt-in and must still contain ingredients and directions.
+    def eligible(r):
+        return r.get("status") in (None, "reviewed") or (args.include_drafts and r.get("status") == "draft")
+    missing.sort(key=lambda r:(r.get("status")=="draft",r["id"]))
+    candidates = [r for r in missing if eligible(r)]
+    selected = candidates[:args.limit]
     ids = {r["id"] for r in recipes}
     report = {"total":len(recipes),"valid_mapped":sum(r["id"] in catalog and r["id"] not in broken for r in recipes),
               "missing_mapping":sum(r["id"] not in catalog for r in recipes),"broken":broken,"blocked":blocked,
-              "orphan_mappings":sorted(set(catalog)-ids),"selected":[r["id"] for r in selected],
+              "orphan_mappings":sorted(set(catalog)-ids),
+              "excluded_by_status":[r["id"] for r in missing if not eligible(r)],
+              "deferred_by_limit":[r["id"] for r in candidates[args.limit:]],"selected":[r["id"] for r in selected],
               "dry_run":not args.apply,"maximum_image_requests":len(selected)*args.attempts,"results":[]}
     def save_report():
         Path(args.report).write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
