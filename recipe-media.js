@@ -285,6 +285,96 @@ const catalog={
     "src": "assets/recipes/lazy-cake.webp",
     "small": "assets/recipes/lazy-cake-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "pineapple-slices": {
+    "src": "assets/recipes/pineapple-slices.webp",
+    "small": "assets/recipes/pineapple-slices-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "peanut-butter-chocolate-chip-powerballs": {
+    "src": "assets/recipes/peanut-butter-chocolate-chip-powerballs.webp",
+    "small": "assets/recipes/peanut-butter-chocolate-chip-powerballs-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "lebanese-chicken-shawarma": {
+    "src": "assets/recipes/lebanese-chicken-shawarma.webp",
+    "small": "assets/recipes/lebanese-chicken-shawarma-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "perfect-all-butter-pie-crust": {
+    "src": "assets/recipes/perfect-all-butter-pie-crust.webp",
+    "small": "assets/recipes/perfect-all-butter-pie-crust-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon": {
+    "src": "assets/recipes/light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon.webp",
+    "small": "assets/recipes/light-lemon-garlic-pasta-with-mushrooms-mini-scallops-and-tarragon-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "pumpkin-pie-bars-fresh-milled-flour": {
+    "src": "assets/recipes/pumpkin-pie-bars-fresh-milled-flour.webp",
+    "small": "assets/recipes/pumpkin-pie-bars-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "pineapple-upside-down-cake": {
+    "src": "assets/recipes/pineapple-upside-down-cake.webp",
+    "small": "assets/recipes/pineapple-upside-down-cake-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "pita-bread-freshly-milled-wheat": {
+    "src": "assets/recipes/pita-bread-freshly-milled-wheat.webp",
+    "small": "assets/recipes/pita-bread-freshly-milled-wheat-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "restaurant-teriyaki-sauce": {
+    "src": "assets/recipes/restaurant-teriyaki-sauce.webp",
+    "small": "assets/recipes/restaurant-teriyaki-sauce-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "rye-gingerbread-cookies-for-molding": {
+    "src": "assets/recipes/rye-gingerbread-cookies-for-molding.webp",
+    "small": "assets/recipes/rye-gingerbread-cookies-for-molding-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "sourdough-pumpkin-waffles": {
+    "src": "assets/recipes/sourdough-pumpkin-waffles.webp",
+    "small": "assets/recipes/sourdough-pumpkin-waffles-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "sausage-green-bean-potato-casserole": {
+    "src": "assets/recipes/sausage-green-bean-potato-casserole.webp",
+    "small": "assets/recipes/sausage-green-bean-potato-casserole-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "sourdough-discard-chocolate-chip-cookies-fresh-milled-flour": {
+    "src": "assets/recipes/sourdough-discard-chocolate-chip-cookies-fresh-milled-flour.webp",
+    "small": "assets/recipes/sourdough-discard-chocolate-chip-cookies-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "smoked-salmon-chowder": {
+    "src": "assets/recipes/smoked-salmon-chowder.webp",
+    "small": "assets/recipes/smoked-salmon-chowder-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "southern-shrimp-and-grits": {
+    "src": "assets/recipes/southern-shrimp-and-grits.webp",
+    "small": "assets/recipes/southern-shrimp-and-grits-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "traditional-bread-stuffing": {
+    "src": "assets/recipes/traditional-bread-stuffing.webp",
+    "small": "assets/recipes/traditional-bread-stuffing-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "vegan-sweet-potato-casserole-with-pecan-crumble": {
+    "src": "assets/recipes/vegan-sweet-potato-casserole-with-pecan-crumble.webp",
+    "small": "assets/recipes/vegan-sweet-potato-casserole-with-pecan-crumble-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "whole30-mongolian-beef-stir-fry": {
+    "src": "assets/recipes/whole30-mongolian-beef-stir-fry.webp",
+    "small": "assets/recipes/whole30-mongolian-beef-stir-fry-640.webp",
+    "label": "AI-generated dish illustration"
   }
 }
 ;
