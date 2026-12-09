@@ -19,6 +19,7 @@ jobs:
           node meal-choices.test.cjs
           node tools/scan-baseline.test.cjs
           node tools/purchasing-contract.spike.test.cjs
+          node cloudflare/extract.test.mjs
           node cloudflare/capture.test.mjs
           node --check cloudflare/family/family.js
           node cloudflare/build.mjs

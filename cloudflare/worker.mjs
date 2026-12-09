@@ -1,3 +1,4 @@
+import {extractCandidate} from './extract.mjs';
 import {Problem,need,uuid,manifest,revision,mayReview,canRead,imageSignature,boundedBody,jsonBody,hash,MAX_PAGE} from './domain.mjs';
 import {accessIdentity,contributor} from './auth.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
@@ -21,7 +22,7 @@ export async function route(req,e,a,url){
  }
  if(path==='/api/v1/captures'&&method==='GET')return json({captures:await all(e,"SELECT s.id,s.title,s.state,s.revision_no,s.created_at,c.name AS collection_name,u.display_name AS contributor FROM captures s JOIN memberships m ON m.collection_id=s.collection_id JOIN collections c ON c.id=s.collection_id JOIN contributors u ON u.id=s.contributor_id WHERE m.contributor_id=? AND m.active=1 AND (m.role IN('owner','reviewer') OR s.contributor_id=?) ORDER BY s.created_at DESC,s.id LIMIT 100",a.id,a.id)});
  const m=path.match(/^\/api\/v1\/captures\/([^/]+)(?:\/(finalize|revisions|images)(?:\/([^/]+))?)?$/);need(m,404,'Not found');const [,id,action,imageId]=m,s=await capture(e,a,id);
- if(!action&&method==='GET')return json({capture:{id:s.id,title:s.title,author:s.author,memory:s.memory,state:s.state,revision:s.revision_no,canReview:mayReview(s.role)},pages:await all(e,'SELECT id,label,ordinal FROM source_pages WHERE capture_id=? ORDER BY ordinal',id),images:await all(e,'SELECT id,page_id,ordinal,role,mime,bytes,state FROM capture_images WHERE capture_id=? ORDER BY ordinal',id),revision:await first(e,'SELECT seq,title,transcription,review_state,created_at FROM revisions WHERE capture_id=? AND seq=?',id,s.revision_no)});
+ if(!action&&method==='GET')return json({capture:{id:s.id,title:s.title,author:s.author,memory:s.memory,state:s.state,revision:s.revision_no,canReview:mayReview(s.role)},pages:await all(e,'SELECT id,label,ordinal FROM source_pages WHERE capture_id=? ORDER BY ordinal',id),images:await all(e,'SELECT id,page_id,ordinal,role,mime,bytes,state FROM capture_images WHERE capture_id=? ORDER BY ordinal',id),revision:await first(e,'SELECT seq,title,transcription,review_state,created_at,candidate_json FROM revisions WHERE capture_id=? AND seq=?',id,s.revision_no)});
  if(action==='images'&&uuid(imageId)){
  const im=await first(e,'SELECT * FROM capture_images WHERE capture_id=? AND id=?',id,imageId);need(im,404,'Picture not found');
  if(method==='GET'){need(im.state==='verified',404,'Picture not saved');const obj=await e.ORIGINALS.get(im.object_key);need(obj,503,'Original temporarily unavailable');return new Response(obj.body,{headers:{...headers,'Content-Type':im.mime,'Content-Security-Policy':"default-src 'none'; sandbox"}})}
@@ -44,7 +45,7 @@ export async function route(req,e,a,url){
  need(s.state==='received',409,'Save original pictures first');const d=revision(await jsonBody(req,300000),mayReview(s.role)),digest=await hash(JSON.stringify(d));
  const old=await first(e,'SELECT seq,payload_hash,actor_id FROM revisions WHERE capture_id=? AND operation_id=?',id,d.operationId);if(old){need(old.payload_hash===digest&&old.actor_id===a.id,409,'Operation ID already used');return json({seq:old.seq,state:d.state})}
  need(s.revision_no===d.base,409,'Another person changed this recipe. Reload before saving.');
- const result=await stmt(e,"INSERT INTO revisions(capture_id,seq,operation_id,actor_id,payload_hash,title,transcription,review_state) SELECT id,revision_no+1,?,?,?,?,?,? FROM captures WHERE id=? AND revision_no=? AND state='received'",d.operationId,a.id,digest,d.title,d.transcription,d.state,id,d.base).run();
+ const result=await stmt(e,"INSERT INTO revisions(capture_id,seq,operation_id,actor_id,payload_hash,title,transcription,review_state,candidate_json) SELECT id,revision_no+1,?,?,?,?,?,?,? FROM captures WHERE id=? AND revision_no=? AND state='received'",d.operationId,a.id,digest,d.title,d.transcription,d.state,JSON.stringify(extractCandidate(d.transcription)),id,d.base).run();
  need(result.meta.changes===1,409,'Another person changed this recipe. Reload before saving.');return json({seq:d.base+1,state:d.state},201);
  }throw new Problem(404,'Not found');
 }
