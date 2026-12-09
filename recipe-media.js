@@ -180,8 +180,14 @@ const catalog={
     "src": "assets/recipes/best-ever-guacamole.webp",
     "small": "assets/recipes/best-ever-guacamole-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "almond-flour-sugar-cookies": {
+    "src": "assets/recipes/almond-flour-sugar-cookies.webp",
+    "small": "assets/recipes/almond-flour-sugar-cookies-640.webp",
+    "label": "AI-generated dish illustration"
   }
-};
+}
+;
 const fallback='assets/recipe-photo-pending.svg';
 // Temporary presentation choice; retain generated artwork provenance in the catalog.
 const showGeneratedCaption=false;
