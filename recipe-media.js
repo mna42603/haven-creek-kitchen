@@ -185,6 +185,106 @@ const catalog={
     "src": "assets/recipes/almond-flour-sugar-cookies.webp",
     "small": "assets/recipes/almond-flour-sugar-cookies-640.webp",
     "label": "AI-generated dish illustration"
+  },
+  "brown-butter-brownies-fresh-milled-flour": {
+    "src": "assets/recipes/brown-butter-brownies-fresh-milled-flour.webp",
+    "small": "assets/recipes/brown-butter-brownies-fresh-milled-flour-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "carrot-ginger-zucchini-soup": {
+    "src": "assets/recipes/carrot-ginger-zucchini-soup.webp",
+    "small": "assets/recipes/carrot-ginger-zucchini-soup-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "better-than-olive-garden-alfredo-sauce": {
+    "src": "assets/recipes/better-than-olive-garden-alfredo-sauce.webp",
+    "small": "assets/recipes/better-than-olive-garden-alfredo-sauce-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "chicken-tikka-masala": {
+    "src": "assets/recipes/chicken-tikka-masala.webp",
+    "small": "assets/recipes/chicken-tikka-masala-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "chewy-chocolate-chip-granola-bars": {
+    "src": "assets/recipes/chewy-chocolate-chip-granola-bars.webp",
+    "small": "assets/recipes/chewy-chocolate-chip-granola-bars-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "cowboy-candy-candied-jalapenos": {
+    "src": "assets/recipes/cowboy-candy-candied-jalapenos.webp",
+    "small": "assets/recipes/cowboy-candy-candied-jalapenos-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "classic-pot-roast-with-carrots-and-onions": {
+    "src": "assets/recipes/classic-pot-roast-with-carrots-and-onions.webp",
+    "small": "assets/recipes/classic-pot-roast-with-carrots-and-onions-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "dairy-free-green-bean-casserole": {
+    "src": "assets/recipes/dairy-free-green-bean-casserole.webp",
+    "small": "assets/recipes/dairy-free-green-bean-casserole-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "crunchy-caramel-apple-pie": {
+    "src": "assets/recipes/crunchy-caramel-apple-pie.webp",
+    "small": "assets/recipes/crunchy-caramel-apple-pie-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "easy-one-pot-spicy-miso-ramen": {
+    "src": "assets/recipes/easy-one-pot-spicy-miso-ramen.webp",
+    "small": "assets/recipes/easy-one-pot-spicy-miso-ramen-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "freshly-milled-wheat-pancakes": {
+    "src": "assets/recipes/freshly-milled-wheat-pancakes.webp",
+    "small": "assets/recipes/freshly-milled-wheat-pancakes-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "gluten-free-chocolate-walnut-cookies": {
+    "src": "assets/recipes/gluten-free-chocolate-walnut-cookies.webp",
+    "small": "assets/recipes/gluten-free-chocolate-walnut-cookies-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "healthy-homemade-chocolate": {
+    "src": "assets/recipes/healthy-homemade-chocolate.webp",
+    "small": "assets/recipes/healthy-homemade-chocolate-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "gordon-ramsay-style-shepherds-pie": {
+    "src": "assets/recipes/gordon-ramsay-style-shepherds-pie.webp",
+    "small": "assets/recipes/gordon-ramsay-style-shepherds-pie-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "homemade-chocolate-granola": {
+    "src": "assets/recipes/homemade-chocolate-granola.webp",
+    "small": "assets/recipes/homemade-chocolate-granola-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "homemade-natural-cola-syrup": {
+    "src": "assets/recipes/homemade-natural-cola-syrup.webp",
+    "small": "assets/recipes/homemade-natural-cola-syrup-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "irish-potato-candy": {
+    "src": "assets/recipes/irish-potato-candy.webp",
+    "small": "assets/recipes/irish-potato-candy-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "instant-pot-vegetable-beef-soup": {
+    "src": "assets/recipes/instant-pot-vegetable-beef-soup.webp",
+    "small": "assets/recipes/instant-pot-vegetable-beef-soup-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "keto-bread": {
+    "src": "assets/recipes/keto-bread.webp",
+    "small": "assets/recipes/keto-bread-640.webp",
+    "label": "AI-generated dish illustration"
+  },
+  "lazy-cake": {
+    "src": "assets/recipes/lazy-cake.webp",
+    "small": "assets/recipes/lazy-cake-640.webp",
+    "label": "AI-generated dish illustration"
   }
 }
 ;
