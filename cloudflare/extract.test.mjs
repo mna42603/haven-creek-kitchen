@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {extractCandidate as parse} from './extract.mjs';
+const p=parse('Pie\nIngredients\nFilling: 1 cup sugar; 2 cups apples\nCrust\n1 cup flour\nDirections\nMix and bake.');
+assert.equal(p.ingredients.length,3);assert.equal(p.components.length,2);assert.equal(p.ingredients[0].componentId,p.ingredients[1].componentId);assert.equal(p.ingredients[1].unit,'cup');
+const g=parse('Ingredients\n4¼ cups (500 g) fresh milled flour, half hard white wheat and half Kamut\nDirections\nMill and mix.');
+assert.equal(g.ingredients[0].quantity,'4 1/4');assert.deepEqual(g.ingredients[0].shoppingComponents.map(x=>x.quantity),['250','250']);assert.ok(g.issues.some(x=>x.code==='CONFIRM_BLEND'));
+const alt=parse('Ingredients\nBrown sugar filling\n½ cup sugar\nJam filling (alternative)\n½ cup jam\nDirections\nChoose one.');
+assert.equal(alt.ingredients.length,2);assert.ok(alt.issues.some(x=>x.code==='VARIANT_REQUIRED'));
+const inl=parse('Soup\nIngredients: 2 cups broth\n1 onion\nDirections: Simmer.');assert.equal(inl.ingredients.length,2);assert.equal(inl.steps.length,1);
+assert.equal(parse('Ingredients\n1 cup milk (or water; if needed)\nDirections\nMix.').ingredients.length,1);
+assert.equal(parse('Cake\nIngredients\n1 cup flour\nDirections\nMix.\nCake (continued)\nBake.').steps.length,2);
+assert.ok(parse('Unheaded recipe').issues.some(x=>x.code==='SECTION_HEADINGS_MISSING'));
+assert.equal(parse('Ingredients\nsalt to taste\nDirections\nAdd.').ingredients[0].quantity,null);
+assert.equal(p.state,'candidate_only');console.log('16 conservative candidate extraction assertions passed.');

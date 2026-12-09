@@ -1,0 +1,29 @@
+name: Cloudflare family capture checks
+on:
+  pull_request:
+  push:
+    branches: ['cloudflare/family-capture-v1']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: |
+          node ingredients.test.cjs
+          node recipe-steps.test.cjs
+          node meal-choices.test.cjs
+          node tools/scan-baseline.test.cjs
+          node tools/purchasing-contract.spike.test.cjs
+          node cloudflare/extract.test.mjs
+          node cloudflare/capture.test.mjs
+          node --check cloudflare/family/family.js
+          node cloudflare/build.mjs
+          node -e "const f=require('fs');if(f.readdirSync('dist-family').sort().join(',')!=='family.css,family.js,index.html')throw Error('unexpected private asset')"
+          node cloudflare/build.mjs --public-mirror --approved-existing-public-content
+          test ! -e dist-mirror/docs
+          test ! -e dist-mirror/cloudflare
