@@ -53,7 +53,8 @@ const catalog={
     "label": "AI-generated dish illustration"
   },
   "maple-cinnamon-apple-crisp": {
-    "src": "assets/apple-crisp.webp",
+    "src": "assets/recipes/maple-cinnamon-apple-crisp.webp",
+    "small": "assets/recipes/maple-cinnamon-apple-crisp-640.webp",
     "label": "AI-generated dish illustration"
   },
   "sugar-cookies-fresh-milled-flour": {
