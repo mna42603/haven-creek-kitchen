@@ -454,3 +454,74 @@ body:not(.home-view):not(:has(.sheet)) main{padding-top:2.25rem}
  body .site-header{grid-template-columns:minmax(0,1fr)}
  .site-header nav{justify-content:flex-end;padding-left:5.8rem}
 }
+
+/* Fit the desktop landing page to available window height. Let content grow at zoom. */
+@media screen and (min-width:64rem) and (orientation:landscape) {
+ body.home-view {display:flex; flex-direction:column}
+ body.home-view main {padding-block:.4rem;display:flex;flex:1;margin-block:0}
+ body.home-view #home,body.home-view #home:has(#review-alert) {width:100%;grid-template-rows:1fr;grid-auto-rows:auto;gap:clamp(.35rem,calc(4dvh - 1.5rem),1rem); }
+ #home .review-alert {margin-top:0}
+ #home .botanical-divider {margin-block:0}
+ #home .hero-copy {padding-block:1.9rem .5rem}
+ #home .hero-photo {min-height:0}
+ #home .weekly-body {padding-block:.4rem}
+ #home .weekly-heading {padding-block:.45rem}
+ #home .weekly-body .agenda>div {padding-block:.06rem}
+ #home .featured-panel figure {position:relative;min-height:0}
+ #home .featured-panel figure img {position:absolute;inset:0}
+}
+@media screen and (min-width:64rem) and (orientation:landscape) and (max-height:65rem) {
+ #home .hero p:not(.lede) {display:none}
+ #home .hero {grid-template-columns:44% 56%}
+ #home .hero h1 {font-size:clamp(2.4rem,6dvh,3.65rem);margin-block:.3rem}
+ #home .hero .lede {font-size:clamp(1.1rem,2.55dvh,1.4rem);margin-block:.3rem}
+ #home .hero .actions {margin-top:.5rem}
+ #home .tiles {gap:.55rem}
+ #home .tiles :is(button,a) {padding:.5rem;min-height:4.3rem;grid-template-columns:2rem minmax(0,1fr);column-gap:.45rem}
+ #home .tiles .feature-icon {width:2rem;height:2rem}
+ #home .tiles strong {font-size:1rem}
+ #home .featured-copy {padding:.6rem .85rem}
+ #home .featured-copy h2 {font-size:1.55rem}
+ #home .featured-copy p {font-size:.95rem}
+ #home .dashboard-bottom {gap:.8rem}
+}
+@media screen and (min-width:64rem) and (orientation:landscape) and (max-height:52rem) {
+ #home .tiles p {display:none}
+ #home .tiles :is(button,a){min-height:3.2rem;align-items:center}
+ #home .tiles .feature-icon {grid-row:1}
+ #home .botanical-divider svg {height:1rem}
+ #home .weekly-body .text-link {min-height:2rem}
+ #home .weekly-body .agenda button {min-height:1.5rem}
+}
+
+@media screen and (min-width:64rem) and (orientation:landscape) and (max-height:75rem) {
+ #home .weekly-body .agenda button {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+ #home .weekly-body .agenda button:focus-visible {white-space:normal;overflow-wrap:anywhere}
+ #home .weekly-body .agenda>div {min-width:0}
+ #home .weekly-body, #home .meal-summary, #home .shop-summary {min-width:0}
+ #home .weekly-body {grid-template-columns:minmax(0,3fr) minmax(0,2fr);padding:.35rem .65rem}
+ #home .weekly-body small {font-size:.78rem}
+ #home .weekly-body .text-link {min-height:1.8rem;padding-block:.15rem}
+ #home .weekly-heading {padding-block:.3rem}
+ #home .home-shop-row {line-height:1.15;margin-block:.1rem}
+}
+@media screen and (min-width:64rem) and (orientation:landscape) and (max-height:45rem) {
+ #home .hero .lede, #home .hero .eyebrow, #home .botanical-divider {display:none}
+ #home .hero-copy {padding-block:1.4rem .2rem}
+ #home .featured-copy p {display:none}
+ #home .featured-panel, #home .weekly-panel {min-height:0}
+ #home .weekly-body .agenda>div {padding:0}
+ #home .weekly-body {padding-block:.15rem}
+ #home .weekly-body .agenda button {font-size:.875rem}
+}
+@media screen and (min-width:64rem) and (orientation:landscape) and (min-height:43.01rem) and (max-height:45rem) {
+ #home .hero .lede {display:block;font-size:1.06rem}
+ #home .featured-copy p {display:block}
+}
+@media screen and (min-width:64rem) and (orientation:landscape) and (max-height:43rem) {
+ body.home-view .farm-masthead {--band:4.25rem;--logo:5.75rem;--slot:7rem;--drop:1rem}
+ #home .hero-copy {padding-top:.95rem}
+ #home .hero h1 {font-size:2.15rem}
+ #home .hero .actions {margin-top:.25rem}
+ #home .hero .actions>* {padding:.45rem .8rem}
+}
