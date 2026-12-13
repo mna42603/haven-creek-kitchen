@@ -1,6 +1,6 @@
 'use strict';
 const KitchenTotals=(()=>{
-const aliases={'eggs':'egg','bananas':'banana','avocados':'avocado','onions':'onion','melted butter':'butter','cold butter':'butter','butter (optional)':'butter','ground cinnamon':'cinnamon','ground black pepper':'black pepper','cold water':'water','sharp cheddar':'cheddar cheese','shredded cheddar cheese':'cheddar cheese','finely grated parmesan cheese':'parmesan','honeycrisp apples':'honeycrisp apple'};
+const aliases={'softened butter':'butter','warm water':'water','lukewarm water':'water','room-temperature water':'water','eggs':'egg','bananas':'banana','avocados':'avocado','onions':'onion','melted butter':'butter','cold butter':'butter','butter (optional)':'butter','ground cinnamon':'cinnamon','ground black pepper':'black pepper','cold water':'water','sharp cheddar':'cheddar cheese','shredded cheddar cheese':'cheddar cheese','finely grated parmesan cheese':'parmesan','honeycrisp apples':'honeycrisp apple'};
 const norm=s=>String(s||'').toLowerCase().trim().replace(/\s+/g,' ');
 const name=s=>aliases[norm(s)]||norm(s);
 const fractions={'½':'1/2','⅓':'1/3','⅔':'2/3','¼':'1/4','¾':'3/4','⅛':'1/8','⅜':'3/8','⅝':'5/8','⅞':'7/8'};
@@ -26,9 +26,23 @@ function shoppingIngredients(r){
  if(r.id==='everyday-sandwich-bread-fresh-milled-flour')return [{text:'Choose ONE sandwich bread pan-size formula before shopping (4×8, 4½×8½, or 5×9 pans); see recipe.',ingredient:null,quantity_text:null,unit:null,group:null}];
  return r.ingredients.filter(x=>!(r.id==='southern-shrimp-and-grits'&&x.group==='Homemade Cajun blend (alternative to prepared seasoning)')).flatMap(x=>Array.isArray(x.shopping_components)&&x.shopping_components.length?x.shopping_components:[x]);
 }
-function analyze(entries,optional=false,selected={}){const map=new Map();let skipped=0;for(const {recipe:r,batches:b} of entries){if(!r||!Number.isFinite(b)||b<=0)continue;for(const x of shoppingIngredients(r)){if(!optional&&/\boptional\b/i.test(x.text+' '+(x.group||''))){skipped++;continue;}const raw=name(x.ingredient),choice=choices[raw]?.includes(selected[raw])?selected[raw]:null,n=name(choice||raw),q=quantity(x.quantity_text),manual=q===null||!n||(!choice&&/\bor\b/.test(raw))||/\bom(it|ission)\b|\bsubstitute\b/i.test(x.text);const [dim,factor]=measure(x.unit,n),key=JSON.stringify(manual?['check',raw||norm(x.text),dim]:[n,dim]);if(!map.has(key))map.set(key,{key,name:n||x.text,dim,amount:manual?null:0,details:[],manual,category:manual?cats[5]:cat(n)});const v=map.get(key);if(!manual)v.amount+=q*b*factor;v.details.push(r.title+' × '+fmt(b)+' — '+x.text+(choice?' [using '+choice+']':''));}}const groups=[...map.values()].map(x=>{const [unit,factor]=x.manual?['',1]:display(x.dim,x.amount);return {...x,unit,factor};}).sort((a,b)=>cats.indexOf(a.category)-cats.indexOf(b.category)||a.name.localeCompare(b.name));return {groups,skipped};}
+// Infer only an unstructured, single measurement. Keep the original line for review.
+// A parenthesized gram equivalent never becomes a second purchase.
+function normalizeLine(x){
+ if(x.quantity_text!=null||x.unit||x.ingredient||x.shopping_components?.length)return x;
+ const text=norm(x.text);
+ if(/\b(?:alternative|either|suggested|adaptation)\b/i.test(x.group||''))return x;
+ const match=text.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?|(?:\d+\s*)?[½⅓⅔¼¾⅛⅜⅝⅞]) (cups?|tablespoons?|teaspoons?|tbsp|tsp|quarts?|qt|oz|ounces?|pounds?|lbs?|g|grams?|kg|kilograms?|ml|milliliters?|liters?) (?:\(([1-9]\d*) g\) )?([a-z]+(?:[ -][a-z]+)*)$/);
+ if(!match)return x;
+ const [,amount,unit,grams,item]=match;
+ if(!(quantity(amount)>0)||!Number.isFinite(quantity(amount)))return x;
+ if(grams&&!['us-volume','metric-volume'].includes(measure(unit,item)[0]))return x;
+ if(/\b(?:and|or|to|through|plus|minus|each|for|as|about|approx|divided|optional|package|can|jar|box|packet|bag|more|less|additional|another|per|with|of|heaping|scant|omit|substitute|depending|needed|adjust|total|between|up|cups?|tbsp|tsp|oz|lb|grams?)\b/.test(item))return x;
+ return {...x,quantity_text:amount,unit:aliasesU[unit]||unit,ingredient:item};
+}
+function analyze(entries,optional=false,selected={}){const map=new Map();let skipped=0;for(const {recipe:r,batches:b} of entries){if(!r||!Number.isFinite(b)||b<=0)continue;for(const line of shoppingIngredients(r)){const x=normalizeLine(line);if(!optional&&/\boptional\b/i.test(x.text+' '+(x.group||''))){skipped++;continue;}const raw=name(x.ingredient),choice=choices[raw]?.includes(selected[raw])?selected[raw]:null,n=name(choice||raw),q=quantity(x.quantity_text),manual=q===null||!n||(!choice&&/\bor\b/.test(raw))||/\bom(it|ission)\b|\bsubstitute\b/i.test(x.text);const [dim,factor]=measure(x.unit,n),key=JSON.stringify(manual?['check',raw||norm(x.text),dim]:[n,dim]);if(!map.has(key))map.set(key,{key,name:n||x.text,dim,amount:manual?null:0,details:[],manual,category:manual?cats[5]:cat(n)});const v=map.get(key);if(!manual)v.amount+=q*b*factor;v.details.push(r.title+' × '+fmt(b)+' — '+x.text+(choice?' [using '+choice+']':''));}}const groups=[...map.values()].map(x=>{const [unit,factor]=x.manual?['',1]:display(x.dim,x.amount);return {...x,unit,factor};}).sort((a,b)=>cats.indexOf(a.category)-cats.indexOf(b.category)||a.name.localeCompare(b.name));return {groups,skipped};}
 const sig=x=>x.manual?JSON.stringify(x.details):String(x.amount);
 function remaining(x,s){if(s?.covered===sig(x))return 0;if(x.manual)return null;const n=Number(s?.baseAmount||0);return Math.max(0,x.amount-(Number.isFinite(n)&&n>=0?n:0));}
 function shopping(groups,stock){return groups.flatMap(x=>{const n=remaining(x,stock[x.key]);if(n!==null&&n<1e-8)return [];return [{key:x.key,category:x.category,text:x.manual?'CHECK: '+(x.details.length===1?x.details[0].split(' — ').slice(1).join(' — '):x.name):fmt(n/x.factor,x.unit)+' '+(x.unit?x.unit+' ':'')+x.name,details:x.details}];});}
-return {analyze,shopping,remaining,sig,fmt,name,choices};
+return {normalizeLine,analyze,shopping,remaining,sig,fmt,name,choices};
 })();
