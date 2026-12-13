@@ -99,7 +99,21 @@ function edit(r,creating=false){
  }
  const full=N('details');full.className='full-recipe-check';full.open=creating||!qs.length||qs.some(q=>q.ask.startsWith('Do the amounts and steps look right?'));
  full.append(N('summary','See or fix the full recipe'),ed);
- const intake=events.find(e=>e.recipeId===r.id&&e.created)?.source;if(intake){const source=N('details');source.append(N('summary','See the old recipe text'),N('p',intake.rawText||'No old text was saved.'),N('p',intake.photoCount?intake.photoCount+' photo(s) were taken. Ask for the old photos.':'No photos were added.'));full.append(source);} 
+ const intake=events.find(e=>e.recipeId===r.id&&e.created)?.source;if(intake){const source=N('details');source.append(N('summary','See the old recipe text'),N('p',intake.rawText||'No old text was saved.'),N('p',intake.photoCount?intake.photoCount+' photo(s) were taken. Ask for the old photos.':'No photos were added.'));if(intake.localFiles){
+   source.lastChild.remove();
+   source.firstChild.textContent='See original files and recipe text';
+   const info=N('p','Looking for originals on this device…');source.append(info);
+   source.addEventListener('toggle',async()=>{
+    if(!source.open)return;
+    try{
+     const files=await RecipeSources.storage(r.id);
+     if(!files?.length)throw Error();
+     info.textContent='Originals saved in this browser only.';
+     for(const p of files)RecipeSources.preview(source,p.file,p.kind);
+    }catch{info.textContent='Originals unavailable here. Ask the contributor for the files.';}
+   },{once:true});
+  }
+  if(intake.localFiles)form.prepend(source);else full.append(source);} 
  if(qs.some(q=>q.ask.startsWith('Do the amounts and steps look right?')))form.insertBefore(full,progress);else form.append(full);
  const actions=N('div');actions.className='actions review-save';const save=N('button','Save for later'),done=N('button','Done');save.type='submit';done.type='submit';done.className='primary';actions.append(done,save);const saveStatus=N('p');saveStatus.className='review-save-status';saveStatus.setAttribute('role','status');form.append(actions,saveStatus);
  const feedback=s=>{say(s);saveStatus.textContent=s;};
