@@ -12,7 +12,15 @@ assert.ok(ids('Snack').includes('peanut-butter-chocolate-chip-powerballs'));
 assert.ok(ids('Breakfast','pancake').includes('best-paleo-pancakes'));
 assert.ok(!ids('Breakfast','pancake').includes('best-banana-muffins'));
 assert.ok(ids('Breakfast','hamburger',true).includes('homemade-hamburger-helper'));
-assert.equal(ids('Prep').length,recipes.filter(r=>r.status!=='draft').length);
+assert.equal(ids('Prep').length,recipes.filter(r=>r.status==='reviewed').length);
 assert.equal(M.find([{id:'draft',title:'Draft',status:'draft',category:'Breakfast'}],'Breakfast','',true).length,0);
 assert.equal(M.suitable({category:'Breakfast',meal_types:['Dinner']},'Breakfast'),false);
 console.log('Meal filter tests passed.');
+
+for(const status of [undefined,null,'','draft','pending','unrecognized']){
+ const recipe={status,title:'Check',category:'Breakfast'};
+ assert.equal(M.ready(recipe),false);
+ assert.equal(M.find([recipe],'Prep','',true).length,0);
+}
+assert.equal(M.ready(undefined),false);
+assert.equal(M.ready({status:'reviewed'}),true);

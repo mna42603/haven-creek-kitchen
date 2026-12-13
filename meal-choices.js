@@ -33,9 +33,10 @@ const MealChoices=(()=>{
   const valid=Array.isArray(r.meal_types)?r.meal_types:null;
   return valid?valid.includes(meal):(categoryMeals[r.category]||[]).includes(meal)||(extras[r.id]||[]).includes(meal);
  }
+ const ready=r=>r?.status==='reviewed';
  function find(recipes,meal,query='',all=false){
   const q=normalize(query);
-  return recipes.filter(r=>r&&r.status!=='draft'&&(all||suitable(r,meal))&&(!q||normalize(r.title+' '+r.category).includes(q))).sort((a,b)=>a.title.localeCompare(b.title));
+  return recipes.filter(r=>ready(r)&&(all||suitable(r,meal))&&(!q||normalize(r.title+' '+r.category).includes(q))).sort((a,b)=>a.title.localeCompare(b.title));
  }
- return {suitable,find};
+ return {suitable,find,ready};
 })();

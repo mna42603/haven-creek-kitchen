@@ -301,6 +301,7 @@
   },
   {
     "id": "arugula-corn-salad",
+    "status": "reviewed",
     "title": "Arugula Corn Salad",
     "category": "Salads & side dishes",
     "yield": "6 servings",
@@ -506,6 +507,7 @@
   },
   {
     "id": "baked-homemade-meatballs",
+    "status": "reviewed",
     "title": "Baked Homemade Meatballs",
     "category": "Main dishes",
     "yield": "36–40 meatballs (about 8 servings)",
@@ -769,6 +771,7 @@
   },
   {
     "id": "best-banana-muffins",
+    "status": "reviewed",
     "title": "Best Banana Muffins",
     "category": "Breads & baking",
     "yield": "Approximately 24 standard muffins (two 12-cup muffin tins)",
@@ -1018,6 +1021,7 @@
   },
   {
     "id": "best-ever-guacamole",
+    "status": "reviewed",
     "title": "Best Ever Guacamole",
     "category": "Appetizers & dips",
     "yield": "4 servings",
@@ -1095,6 +1099,7 @@
   },
   {
     "id": "best-paleo-pancakes",
+    "status": "reviewed",
     "title": "Best Paleo Pancakes",
     "category": "Breakfast",
     "yield": "8 pancakes",
@@ -4678,6 +4683,7 @@
   },
   {
     "id": "fresh-basil-pesto",
+    "status": "reviewed",
     "title": "Fresh Basil Pesto",
     "category": "Sauces & dressings",
     "yield": "1½ cups",
@@ -6365,6 +6371,7 @@
   },
   {
     "id": "homemade-hamburger-helper",
+    "status": "reviewed",
     "title": "Homemade Hamburger Helper",
     "category": "Main dishes",
     "yield": "6 servings",
@@ -6859,6 +6866,7 @@
   },
   {
     "id": "instant-pot-korean-ground-beef",
+    "status": "reviewed",
     "title": "Instant Pot Korean Ground Beef",
     "category": "Main dishes",
     "yield": "4–6 servings",
@@ -7847,6 +7855,7 @@
   },
   {
     "id": "maple-cinnamon-apple-crisp",
+    "status": "reviewed",
     "title": "Maple Cinnamon Apple Crisp",
     "category": "Desserts",
     "yield": "10 servings",
@@ -10071,6 +10080,7 @@
   },
   {
     "id": "stovetop-mac-and-cheese",
+    "status": "reviewed",
     "title": "Stovetop Mac and Cheese",
     "category": "Main dishes",
     "yield": "6 servings",
@@ -10163,6 +10173,7 @@
   },
   {
     "id": "stuffed-pepper-soup",
+    "status": "reviewed",
     "title": "Stuffed Pepper Soup",
     "category": "Soups & stews",
     "yield": "6 servings",
