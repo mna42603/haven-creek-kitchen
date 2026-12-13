@@ -23,7 +23,6 @@ function button(s,fn){const b=N('button',s);b.onclick=fn;return b;}
 const ready=MealChoices.ready;
 function reviewLink(r){const a=N('a',ready(r)?'Edit / check recipe':'Help check this recipe');a.className='button recipe-print';a.href='review.html?id='+encodeURIComponent(r.id);return a;}
 function printLink(r){const a=N('a','Print / PDF');a.className='button recipe-print';a.href='print.html?id='+encodeURIComponent(r.id);a.target='_blank';a.rel='noopener';a.setAttribute('aria-label','Print or save PDF of '+r.title);return a;}
-function photoEditor(r,figure){const wrap=N('div');wrap.className='photo-editor';const label=N('label','Add or replace finished-dish photo (this device)');const f=N('input');f.type='file';f.accept='image/jpeg,image/png,image/webp';label.append(f);const status=N('p');status.setAttribute('role','status');f.onchange=async()=>{if(!f.files.length)return;try{await RecipeMedia.save(r.id,f.files[0]);await RecipeMedia.refresh(figure,r);status.textContent='Photo saved on this device. It will also appear in your print view.';}catch(e){status.textContent=e.message||'Photo could not be saved.';}f.value='';};const remove=button('Remove my photo',async()=>{try{await RecipeMedia.remove(r.id);await RecipeMedia.refresh(figure,r);status.textContent='Local photo removed.';}catch(e){status.textContent='Could not remove photo.';}});wrap.append(label,remove,status);return wrap;}
 
 function card(r){
  const a=N('article');a.className='recipe-card';const photo=RecipeMedia.figure(r);
@@ -121,8 +120,8 @@ function read(r){
   method.append(ol);if(!r.instructions.length)method.append(N('p','Directions not yet captured.'));
  }else{const notice=N('p',r.notice||'Draft awaiting review.');notice.className='reader-draft';method.append(notice);}
  const side=N('aside');side.className='reader-side';
- const media=N('section');media.className='reader-panel reader-media';const photo=RecipeMedia.figure(r);media.append(photo);
- const edit=N('details');edit.className='reader-photo-settings';edit.append(N('summary','Manage recipe photo'),photoEditor(r,photo));media.append(edit);side.append(media);
+ const media=N('section');media.className='reader-panel reader-media';const photo=RecipeMedia.figure(r,{fullResolution:true});media.append(photo);
+ const edit=N('details');edit.className='reader-photo-settings';edit.append(N('summary','Manage recipe photo'),RecipeMedia.editor(r,photo));media.append(edit);side.append(media);
  if(r.family_story||r.notes?.length){const notes=N('section');notes.className='reader-panel reader-notes';if(r.family_story)notes.append(N('h2','Family story'),N('p',r.family_story));if(r.notes?.length){notes.append(N(r.family_story?'h3':'h2','Recipe notes & annotations'));const ul=N('ul');r.notes.forEach(s=>ul.append(N('li',s)));notes.append(ul);}side.append(notes);}
  layout.append(ingredients,method,side);a.replaceChildren(top,heading,layout);
  $('cookbook-library').hidden=true;a.hidden=false;document.body.classList.add('recipe-view');
