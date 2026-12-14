@@ -432,7 +432,8 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   const mailDir=join(dir,'mail')
   mkdirSync(mailDir,{recursive:true})
   // The image runs as uid 1000. On a rootful daemon that is not the host user, so the mounts must be writable by that uid.
-  spawnSync('chmod',['0777',mailDir,...Object.values(dirs)])
+  const mode=spawnSync('chmod',['0777',mailDir,...Object.values(dirs)],{encoding:'utf8'})
+  if(mode.status!==0) throw Error(mode.stderr||'chmod failed')
   const configPath=join(dirs.config,'kitchen.json')
   writeFileSync(configPath,JSON.stringify({
     origin:'https://kitchen.example.invalid',database:'/data/kitchen.sqlite',port:3080,
@@ -457,6 +458,15 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   assert.match(currentLogs,/kitchen-image-rev 2/)
   assert.match(currentLogs,/kitchen-captures off/)
   assert.match(currentLogs,/kitchen-worker off/)
+  const writer=runtimeText(bin,['exec',currentName,'node','-e',"process.stdout.write(String(require('node:fs').statSync('/data/kitchen.sqlite').uid))"]).trim()
+  assert.equal(writer,'1000')
+  const volume='kitchen-cap-'+process.pid
+  t.after(()=>spawnSync(bin,['volume','rm','-f',volume],{encoding:'utf8'}))
+  runtimeText(bin,['volume','create',volume])
+  const probeArgs=['run','--rm']
+  if(bin==='podman') probeArgs.push('--userns=keep-id')
+  probeArgs.push('-v',volume+':/captures','haven-creek-kitchen:current','node','-e',"const fs=require('node:fs'); const st=fs.statSync('/captures'); fs.writeFileSync('/captures/probe.txt','synthetic'); if(st.uid!==1000) process.exit(2); process.stdout.write(String(st.uid))")
+  assert.equal(runtimeText(bin,probeArgs).trim(),'1000')
   const port=Number(runtimeText(bin,['port',currentName,'3080']).trim().split(':').pop())
   async function pinVia(name,email,start){
     for(let i=0;i<50;i++){

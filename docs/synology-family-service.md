@@ -26,6 +26,8 @@ The image copies `family/captures/` so the capture modules are present after tha
 
 Capture storage and the worker stay off unless the private config says otherwise. Omit `captureDirectory` and `workerToken`. The startup log then says `kitchen-captures off` and `kitchen-worker off`. To enable storage later, set `captureDirectory` to `/captures` in that private file only. To enable the worker later, add a `workerToken` of at least 32 random bytes in that same file and on the worker, then restart. Do not put the token in git, compose, or the image. Removing it and restarting revokes the worker. The agreed lease and result contract, including a 3 MiB result JSON limit and heartbeat `ttlMs`, is recorded at https://github.com/mna42603/haven-creek-kitchen/issues/21#issuecomment-7712902781.
 
+The service is published on loopback only. How a desktop worker reaches that port (a private proxy listener or a tunnel) is not decided. Agree the route and its TLS origin on #21 and #23 with the owner before enabling the worker. That agreement is not a NAS change, and no NAS change happens before Friday 18 Dec 2026.
+
 The image is pinned to the `node:24-bookworm-slim` manifest list digest in `family/Dockerfile`, which includes linux/amd64. The container user defaults to UID/GID 1000. Override both the image build and the compose user together with `KITCHEN_UID` and `KITCHEN_GID` so they match the share owner. The running container cannot change ownership itself.
 
 Sign-in mail uses the SMTP settings in the private config. `smtp.transport: "log"` exists only for the offline tests and writes codes to a local file. Do not use it on the NAS. The startup log says `kitchen-mail smtp` for a real account and `kitchen-mail log` for the test transport. Stop the service if the NAS log says `kitchen-mail log`.
@@ -82,7 +84,7 @@ Confirm delivery to that one mailbox before adding anyone else. Adding a person 
 
 ## Backup
 
-Stop leasing before a backup when the worker is enabled. The backup command checkpoints SQLite, then writes an encrypted archive. It includes the database, originals, manifests, the capture directory (including partial uploads), and the private config. The archive format is `HCKB`, version 1, scrypt (N=16384, r=8, p=1) and AES-256-GCM. A wrong passphrase fails authentication and does not write into the destination.
+Stop the service before a backup. `docker compose -f family/compose.yaml stop` ends leasing and closes SQLite. The backup command then checkpoints and copies that closed database. Copying it while the process is still running can fail the archive check, so do not back up a live file. The archive includes the database, originals, manifests, the capture directory (including partial uploads), and the private config. The format is `HCKB`, version 1, scrypt (N=16384, r=8, p=1) and AES-256-GCM. A wrong passphrase fails authentication and does not write into the destination.
 
 Take a backup before every upgrade. Choose a new file name each time. Do not reuse a name. The command refuses to overwrite.
 
@@ -114,10 +116,11 @@ Restore only into empty directories. The command refuses a directory that alread
 1. `docker compose -f family/compose.yaml stop`. Do not use `down -v`.
 2. Move the current data, originals, manifests, captures, and config directory aside. They are the rollback copy if the restore is wrong. Keep partial capture files with that copy.
 3. Create five empty directories and `chown` them to the container UID/GID.
-4. Run `node family/backup.js restore` with `--archive` and the five empty paths.
-5. Compare the restore JSON to the inventory saved with the backup. Counts and hashes must match, including every capture file and the schema hash.
-6. If the restored config's `database` path does not match the new mount, edit that private file before start. A same-path restore needs no edit.
-7. Start the image that matches the backup. Confirm a household plan and confirm another household cannot read it.
+4. Run `node family/backup.js restore` as the operator who can `chown`, with `--archive` and the five empty paths. Restore writes each file mode 0600, owned by that user. It also needs free space in the system temporary directory of about twice the archive size while it decrypts and checks the copy, and it removes those temporary files before it returns.
+5. `chown -R` the five restored paths to `KITCHEN_UID:KITCHEN_GID` (1000:1000 unless the image was built with other ids) before the next start. The container runs as that user and cannot read a root-owned database.
+6. Compare the restore JSON to the inventory saved with the backup. Counts and hashes must match, including every capture file and the schema hash.
+7. If the restored config's `database` path does not match the new mount, edit that private file before start. A same-path restore needs no edit.
+8. Start the image that matches the backup. Confirm a household plan and confirm another household cannot read it.
 
 A failed passphrase check leaves the empty directories empty.
 

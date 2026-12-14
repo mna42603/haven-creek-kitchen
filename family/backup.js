@@ -119,6 +119,7 @@ function contained(root,rel){
 }
 
 export function createBackup({dirs,dest,passphrase}){
+  // Stop the service first. A live SQLite file can change between the two reads and fail this check.
   if(existsSync(dest)) throw Error('Backup destination already exists')
   mkdirSync(dirname(dest),{recursive:true,mode:0o700})
   checkpoint(join(dirs.data,'kitchen.sqlite'))
