@@ -237,7 +237,7 @@ export async function proveRestore({passphrase=process.env.KITCHEN_BACKUP_PASSPH
     await stopServer(first)
     const archive=join(work,'kitchen.hckb')
     const backed=runCli(checkout,[
-      'backup','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--out',archive
+      'backup','--service-stopped','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--out',archive
     ],passphrase)
     for(const dir of Object.values(dirs)){
       rmSync(dir,{recursive:true,force:true})
