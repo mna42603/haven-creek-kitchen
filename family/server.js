@@ -8,9 +8,9 @@ const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('hex')
 const minute = 60000
-const types = {'.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
+const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
-const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|review-home|review|print|family\/client|family\/login)\.js)$/
+const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|printed-reader|review-home|review|print|family\/client|family\/login)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
   const week=w=>record(w)&&Array.isArray(w.plan)&&w.plan.every(p=>
@@ -219,13 +219,15 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script)),types['.html'])
     }
-    if(asset.test(path))return reply(200,read(path.slice(1)),types[extname(path)])
+    if(asset.test(path)||['/assets/ocrad.js','/assets/ocrad-source.tgz','/assets/ocrad-license.txt'].includes(path))return reply(200,read(path.slice(1)),types[extname(path)])
     reply(404)
   }
   const server=createServer((req,res)=>{
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    // Only the isolated OCR worker needs the legacy runtime.
+    if(req.url.split('?')[0]==='/printed-reader.js')res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-eval'")
     handle(req,res).catch(err=>{if(!res.headersSent)res.writeHead(err.code==='ENOENT'?404:500);res.end()})
   })
   server.on('close',()=>db.close())

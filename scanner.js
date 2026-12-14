@@ -16,6 +16,41 @@ function renderPages(){
   f.append(remove);root.append(f);
  });
 }
+// Mark ambiguous OCR results in the draft instead of silently fixing quantities.
+function markPrint(text){
+ return text.split(/\r?\n/).map(line=>line.trim()
+  .replace(/^[Il1]ngredients\s*:?$/i,'Ingredients')
+  .replace(/^[Il1]nstructions\s*:?$/i,'Instructions')
+  .replace(/^([lI]|[0-9lI]{2,5})(?=\s*(?:cups?|tbsp|tsp|teaspoons?|tablespoons?|oz|lb|pounds?|eggs?)\b)/i,
+   amount=>/^[lI]$|[lI]|\d[1][2348]$|^[123][248]$/i.test(amount)?'[check '+amount+']':amount)
+ ).join('\n');
+}
+async function printedText(file){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  img.src=url;
+  await img.decode();
+  const canvas=document.createElement('canvas');
+  const scale=Math.min(1,1900/Math.max(img.naturalWidth,img.naturalHeight));
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const page=ctx.getImageData(0,0,canvas.width,canvas.height);
+  canvas.width=canvas.height=1;
+  const worker=new Worker('printed-reader.js?v=1');
+  let timer;
+  try{
+   return await new Promise((resolve,reject)=>{
+    timer=setTimeout(()=>reject(Error('Reading timed out. Try a smaller photo or paste the text.')),45000);
+    worker.onerror=()=>reject(Error('Print reader unavailable. Paste the text instead.'));
+    worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.text);
+    worker.postMessage(page,[page.data.buffer]);
+   });
+  }finally{clearTimeout(timer);worker.terminate();}
+ }finally{URL.revokeObjectURL(url);}
+}
 async function addFiles(input){
  if(busy)return;
  busy=true;
@@ -28,9 +63,17 @@ async function addFiles(input){
   for(const file of input.files){
    if(pages.length>=8){messages.push('Only eight files fit. Remaining files were skipped.');break;}
    try{
-    const {kind,type,text}=await RecipeSources.read(file);
+    let {kind,type,text}=await RecipeSources.read(file);
     const source=new File([file],file.name,{type});
     pages.push({file:source,kind});
+    if(type.startsWith('image/')){
+     setStatus('Reading printed page '+pages.length+' on this device…');
+     try{
+      text=markPrint(await printedText(source));
+      if(text.includes('[check '))messages.push('Uncertain amounts marked [check]. Compare them with the photo, then correct the text.');
+      messages.push('Page '+pages.length+' read. Check the text below, especially fractions, quantities and temperatures.');
+     }catch(error){messages.push(file.name+' attached. '+error.message);continue;}
+    }
     if(text?.trim())$('raw').value=[value('raw'),text.trim()].filter(Boolean).join('\n\n');
     else messages.push(file.name+': type or paste the recipe below.');
    }catch(e){messages.push(file.name+' skipped. '+e.message);}
@@ -42,8 +85,11 @@ async function addFiles(input){
 }
 for(const id of ['camera','gallery'])$(id).onchange=e=>addFiles(e.target);
 function splitText(text){const rows=lines(text),out={title:'',ingredients:[],instructions:[]};let section=null;for(const row of rows){if(/^ingredients\s*:?$/i.test(row)){section='ingredients';continue;}if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';continue;}if(/^(notes|nutrition|tips|serving suggestions)\s*:?$/i.test(row)){section=null;continue;}if(section)out[section].push(row);else if(!out.title)out.title=row;}return out;}
-$('split').onclick=()=>{const p=splitText(value('raw'));if(!p.title&&!p.ingredients.length&&!p.instructions.length){setStatus('Enter or scan source text first.');return;}if(['title','ingredients','instructions'].some(id=>value(id))&&!confirm('Replace the currently entered fields with suggestions from the source?'))return;if(p.title)$('title').value=p.title;if(p.ingredients.length)$('ingredients').value=p.ingredients.join('\n');if(p.instructions.length)$('instructions').value=p.instructions.join('\n');setStatus('Suggestions filled where recognizable. Unrecognized sections must be entered manually.');};
-function recipe(){if(!value('title')||!lines(value('ingredients')).length||!lines(value('instructions')).length)throw Error('Enter a recipe title, ingredients and directions before exporting.');const note=lines(value('notes'));note.push('Unreviewed browser transcription or manual entry; verify all quantities, source and directions.');if(value('contributor'))note.push('Submitted by: '+value('contributor'));if(pages.length)note.push(pages.length+' original file(s) selected; attach or share separately. Original archive location not yet verified.');return {schema_version:1,id:slug(value('title')),title:value('title'),status:'draft',visibility:'private',yield:value('yield')||null,ingredients:lines(value('ingredients')).map(text=>({text})),instructions:lines(value('instructions')).map(text=>({text})),source:{type:value('type'),attribution:value('source')||null,reference:null,original_images:[],captured_on:new Date().toISOString().slice(0,10)},family_story:value('story')||null,family_source:value('family')||null,review_notes:note};}
+$('split').onclick=()=>{const p=splitText(value('raw'));if(!p.title&&!p.ingredients.length&&!p.instructions.length){setStatus('No text yet. Check the photo message above or paste the recipe.');return;}if(['title','ingredients','instructions'].some(id=>value(id))&&!confirm('Replace the currently entered fields with suggestions from the source?'))return;if(p.title)$('title').value=p.title;if(p.ingredients.length)$('ingredients').value=p.ingredients.join('\n');if(p.instructions.length)$('instructions').value=p.instructions.join('\n');setStatus('Suggestions filled where recognizable. Unrecognized sections must be entered manually.');};
+function checkAmounts(){
+ if(/\[check /i.test(value('ingredients')+' '+value('instructions')))throw Error('Correct the amounts marked [check] in the recipe fields first.');
+}
+function recipe(){checkAmounts();if(!value('title')||!lines(value('ingredients')).length||!lines(value('instructions')).length)throw Error('Enter a recipe title, ingredients and directions before exporting.');const note=lines(value('notes'));note.push('Unreviewed browser transcription or manual entry; verify all quantities, source and directions.');if(value('contributor'))note.push('Submitted by: '+value('contributor'));if(pages.length)note.push(pages.length+' original file(s) selected; attach or share separately. Original archive location not yet verified.');return {schema_version:1,id:slug(value('title')),title:value('title'),status:'draft',visibility:'private',yield:value('yield')||null,ingredients:lines(value('ingredients')).map(text=>({text})),instructions:lines(value('instructions')).map(text=>({text})),source:{type:value('type'),attribution:value('source')||null,reference:null,original_images:[],captured_on:new Date().toISOString().slice(0,10)},family_story:value('story')||null,family_source:value('family')||null,review_notes:note};}
 function jsonFile(r){return new File([JSON.stringify(r,null,2)+'\n'],r.id+'.json',{type:'application/json'});}
 function sourceFile(r){return new File([value('raw')],r.id+'-source.txt',{type:'text/plain'});}
 function download(f){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
@@ -55,6 +101,7 @@ function makeIntakeEvent(fields,id,at,eventId){
 }
 $('queue').onclick=doAction(async()=>{
  if(busy)throw Error('Wait until the files are ready.');
+ checkAmounts();
  if(!value('title')||!value('contributor'))throw Error('Please add your name and the recipe name.');
  const fields=Object.fromEntries(['title','yield','source','family','ingredients','instructions','notes','story','contributor','type','raw'].map(k=>[k,value(k)]));fields.photoCount=pages.filter(p=>!p.kind||p.file.type.startsWith('image/')).length;
  const originals=pages.filter(p=>p.file);

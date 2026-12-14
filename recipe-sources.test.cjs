@@ -35,3 +35,11 @@ async function test(){
  console.log('Source formats, DOCX decompression, failed save, retry and draft linkage passed.');
 }
 test().catch(e=>{console.error(e);process.exitCode=1});
+
+const printTools=vm.runInNewContext(scanner.slice(scanner.indexOf('function markPrint'),scanner.indexOf('async function printedText'))+
+ scanner.slice(scanner.indexOf('function splitText'),scanner.indexOf("$('split').onclick"))+'\n({markPrint,splitText})',
+ {lines:text=>text.split('\n')});
+const printed=printTools.splitText(printTools.markPrint('Cake\nlngredients\nl cup flour\n112 cup sugar\n2 eggs\nDirections\nStir.'));
+assert.equal(printed.ingredients.join('\n'),'[check l] cup flour\n[check 112] cup sugar\n2 eggs');
+assert.equal(printed.instructions[0],'Stir.');
+assert.equal(printTools.markPrint('1/2 cup flour'),'1/2 cup flour');
