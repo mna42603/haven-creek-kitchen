@@ -1,3 +1,9 @@
+## Family Kitchen development
+
+Start with [the work tracker](https://github.com/mna42603/haven-creek-kitchen/issues/19), [contributor instructions](AGENTS.md) and [the Synology pilot plan](docs/recipe-intake.md). See [family service setup](family/README.md) for the current private application. Pilot features require separate verification.
+
+## Public cookbook
+
 Public static cookbook preview. Only recipes explicitly marked reviewed participate in planning, shopping and printed meal plans. Original scans, private source metadata and private review notes are not exported. Unstructured quantities require manual checks. Pages: main / root.
 
 Family names, recipe attributions, cooking annotations and family stories are intentionally included in the public cookbook and printable recipe pages. Original scans, source file references and internal review records are not exported.
@@ -18,6 +24,6 @@ Run `node planner-audit.cjs > /tmp/planner-checks.jsonl` to see the individual s
 
 ## Local source files
 
-Scan accepts up to eight JPEG, PNG, WebP, PDF, DOCX or TXT files. No model, OCR download or recognition service is used. Paste selectable PDF text or transcribe pictures. Standard DOCX body paragraphs and UTF-8 TXT are appended in selection order. Check tables, headers, text boxes, handwriting and images manually. DOCX requires browser support for raw deflate decompression. Remove file leaves copied text for editing.
+Scan accepts up to eight JPEG, PNG, WebP, PDF, DOCX or TXT files. The bundled rule-based print reader runs locally on photos and can reject unreadable results. Check measurements against the original. Paste selectable PDF text or transcribe manually as needed. Standard DOCX body paragraphs and UTF-8 TXT are appended in selection order. Check tables, headers, text boxes, handwriting and images manually. DOCX requires browser support for raw deflate decompression. Remove file leaves copied text for editing.
 
 Saving creates a pending review and links originals on this browser profile. Other users of the same browser profile can see them. Clearing site data removes local copies. JSON exports omit binary files. Share draft & files includes originals when the browser supports file sharing. Run `node recipe-sources.test.cjs` for source checks. Browser testing should include saving, closing and reopening a draft, opening each original, and checking Word text against the source.
