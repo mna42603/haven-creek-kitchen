@@ -6,9 +6,12 @@ import {once} from 'node:events'
 async function fixture(t){
   let time=0
   const inbox=new Map()
-  const users=['one','two','three'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='one'}))
+  const users=['one','two','three','four','five','six','seven','eight','nine'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='one'}))
   const host='https://kitchen.example.invalid'
-  const app=kitchen({origin:host,users,groups:[{id:'home',name:'House',members:['one','two']}],
+  const app=kitchen({origin:host,users,groups:[{id:'home',name:'House',members:['one','two','four','five']},
+    {id:'solo',name:'Solo',members:['three']},
+    {id:'pair',name:'Pair',members:['six','seven']},
+    {id:'parents',name:'Parents',members:['eight','nine']}],
     legacyContributor:'two',database:':memory:',now:()=>time,send:(email,code)=>inbox.set(email,code)})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
@@ -63,19 +66,16 @@ test('unknown email, cooldown, attempt cap, expiry, replay and session expiry',a
   assert.equal((await a.post('/check')).status,401)
 })
 
-test('private plans, assigned groups, stale edits, origin, tab switch and logout',async t=>{
+test('household plans, stale edits, origin, tab switch and logout',async t=>{
   const {call,login}=await fixture(t)
-  const [a,b,c]=await Promise.all(['one','two','three'].map(login))
+  const [a,b,c]=await Promise.all(['one','two','three','four','five','six','seven','eight','nine'].map(login))
   const data={plan:[],weeks:{},bought:{eggs:'6 eggs'},pantry:'flour'}
-  const personal={space:'me-one',rev:0,data}
-  assert.equal((await a.post('/plan',personal)).status,200)
-  assert.deepEqual((await a.boot()).initial,data)
-  assert.deepEqual((await b.boot('/?space=me-one')).initial,{})
-  assert.equal((await b.post('/plan',personal)).status,403)
-  const shared={...personal,space:'group-home'}
+  const shared={space:'group-home',rev:0,data}
+  assert.equal((await a.post('/plan',{...shared,space:'me-one'})).status,403)
+  assert.equal((await a.post('/plan',{...shared,space:'group-solo'})).status,403)
   assert.equal((await a.post('/plan',shared)).status,200)
   assert.equal((await b.post('/plan',shared)).status,409)
-  assert.deepEqual((await b.boot('/?space=group-home')).initial,data)
+  assert.deepEqual((await b.boot()).initial,data)
   assert.equal((await b.post('/plan',{...shared,rev:1})).status,200)
   assert.equal((await c.post('/plan',shared)).status,403)
   assert.deepEqual((await c.boot('/?space=group-home')).initial,{})
@@ -103,4 +103,31 @@ test('credit is authenticated, distinct from original source, and editable only 
   assert.equal(edited.contributor,'one')
   assert.equal(edited.attribution,'Grandma')
   assert.equal(edited.author,'two')
+})
+
+test('nine separate sign-ins share exactly four household plans',async t=>{
+  const {login}=await fixture(t)
+  const roster={home:['one','two','four','five'],solo:['three'],pair:['six','seven'],parents:['eight','nine']}
+  for(const [house,ids] of Object.entries(roster)){
+    const space='group-'+house
+    const data={plan:[],weeks:{},pantry:house,bought:{milk:house}}
+    const first=await login(ids[0])
+    assert.deepEqual((await first.boot()).initial,{})
+    assert.equal((await first.post('/plan',{space,rev:0,data})).status,200)
+    for(const id of ids){
+      const member=id===ids[0]?first:await login(id)
+      const boot=await member.boot('/?space=group-home')
+      assert.equal(boot.id,id)
+      assert.equal(boot.space,space)
+      assert.deepEqual(boot.initial,data)
+      for(const other of Object.keys(roster))if(other!==house)
+        assert.equal((await member.post('/plan',{space:'group-'+other,rev:1,data})).status,403)
+    }
+  }
+})
+
+test('roster rejects missing or ambiguous membership',()=>{
+  const config={origin:'https://example.invalid',users:[{id:'a',name:'A',email:'a@example.invalid'}],database:':memory:'}
+  assert.throws(()=>kitchen(config),/roster/)
+  assert.throws(()=>kitchen({...config,groups:['first','second'].map(id=>({id,name:id,members:['a']}))}),/membership/)
 })

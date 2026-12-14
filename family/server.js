@@ -28,10 +28,17 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   const byId = new Map(users.map(u=>[u.id,u]))
   const byMail = new Map(users.map(u=>[u.email.trim().toLowerCase(),u]))
-  if(users.length!==byId.size || users.length!==byMail.size ||
+  const households=new Map()
+  for(const group of groups){
+    if(!Array.isArray(group.members)||!group.members.length)throw Error('Empty household')
+    for(const id of group.members){
+      if(!byId.has(id)||households.has(id))throw Error('Invalid household membership')
+      households.set(id,{id:'group-'+group.id,name:group.name})
+    }
+  }
+  if(!users.length || households.size!==users.length || users.length!==byId.size || users.length!==byMail.size ||
      new Set(groups.map(g=>g.id)).size!==groups.length ||
      [...groups,...users].some(u=>!u.name||!/^[a-z0-9_-]+$/.test(u.id)) ||
-     groups.some(g=>g.members.some(id=>!byId.has(id))) ||
      (legacyContributor && !byId.has(legacyContributor))) throw Error('Check family roster')
   const cookbook = JSON.parse(read('recipes-preview.json'))
   const review = JSON.parse(read('review-data.json'))
@@ -107,7 +114,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       return reply(401)
     }
     const {user,guard}=session
-    const spaces=[{id:'me-'+user.id,name:user.name+' · Personal'},...groups.filter(g=>g.members.includes(user.id)).map(g=>({id:'group-'+g.id,name:g.name+' · Shared'}))]
+    const space=households.get(user.id)
     if(post){
       if(b.guard!==guard)return reply(401)
       if(path==='/logout'){
@@ -117,7 +124,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }
       if(path==='/check')return reply(200)
       if(path==='/plan'){
-        if(!spaces.some(s=>s.id===b.space))return reply(403)
+        if(space.id!==b.space)return reply(403)
         if(!Number.isSafeInteger(b.rev)||b.rev<0||!validPlan(b.data))return reply(400)
         const data=JSON.stringify(b.data)
         const result=b.rev===0?
@@ -149,9 +156,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
     if(path==='/review-data.json')return reply(200,{...review,records:[...review.records,...drafts().map(r=>({id:r.id,recent:true,questions:[],directions:r.instructions}))]})
     if(pages.includes(path)){
-      const space=spaces.find(s=>s.id===url.searchParams.get('space'))||spaces[0]
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,spaces,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:users.map(({id,name})=>({id,name}))}
+      const boot={guard,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:users.map(({id,name})=>({id,name}))}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script)),types['.html'])

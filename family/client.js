@@ -1,7 +1,7 @@
 window.FamilyKitchen=(()=>{
   const user=JSON.parse(document.getElementById('family-data').textContent)
   const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''})
-  const status=el('span'),picker=el('select')
+  const status=el('span')
   let rev=user.rev,last=JSON.stringify(user.initial),pending,running,failed=false
   function leave(){
     failed=false
@@ -101,23 +101,14 @@ window.FamilyKitchen=(()=>{
       @media print{.kitchen-account{display:none!important}}`)
     document.head.append(style)
     status.setAttribute('role','status')
-    options(picker,user.spaces)
-    picker.value=user.space
-    picker.setAttribute('aria-label','Planner and shopping list')
-    picker.onchange=async()=>{
-      const next=picker.value
-      picker.value=user.space
-      await running
-      if(!failed)location.assign('/?space='+encodeURIComponent(next)+'#plan')
-    }
     logout.onclick=async()=>{
       await running
       if(failed&&!confirm('Discard unsaved changes and sign out?'))return
       try{await post('/logout');channel?.postMessage('out');leave()}catch{alert('Sign-out failed. Try again.')}
     }
     const plan=document.getElementById('plan')
-    bar.append(el('strong',user.name))
-    if(plan)bar.append(picker,status)
+    bar.append(el('strong',user.household),el('span',user.name))
+    if(plan)bar.append(status)
     bar.append(logout)
     if(plan){
       plan.prepend(bar)
@@ -126,7 +117,7 @@ window.FamilyKitchen=(()=>{
       account.onclick=logout.onclick
       menu?.append(account)
       const home=document.getElementById('home-week')
-      if(home)home.before(el('small',picker.selectedOptions[0].text+' · '))
+      if(home)home.before(el('small',user.household+' · '))
     }else document.body.prepend(bar)
     const contributor=document.getElementById('contributor')
     if(contributor){contributor.value=user.name;contributor.readOnly=true}
