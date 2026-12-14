@@ -73,7 +73,7 @@ const RecipeSources=(()=>{
  }
  function storage(id,files){
   return new Promise((resolve,reject)=>{
-   const open=indexedDB.open('hcf-originals-v1',1);
+   const open=indexedDB.open((globalThis.FamilyKitchen?.key('hcf-originals-v1')??'hcf-originals-v1'),1);
    open.onupgradeneeded=()=>open.result.createObjectStore('sources');
    open.onerror=()=>reject(open.error);
    open.onsuccess=()=>{

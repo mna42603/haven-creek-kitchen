@@ -9,12 +9,14 @@ let recipes=[],plan=[],stock={},needs=[],bought={},weekStart=localMonday(),optio
 const days=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 function localMonday(){const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
 function weekLabel(){const d=new Date(weekStart+"T12:00:00");return isNaN(d)?"Active plan":"Week of "+d.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});}
-try{const p=JSON.parse(localStorage.getItem('hcf-preview-v1')||'{}');plan=Array.isArray(p.plan)?p.plan:[];stockMigrated=p.ingredientVersion!==2&&Object.keys(p.stock||{}).length+Object.keys(p.bought||{}).length>0;stock=p.ingredientVersion===2?p.stock||{}:{};bought=p.ingredientVersion===2?p.bought||{}:{};optional=!!p.optional;ingredientChoices=p.ingredientChoices||{};weeks=p.weeks&&typeof p.weeks==='object'?p.weeks:{};weekStart=/^\d{4}-\d{2}-\d{2}$/.test(p.weekStart||"")?p.weekStart:weekStart;$('pantry').value=p.pantry||'';}catch{}
+const family=globalThis.FamilyKitchen;
+if(document.getElementById("family-data")&&!family)throw Error("Reload to connect to your planner");
+try{const p=family?family.initial:JSON.parse(localStorage.getItem('hcf-preview-v1')||'{}');plan=Array.isArray(p.plan)?p.plan:[];stockMigrated=p.ingredientVersion!==2&&Object.keys(p.stock||{}).length+Object.keys(p.bought||{}).length>0;stock=p.ingredientVersion===2?p.stock||{}:{};bought=p.ingredientVersion===2?p.bought||{}:{};optional=!!p.optional;ingredientChoices=p.ingredientChoices||{};weeks=p.weeks&&typeof p.weeks==='object'?p.weeks:{};weekStart=/^\d{4}-\d{2}-\d{2}$/.test(p.weekStart||"")?p.weekStart:weekStart;$('pantry').value=p.pantry||'';}catch{}
 function dateKey(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
 function monday(key){const d=new Date(key+'T12:00:00');if(isNaN(d))return localMonday();d.setDate(d.getDate()-((d.getDay()+6)%7));return dateKey(d);}
 function offsetDay(key,n){const d=new Date(key+'T12:00:00');d.setDate(d.getDate()+n);return dateKey(d);}
 function snapshot(){return {plan,stock,bought,optional,ingredientChoices};}
-function save(){try{weeks[weekStart]=snapshot();localStorage.setItem('hcf-preview-v1',JSON.stringify({ingredientVersion:2,calendarVersion:1,...snapshot(),weeks,weekStart,pantry:$('pantry').value}));}catch{}}
+function save(){try{weeks[weekStart]=snapshot();const data=JSON.stringify({ingredientVersion:2,calendarVersion:1,...snapshot(),weeks,weekStart,pantry:$('pantry').value});if(family)family.save(data);else localStorage.setItem('hcf-preview-v1',data);}catch{}}
 function switchWeek(key){key=monday(key);if(key===weekStart){$('week-start').value=weekStart;return;}weeks[weekStart]=snapshot();weekStart=key;const w=weeks[key]||{};plan=Array.isArray(w.plan)?w.plan:[];stock=w.stock||{};bought=w.bought||{};optional=!!w.optional;ingredientChoices=w.ingredientChoices||{};$('week-start').value=weekStart;$('include-optional').checked=optional;renderPlan();calc();}
 weekStart=monday(weekStart);
 function view(id){closeRecipe(false);if(!['home','cookbook','plan','import'].includes(id))id='home';document.body.classList.toggle('home-view',id==='home');for(const x of ['home','cookbook','plan','import'])$(x).hidden=x!==id;for(const b of document.querySelectorAll('[data-view]'))if(b.dataset.view===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');window.scrollTo(0,0);}
@@ -30,6 +32,7 @@ function card(r){
  const category=N('small',r.category||'Family recipe');category.className='recipe-category';
  const title=N('h3',r.title),yieldText=N('p',r.yield||'');yieldText.className='recipe-yield';
  content.append(category,title,yieldText);
+ if(r.contributor)content.append(N('small','Contributed by '+r.contributor));
  if(!ready(r)){const state=N('span','Needs a check');state.className='recipe-status';content.append(state);}
  const actions=N('div');actions.className='recipe-card-actions';
  const open=button('View recipe',()=>read(r));open.className='card-open';actions.append(open);
@@ -38,7 +41,7 @@ function card(r){
  secondary.append(printLink(r));actions.append(secondary);
  a.append(photo,content,actions);return a;
 }
-function filter(){const q=norm($('search').value),cat=$('category').value;const rows=recipes.filter(r=>(!cat||cat===r.category)&&(!q||norm(r.title+' '+(r.attribution||'')+' '+(r.notes||[]).join(' ')+' '+r.ingredients.map(i=>i.text).join(' ')).includes(q)));$('recipes').replaceChildren(...rows.map(card));$('count').textContent=rows.length+' recipes · '+rows.filter(r=>!ready(r)).length+' awaiting review';}
+function filter(){const q=norm($('search').value),cat=$('category').value;const person=$('by-person')?.value;const rows=recipes.filter(r=>(!person||person===r.contributorId)&&(!cat||cat===r.category)&&(!q||norm(r.title+' '+(r.contributor||'')+' '+(r.attribution||'')+' '+(r.notes||[]).join(' ')+' '+r.ingredients.map(i=>i.text).join(' ')).includes(q)));$('recipes').replaceChildren(...rows.map(card));$('count').textContent=rows.length+' recipes · '+rows.filter(r=>!ready(r)).length+' awaiting review';}
 $('search').oninput=filter;$('category').onchange=filter;
 let recipeReturnScroll=0,recipeReturnFocus=null;
 function closeRecipe(restore=false){
@@ -63,6 +66,7 @@ function read(r){
  heading.append(title);
  const meta=N('p',[r.yield,r.attribution?'Recipe from: '+r.attribution:null,r.family_source?'Family: '+r.family_source:null].filter(Boolean).join(' · '));meta.className='reader-meta';
  heading.append(meta);
+ if(family?.admin)family.credit(heading,r);else if(r.contributor)heading.append(N('p','Contributed by '+r.contributor));
  const layout=N('div');layout.className='reader-layout';
  const ingredients=N('section');ingredients.className='reader-ingredients reader-panel';
  const ingHeading=N('h2','Ingredients');ingHeading.id='recipe-ingredients-title';ingredients.setAttribute('aria-labelledby',ingHeading.id);
@@ -183,7 +187,7 @@ function renderPlan(){const root=$('planned');
   const target=targets[focusIndex];
   (target?.disabled?targets[focusIndex^1]:target)?.focus({preventScroll:true});
  }
- $('calendar-summary').textContent=total+' planned meal'+(total===1?'':'s')+' · saved on this device';save();}
+ $('calendar-summary').textContent=total+' planned meal'+(total===1?'':'s')+(family?'':' · saved on this device');save();}
 const KT=KitchenTotals;
 $('stock-migration').hidden=!stockMigrated;$('include-optional').checked=optional;
 $('include-optional').onchange=()=>{optional=$('include-optional').checked;calc();};
@@ -202,7 +206,7 @@ $('suggest').onclick=()=>{const names=new Set($('pantry').value.split(/[\n,]+/).
 $('pantry').onchange=save;$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('shopping').value);$('feedback').textContent='Shopping list copied.';}catch{$('shopping').select();$('feedback').textContent='Select and copy the list manually.';}};
 $('clear-plan').onclick=()=>{if(confirm('Clear this meal plan and stock quantities?')){plan=[];stock={};bought={};renderPlan();calc();}};
 $('folder').onchange=e=>{const m=new Map();for(const f of e.target.files){const ext=f.name.includes('.')?f.name.split('.').pop().toLowerCase():'no extension';m.set(ext,(m.get(ext)||0)+1);}const list=N('ul');for(const [ext,n] of [...m].sort((a,b)=>b[1]-a[1]))list.append(N('li',n+' '+ext));$('inventory').replaceChildren(N('p',e.target.files.length+' local files selected. Nothing uploaded.'),list);};
-fetch('recipes-preview.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{recipes=data;$('featured-open').onclick=()=>{const r=recipes.find(x=>x.id==='maple-cinnamon-apple-crisp');if(r){view('cookbook');read(r);}};for(const c of [...new Set(recipes.map(r=>r.category))].sort()){const o=N('option',c);o.value=c;$('category').append(o);}if($('meal-dialog').open)refillRecipes($('meal-search').value,preferredRecipe);filter();renderPlan();calc();}).catch(()=>{$('featured-open').disabled=true;$('featured-open').textContent='Recipe unavailable';$('count').textContent='Could not load recipes.';});
+fetch('recipes-preview.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{recipes=data;family?.library(filter);$('featured-open').onclick=()=>{const r=recipes.find(x=>x.id==='maple-cinnamon-apple-crisp');if(r){view('cookbook');read(r);}};for(const c of [...new Set(recipes.map(r=>r.category))].sort()){const o=N('option',c);o.value=c;$('category').append(o);}if($('meal-dialog').open)refillRecipes($('meal-search').value,preferredRecipe);filter();renderPlan();calc();}).catch(()=>{$('featured-open').disabled=true;$('featured-open').textContent='Recipe unavailable';$('count').textContent='Could not load recipes.';});
 $('week-start').value=weekStart;$('week-start').onchange=()=>{if($('week-start').value)switchWeek($('week-start').value);};
 const requestedView=location.hash.slice(1);view(requestedView==='pantry'?'plan':requestedView||'home');if(requestedView==='pantry'){$('pantry-panel').open=true;$('pantry').scrollIntoView({block:'center'});}
 function homeOverview(){const p=$('home-plan'),s=$('home-shopping');p.replaceChildren();s.replaceChildren();$('home-week').textContent=weekLabel();const meals=plan.map(x=>({r:recipes.find(r=>r.id===x.id),batches:x.batches,day:x.day||''})).filter(x=>ready(x.r)).sort((a,b)=>(days.indexOf(a.day)+7)%7-(days.indexOf(b.day)+7)%7);const l=N('div');l.className='agenda';const preview=meals.length?meals.slice(0,5):days.slice(0,5).map(day=>({day,r:null}));for(const m of preview){const row=N('div'),label=N('span',m.day?m.day.slice(0,3):'Prep');row.append(label);if(m.r){const b=button(m.r.title,()=>{view('cookbook');read(m.r);});b.title=m.r.title;row.append(b,N('small','× '+KT.fmt(m.batches)));}else{row.append(button('Choose a meal',()=>{view('plan');openMeal(m.day);}));}l.append(row);}p.append(l);if(meals.length>5)p.append(N('small','+'+(meals.length-5)+' more planned meals'));const rows=shoppingRows(),items=rows.filter(x=>bought[x.key]!==x.text);$('home-shopping-count').textContent=rows.length?items.length+' of '+rows.length+' items left':'No items yet';if(!items.length)s.append(N('p',rows.length?'Shopping complete.':meals.length?'Pantry covers the plan.':'Choose meals to build your list.'));else{for(const x of items.slice(0,4)){const lab=N('label',x.text);lab.className='home-shop-row';lab.title=x.text;const c=N('input');c.type='checkbox';c.onchange=()=>{bought[x.key]=x.text;save();update();};lab.prepend(c);s.append(lab);}if(items.length>4)s.append(N('small','+'+(items.length-4)+' more items'));}}

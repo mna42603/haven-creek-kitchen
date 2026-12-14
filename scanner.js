@@ -68,19 +68,20 @@ $('queue').onclick=doAction(async()=>{
    try{await RecipeSources.storage(id,originals);stored=true;}
    catch{throw Error('Originals could not be saved. Keep this tab open and download or share the draft.');}
   }
-  const saved=JSON.parse(localStorage.getItem('hcf-review-v1')||'{}');
+  const saved=JSON.parse(localStorage.getItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'))||'{}');
   if(!saved||!Array.isArray(saved.events||[]))throw Error('Could not open reviews.');
-  localStorage.setItem('hcf-review-v1',JSON.stringify({...saved,name:fields.contributor,events:[...(saved.events||[]),event]}));
+  if(globalThis.FamilyKitchen)await FamilyKitchen.contribute(event);
+  localStorage.setItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'),JSON.stringify({...saved,name:fields.contributor,events:[...(saved.events||[]),event]}));
  }catch(e){
   $('queue').disabled=false;
   if(stored)await RecipeSources.storage(id,null);
   throw e;
  }finally{busy=false;}
- result('Saved to your review list. Attached originals stay in this browser only. Keep a separate copy.');
+ result(globalThis.FamilyKitchen?'Shared as a family draft. Originals stay on this device.':'Saved to your review list. Attached originals stay in this browser only. Keep a separate copy.');
  const a=document.createElement('a');a.href='review.html?id='+encodeURIComponent(id);a.textContent=' Open this recipe to check it.';$('result').append(a);
 });
 $('export').onclick=doAction(()=>{download(jsonFile(recipe()));result('Draft downloaded. Share it and the original files privately with your recipe reviewer.');});
 $('raw-save').onclick=doAction(()=>{download(sourceFile({id:slug(value('title'))}));result('Source transcription downloaded.');});
 $('share').onclick=doAction(async()=>{const r=recipe(),files=[jsonFile(r),sourceFile(r),...pages.map(p=>p.file)];if(navigator.share&&navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:r.title+' — recipe draft'});result('Share menu completed. Confirm that the recipient received all files.');}else{download(files[0]);result('File sharing is not supported by this browser. JSON downloaded; use Download source text and attach the original files from your device.');}});
 $('copy').onclick=doAction(async()=>{const r=recipe();const body='Recipe draft: '+r.title+'\n\nPlease review against the attached source files before approving.\n\n'+JSON.stringify(r,null,2)+'\n\nOriginal source text:\n'+value('raw');if(!navigator.clipboard)throw Error('Clipboard unavailable. Download the JSON and source text instead.');await navigator.clipboard.writeText(body);result('Copied. Share privately with your recipe reviewer or paste into your family review inbox and attach the files.');});
-$('clear').onclick=()=>{if(busy||!confirm('Clear this scan? Export anything you want to keep first.'))return;pages=[];for(const id of ['contributor','raw','title','yield','ingredients','instructions','source','notes','family','story'])$(id).value='';$('queue').disabled=false;$('type').value='printed';renderPages();setStatus('');result('');};
+$('clear').onclick=()=>{if(busy||!confirm('Clear this scan? Export anything you want to keep first.'))return;pages=[];for(const id of ['contributor','raw','title','yield','ingredients','instructions','source','notes','family','story'])$(id).value='';if(globalThis.FamilyKitchen)$('contributor').value=FamilyKitchen.name;$('queue').disabled=false;$('type').value='printed';renderPages();setStatus('');result('');};
