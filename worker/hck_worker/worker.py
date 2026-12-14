@@ -27,11 +27,13 @@ from .client import AuthError, ClientError, JobClient, RedirectRefused
 from .engines.base import label
 from .preprocess import InputRejected, decode_image
 from .pipeline import process_image, process_native_pdf_page
-from .storage import DerivedStore, IntegrityError, OriginalStore, attempt_workspace, sha256_bytes
+from .storage import (DerivedStore, IntegrityError, OriginalStore, attempt_workspace, sha256_bytes,
+                       valid_page_id)
 
 log = logging.getLogger("hck_worker")
 
-RETRYABLE = {"timeout": True, "engine_unavailable": True, "hash_mismatch": True, "decode_failed": False, "too_large": False, "bad_crop": False, "bad_rotation": False, "unsupported_type": False}
+RETRYABLE = {"timeout": True, "engine_unavailable": True, "hash_mismatch": True, "decode_failed": False, "too_large": False, "bad_crop": False, "bad_rotation": False, "unsupported_type": False,
+            "bad_page_id": False}
 
 
 class Journal:
@@ -121,6 +123,9 @@ class Worker:
         cache: dict[str, bytes] = {}
         evidence, pages = [], []
         for page in job["pages"]:
+            if not valid_page_id(page.get("id")):
+                # Page ids become derived file names; reject anything outside [A-Za-z0-9_-] (#44).
+                raise InputRejected("bad_page_id")
             sid = page["sourceId"]
             if sid not in cache:
                 data = self.client.fetch_source(job["id"], sid, job["lease"])

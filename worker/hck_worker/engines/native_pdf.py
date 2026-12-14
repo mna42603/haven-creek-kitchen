@@ -49,11 +49,33 @@ def extract(pdf_bytes: bytes, min_chars: int = 8) -> list[NativePage]:
     return out
 
 
-def rasterize(pdf_bytes: bytes, index: int, dpi: int = 200) -> np.ndarray:
+def rasterize(pdf_bytes: bytes, index: int, dpi: int = 200, max_pixels: Optional[int] = None) -> np.ndarray:
+    """Render one page. Above the pixel limit images use, render at a lower dpi instead (#44)."""
+    import math
+
     import pymupdf
 
+    from ..preprocess import MAX_PIXELS
+
+    limit = MAX_PIXELS if max_pixels is None else max_pixels
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
-        pix = doc[index].get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+        page = doc[index]
+        # Check the page box before rendering so an oversized page cannot exhaust memory.
+        scale = dpi / 72.0
+        w_px = math.ceil(page.rect.width * scale)
+        h_px = math.ceil(page.rect.height * scale)
+        if w_px * h_px > limit:
+            if page.rect.width * page.rect.height > limit:
+                # Even 72 dpi would exceed the limit.
+                from ..preprocess import InputRejected
+
+                raise InputRejected("too_large")
+            dpi = max(1, int(dpi * math.sqrt(limit / (w_px * h_px)) * 0.99))
+        pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+        if pix.width * pix.height > limit:
+            from ..preprocess import InputRejected
+
+            raise InputRejected("too_large")
         return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3).copy()
 
 

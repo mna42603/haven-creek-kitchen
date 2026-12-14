@@ -207,7 +207,7 @@ def main():
             print(name, results[name]["ms"], "ms", {k: v for k, v in results[name]["score"].items() if k != "details"}, flush=True)
     meta.update({
         "config": args.config,
-        "machine": os.environ.get("HCK_EVAL_MACHINE", platform.node() or "unknown"),
+        "machine": os.environ.get("HCK_EVAL_MACHINE") or "unspecified",
         "platform": platform.platform(),
         "python": platform.python_version(),
         "cpu_count": os.cpu_count(),
