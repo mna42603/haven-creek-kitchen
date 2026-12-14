@@ -45,9 +45,15 @@ def check_paddle(record: dict) -> int:
 
 
 def check_ollama(record: dict, model: str) -> int:
+    """Check the blobs the local manifest references against the recorded blob digests.
+
+    The manifest file itself is parsed, not hashed: its bytes can differ between
+    machines (reported on the Windows desktop) while the model ID and blobs match.
+    """
     if model not in record:
         print(f"ollama {model}: no recorded digest; refusing to use an unpinned model")
         return 2
+    expected = dict(record[model]["blobs"])
     name, _, tag = model.partition(":")
     tag = tag or "latest"
     root = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
@@ -55,10 +61,33 @@ def check_ollama(record: dict, model: str) -> int:
     if not manifest.is_file():
         print(f"ollama {model}: manifest missing")
         return 1
-    if sha256_file(manifest) != record[model]:
-        print(f"ollama {model}: digest mismatch")
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        listed = [data["config"]] + list(data.get("layers", []))
+        found = {}
+        for item in listed:
+            algo, _, dg = str(item["digest"]).partition(":")
+            if algo != "sha256" or len(dg) != 64 or any(c not in "0123456789abcdef" for c in dg):
+                raise ValueError("unexpected digest format")
+            found[str(item["mediaType"])] = dg
+    except (ValueError, KeyError, TypeError, UnicodeError):
+        print(f"ollama {model}: manifest unreadable")
         return 1
-    print(f"ollama {model} digest: ok")
+    if found != expected:
+        print(f"ollama {model}: manifest lists different blobs than recorded")
+        return 1
+    bad = 0
+    for media, dg in sorted(expected.items()):
+        blob = root / "blobs" / f"sha256-{dg}"
+        if not blob.is_file():
+            print(f"ollama {model}: blob missing ({media})")
+            bad += 1
+        elif sha256_file(blob) != dg:
+            print(f"ollama {model}: blob digest mismatch ({media})")
+            bad += 1
+    if bad:
+        return 1
+    print(f"ollama {model} blob digests: ok")
     return 0
 
 

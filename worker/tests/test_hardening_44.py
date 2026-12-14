@@ -137,7 +137,8 @@ def test_setup_script_uses_pinned_pip_and_hash_locked_requirements():
 
 def test_recorded_model_digests_are_sha256():
     rec = json.loads((WORKER / "setup" / "model-digests.json").read_text())
-    digests = [d for files in rec["paddle"].values() for d in files.values()] + list(rec["ollama"].values())
+    digests = [d for files in rec["paddle"].values() for d in files.values()]
+    digests += [d for m in rec["ollama"].values() for d in m["blobs"].values()]
     assert digests and all(re.fullmatch(r"[0-9a-f]{64}", d) for d in digests)
     assert "qwen3-vl:2b-instruct" in rec["ollama"]
 
@@ -167,11 +168,41 @@ def test_model_digest_check_detects_mismatch_and_missing(tmp_path, monkeypatch):
     models = tmp_path / "ollama"
     man = models / "manifests" / "registry.ollama.ai" / "library" / "qwen3-vl" / "2b-instruct"
     man.parent.mkdir(parents=True)
-    man.write_bytes(b"manifest")
-    digests.write_text(json.dumps({"paddle": {}, "ollama": {"qwen3-vl:2b-instruct": hashlib.sha256(b"manifest").hexdigest()}}))
+    blobs = models / "blobs"
+    blobs.mkdir()
+    cfg, weights = b'{"config": 1}', b"model weights"
+    cfg_d, w_d = hashlib.sha256(cfg).hexdigest(), hashlib.sha256(weights).hexdigest()
+    (blobs / f"sha256-{cfg_d}").write_bytes(cfg)
+    (blobs / f"sha256-{w_d}").write_bytes(weights)
+
+    def manifest(extra=b""):
+        body = json.dumps({"schemaVersion": 2,
+                           "config": {"mediaType": "config", "digest": f"sha256:{cfg_d}"},
+                           "layers": [{"mediaType": "model", "digest": f"sha256:{w_d}"}]})
+        return body.encode() + extra
+
+    man.write_bytes(manifest())
+    digests.write_text(json.dumps({"paddle": {}, "ollama": {"qwen3-vl:2b-instruct": {
+        "blobs": {"config": cfg_d, "model": w_d}}}}))
     monkeypatch.setenv("OLLAMA_MODELS", str(models))
     assert mod.main(["ollama", "--digests", str(digests)]) == 0
-    man.write_bytes(b"other manifest")
+    # Same manifest content, different file bytes (as reported on the Windows desktop): still ok.
+    man.write_bytes(manifest(b"\r\n"))
+    assert mod.main(["ollama", "--digests", str(digests)]) == 0
+    # Tampered blob.
+    (blobs / f"sha256-{w_d}").write_bytes(b"tampered weights")
+    assert mod.main(["ollama", "--digests", str(digests)]) == 1
+    (blobs / f"sha256-{w_d}").write_bytes(weights)
+    # Missing blob.
+    (blobs / f"sha256-{w_d}").unlink()
+    assert mod.main(["ollama", "--digests", str(digests)]) == 1
+    (blobs / f"sha256-{w_d}").write_bytes(weights)
+    # Manifest that lists a different blob.
+    other = hashlib.sha256(b"other").hexdigest()
+    man.write_text(json.dumps({"config": {"mediaType": "config", "digest": f"sha256:{cfg_d}"},
+                               "layers": [{"mediaType": "model", "digest": f"sha256:{other}"}]}))
+    assert mod.main(["ollama", "--digests", str(digests)]) == 1
+    man.write_bytes(b"not json")
     assert mod.main(["ollama", "--digests", str(digests)]) == 1
     assert mod.main(["ollama", "--model", "unknown:tag", "--digests", str(digests)]) == 2
 
