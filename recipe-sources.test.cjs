@@ -37,9 +37,16 @@ async function test(){
 test().catch(e=>{console.error(e);process.exitCode=1});
 
 const printTools=vm.runInNewContext(scanner.slice(scanner.indexOf('function markPrint'),scanner.indexOf('async function printedText'))+
- scanner.slice(scanner.indexOf('function splitText'),scanner.indexOf("$('split').onclick"))+'\n({markPrint,splitText})',
+ scanner.slice(scanner.indexOf('function splitText'),scanner.indexOf("$('split').onclick"))+'\n({markPrint,splitText,clearPrint})',
  {lines:text=>text.split('\n')});
 const printed=printTools.splitText(printTools.markPrint('Cake\nlngredients\nl cup flour\n112 cup sugar\n2 eggs\nDirections\nStir.'));
 assert.equal(printed.ingredients.join('\n'),'[check l] cup flour\n[check 112] cup sugar\n2 eggs');
 assert.equal(printed.instructions[0],'Stir.');
 assert.equal(printTools.markPrint('1/2 cup flour'),'1/2 cup flour');
+assert.equal(printTools.clearPrint(' . . _ . _ ; _ .. S_ gar _ 31 l_ . . ___ '),false);
+assert.equal(printTools.clearPrint('Pie\nIngredients\n1/2 cup sugar\nDirections\nMix.'),true);
+const parsed=printTools.splitText('Farm / Recipe Collection\nBread\nServes 2 | Oven: 350°F\nIngredients\n1 cup flour\nDirections\nBake.\nNotes\nCool first.');
+assert.equal(parsed.title,'Bread');
+assert.equal(parsed.yield,'Serves 2');
+assert.equal(parsed.notes.join(' '),'Oven: 350°F Cool first.');
+assert.equal(parsed.instructions.join(' '),'Bake.');

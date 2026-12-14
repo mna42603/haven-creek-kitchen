@@ -25,6 +25,13 @@ function markPrint(text){
    amount=>/^[lI]$|[lI]|\d[1][2348]$|^[123][248]$/i.test(amount)?'[check '+amount+']':amount)
  ).join('\n');
 }
+function clearPrint(text){
+ const chars=text.replace(/\s/g,'');
+ const count=pattern=>(chars.match(pattern)||[]).length;
+ if(!chars.length||count(/[_�]/g)>chars.length*.012||count(/[\p{L}\d]/gu)<chars.length*.66)return false;
+ const mixed=text.match(/\p{L}\d+\p{L}/gu)||[];
+ return mixed.length<Math.max(2,text.length/170);
+}
 async function printedText(file){
  const img=new Image(),url=URL.createObjectURL(file);
  try{
@@ -39,7 +46,7 @@ async function printedText(file){
   ctx.drawImage(img,0,0,canvas.width,canvas.height);
   const page=ctx.getImageData(0,0,canvas.width,canvas.height);
   canvas.width=canvas.height=1;
-  const worker=new Worker('printed-reader.js?v=1');
+  const worker=new Worker('printed-reader.js?v=2');
   let timer;
   try{
    return await new Promise((resolve,reject)=>{
@@ -69,7 +76,9 @@ async function addFiles(input){
     if(type.startsWith('image/')){
      setStatus('Reading printed page '+pages.length+' on this device…');
      try{
-      text=markPrint(await printedText(source));
+      const draft=await printedText(source);
+      if(!clearPrint(draft))throw Error('Too many characters were unclear. The photo is attached here for comparison. Try separate close-ups of ingredients and directions, or choose a text file.');
+      text=markPrint(draft);
       if(text.includes('[check '))messages.push('Uncertain amounts marked [check]. Compare them with the photo, then correct the text.');
       messages.push('Page '+pages.length+' read. Check the text below, especially fractions, quantities and temperatures.');
      }catch(error){messages.push(file.name+' attached. '+error.message);continue;}
@@ -84,8 +93,37 @@ async function addFiles(input){
  }
 }
 for(const id of ['camera','gallery'])$(id).onchange=e=>addFiles(e.target);
-function splitText(text){const rows=lines(text),out={title:'',ingredients:[],instructions:[]};let section=null;for(const row of rows){if(/^ingredients\s*:?$/i.test(row)){section='ingredients';continue;}if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';continue;}if(/^(notes|nutrition|tips|serving suggestions)\s*:?$/i.test(row)){section=null;continue;}if(section)out[section].push(row);else if(!out.title)out.title=row;}return out;}
-$('split').onclick=()=>{const p=splitText(value('raw'));if(!p.title&&!p.ingredients.length&&!p.instructions.length){setStatus('No text yet. Check the photo message above or paste the recipe.');return;}if(['title','ingredients','instructions'].some(id=>value(id))&&!confirm('Replace the currently entered fields with suggestions from the source?'))return;if(p.title)$('title').value=p.title;if(p.ingredients.length)$('ingredients').value=p.ingredients.join('\n');if(p.instructions.length)$('instructions').value=p.instructions.join('\n');setStatus('Suggestions filled where recognizable. Unrecognized sections must be entered manually.');};
+function splitText(text){
+ const rows=lines(text),out={title:'',yield:'',ingredients:[],instructions:[],notes:[]};
+ let section=null;
+ for(const row of rows){
+  if(/^(?:.+\s+\/\s+)?recipe collection$/i.test(row))continue;
+  if(/^ingredients\s*:?$/i.test(row)){section='ingredients';continue;}
+  if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';continue;}
+  if(/^(notes|tips|serving suggestions)\s*:?$/i.test(row)){section='notes';continue;}
+  if(/^nutrition\s*:?$/i.test(row)){section=null;continue;}
+  if(!section&&/^(serves|yield|makes)\b/i.test(row)){
+   const [amount,...info]=row.split(/\s*\|\s*/);
+   out.yield=amount;
+   if(info.length)out.notes.push(info.join(' | '));
+   continue;
+  }
+  if(section)out[section].push(row);
+  else if(!out.title)out.title=row;
+ }
+ return out;
+}
+$('split').onclick=()=>{
+ const raw=value('raw');
+ if(!raw){$('raw').focus();return;}
+ if(!clearPrint(raw)){setStatus('Too much unreadable text. Check the original before filling the recipe.');return;}
+ const p=splitText(raw);
+ const fields={title:p.title,yield:p.yield,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
+ const changes=Object.keys(fields).filter(k=>fields[k]);
+ if(changes.some(id=>value(id)&&fields[id]!==value(id))&&!confirm('Replace the currently entered fields with suggestions from the source?'))return;
+ for(const id of changes)$(id).value=fields[id];
+ setStatus('Check the suggestions against the original, especially amounts, temperatures and page references.');
+};
 function checkAmounts(){
  if(/\[check /i.test(value('ingredients')+' '+value('instructions')))throw Error('Correct the amounts marked [check] in the recipe fields first.');
 }
