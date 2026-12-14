@@ -1,3 +1,4 @@
+<!-- CI probe: this pull request changes no worker file and is not for merge. -->
 # Family recipe capture and review
 
 [Coordination tracker](https://github.com/mna42603/haven-creek-kitchen/issues/19) · [Contributor instructions](../AGENTS.md) · [Existing private service](../family/README.md)
