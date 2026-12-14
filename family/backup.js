@@ -130,13 +130,34 @@ function fileIds(path){
   return ids
 }
 
-// stat() of /proc/<pid>/fd/<n> follows the open file, including across a bind mount.
-// Any unreadable descriptor directory or link is unknown. Mode, owner, and
-// group cannot prove a process is not holding the file: a descriptor survives
-// chmod, an ACL or capability can allow an open the mode bits hide, and the
-// wal or shm file can be writable while the main file is not. Root without
-// CAP_SYS_PTRACE, which is the container default, cannot read other processes'
-// descriptor directories, so the check refuses unless it can read all of them.
+const ROOT_REQUIRED='Process information is unreadable, so it is unknown whether the service is running. Run as root with ptrace capability (e.g. plain sudo on the host), or pass --service-stopped only after a real stop.'
+const denied=code=>code==='EACCES' || code==='EPERM'
+const gone=code=>code==='ENOENT' || code==='ESRCH'
+
+// stat() of a /proc fd entry follows the open file, including across a bind mount.
+// A thread can keep its own descriptor table after unshare(CLONE_FILES), so the
+// scan covers /proc/<pid>/fd and /proc/<pid>/task/<tid>/fd. One unreadable
+// directory or link marks that process unknown. A process that vanishes
+// (ENOENT or ESRCH) is not a holder.
+function scanFdDirectory(fdDir,pid,targets,holders,unknown){
+  if(holders.includes(pid)) return
+  let fds
+  try{fds=readdirSync(fdDir)}catch(err){
+    if(denied(err.code)) unknown.add(pid)
+    else if(!gone(err.code)) throw err
+    return
+  }
+  for(const fd of fds){
+    try{
+      const st=statSync(join(fdDir,fd))
+      if(targets.has(st.dev+':'+st.ino)){holders.push(pid);return}
+    }catch(err){
+      if(denied(err.code)){unknown.add(pid);return}
+      if(!gone(err.code)) throw err
+    }
+  }
+}
+
 export function databaseHolders(dbPath, procRoot='/proc'){
   const targets=fileIds(dbPath)
   if(!existsSync(dbPath)) return {holders:[],unknown:false}
@@ -147,25 +168,20 @@ export function databaseHolders(dbPath, procRoot='/proc'){
   }
   const holders=[]
   const unknown=new Set()
-  const denied=code=>code==='EACCES' || code==='EPERM'
-  const gone=code=>code==='ENOENT' || code==='ESRCH'
   for(const pid of pids){
     if(!/^\d+$/.test(pid) || pid===String(process.pid)) continue
-    const fdDir=join(procRoot,pid,'fd')
-    let fds
-    try{fds=readdirSync(fdDir)}catch(err){
+    scanFdDirectory(join(procRoot,pid,'fd'),pid,targets,holders,unknown)
+    const taskRoot=join(procRoot,pid,'task')
+    let tasks
+    try{tasks=readdirSync(taskRoot)}catch(err){
       if(denied(err.code)) unknown.add(pid)
       else if(!gone(err.code)) throw err
       continue
     }
-    for(const fd of fds){
-      try{
-        const st=statSync(join(fdDir,fd))
-        if(targets.has(st.dev+':'+st.ino)){holders.push(pid);break}
-      }catch(err){
-        if(denied(err.code)){unknown.add(pid);break}
-        if(!gone(err.code)) throw err
-      }
+    for(const tid of tasks){
+      if(!/^\d+$/.test(tid)) continue
+      scanFdDirectory(join(taskRoot,tid,'fd'),pid,targets,holders,unknown)
+      if(holders.includes(pid)) break
     }
   }
   return {holders,unknown:unknown.size>0}
@@ -182,12 +198,13 @@ function activeLease(dbPath){
 
 export function assertServiceQuiet(dirs,{serviceStopped=false,procRoot='/proc'}={}){
   if(serviceStopped) return
+  if(typeof process.geteuid==='function' && process.geteuid()!==0) throw Error(ROOT_REQUIRED)
   const dbPath=join(dirs.data,'kitchen.sqlite')
   if(!existsSync(dbPath)) return
   const scan=databaseHolders(dbPath,procRoot)
   if(scan.holders.length) throw Error('The service still has the database open (pid '+scan.holders.join(', ')+'). Stop it, or pass --service-stopped only after it has stopped.')
   if(activeLease(dbPath)) throw Error('A recognition lease is still active. Stop leasing and wait for it to expire, or pass --service-stopped only after the service has stopped.')
-  if(scan.unknown) throw Error('Process information is unreadable, so it is unknown whether the service is running. Run as root with ptrace capability (e.g. plain sudo on the host), or pass --service-stopped only after a real stop.')
+  if(scan.unknown) throw Error(ROOT_REQUIRED)
 }
 
 export function chownCommand(dirs,uid,gid){
