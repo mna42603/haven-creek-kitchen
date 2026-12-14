@@ -12,7 +12,7 @@ permissions:
   contents: read
 concurrency:
   group: worker-tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
     name: changes
@@ -41,7 +41,7 @@ jobs:
           fi
           printf '%s' "$BASE_SHA" | grep -Eq '^[0-9a-f]{40}$'
           git cat-file -e "$BASE_SHA^{commit}" || git fetch --no-tags origin "$BASE_SHA"
-          git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/changed.txt"
+          git diff --name-only --no-renames "$BASE_SHA" HEAD > "$RUNNER_TEMP/changed.txt"
           echo "Changed paths:"
           cat "$RUNNER_TEMP/changed.txt"
           if grep -E '^(worker/|\.github/workflows/worker-tests\.yml$)' "$RUNNER_TEMP/changed.txt"; then
@@ -86,16 +86,17 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           TESTS_RESULT: ${{ needs.worker-tests.result }}
+          RUN: ${{ needs.changes.outputs.run }}
         run: |
           set -euo pipefail
           echo "changes=$CHANGES_RESULT"
           echo "worker-tests=$TESTS_RESULT"
-          if [ "$CHANGES_RESULT" != "success" ]; then
-            echo "The changes job must succeed."
-            exit 1
-          fi
-          if [ "$TESTS_RESULT" = "success" ] || [ "$TESTS_RESULT" = "skipped" ]; then
+          echo "run=$RUN"
+          if [ "$CHANGES_RESULT" = "success" ] && [ "$RUN" = "true" ] && [ "$TESTS_RESULT" = "success" ]; then
             exit 0
           fi
-          echo "The matrix must pass, or be skipped because nothing relevant changed."
+          if [ "$CHANGES_RESULT" = "success" ] && [ "$RUN" = "false" ] && [ "$TESTS_RESULT" = "skipped" ]; then
+            exit 0
+          fi
+          echo "The matrix must pass when it was requested, and be skipped only when it was not."
           exit 1
