@@ -51,7 +51,7 @@ Run a single Node 24 process on a private server behind an HTTPS reverse proxy. 
 
 ## Optional container deployment
 
-Use a clean checkout on the host. Keep the real settings file outside the build context and readable by container UID 1000 only. Set database to /data/kitchen.sqlite and port to 3080. The named volume holds plans, membership and credits. Back it up before updates. Never run compose down with the volumes flag.
+Use a clean checkout on the host. Keep the real settings file outside the build context and readable by container UID 1000 only. Set database to /data/kitchen.sqlite and port to 3080. Named volumes hold the database, originals and manifests. Back them up before updates. Never run compose down with the volumes flag. Install, backup, restore, upgrade, rollback and uninstall for the Synology are in [docs/synology-family-service.md](../docs/synology-family-service.md). Do not publish host ports 80, 443, 5000 or 5001, and do not use host networking or privileged mode.
 
 From the checkout root run the following with the real private path.
 

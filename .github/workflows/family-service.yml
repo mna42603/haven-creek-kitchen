@@ -1,0 +1,28 @@
+name: Family service
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install family dependencies
+        run: npm ci --omit=dev --ignore-scripts
+        working-directory: family
+      - name: Baseline and staging tests
+        run: |
+          set -euo pipefail
+          for suite in ingredients.test.cjs meal-choices.test.cjs recipe-sources.test.cjs family-photos.test.cjs responsive.test.cjs
+          do
+            node "$suite"
+          done
+          node planner-audit.cjs > /tmp/kitchen-planner-audit.json
+          node --test family/test.js family/staging.test.js
