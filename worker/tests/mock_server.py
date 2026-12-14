@@ -64,8 +64,16 @@ class MockJobServer:
                     self.send_header("Content-Type", ctype)
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.end_headers()
+                    self.wfile.write(body)
+                except (ConnectionError, TimeoutError):
+                    # The client can close or reset the connection once it has the
+                    # status and headers (HTTPError on 401), before the body is
+                    # written: BrokenPipeError / ConnectionResetError on POSIX,
+                    # WinError 10053/10054 on Windows. The request is already
+                    # recorded above, so just drop the unsent response (#54).
+                    self.close_connection = True
 
             def _auth(self):
                 h = self.headers.get("Authorization", "")
