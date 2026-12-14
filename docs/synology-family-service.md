@@ -1,12 +1,12 @@
 # Private family service on Synology
 
-Offline runbook for the Haven Creek family service on a Synology DS425+ (Intel J4125, 4 cores) using Container Manager. The public cookbook on GitHub Pages stays separate. This document does not install or change a NAS.
+Offline runbook for the Haven Creek family service on a Synology NAS on DSM 7.2 with Container Manager. Tested resource caps are 1 CPU and 512 MB. The public cookbook on GitHub Pages stays separate. This document does not install or change a NAS.
 
 Do not install or change the NAS before Friday 18 Dec 2026. Another event uses the same NAS on Thursday 17 Dec 2026. After that date, any NAS change needs the owner's approval. No production cutover is authorized by this runbook.
 
 ## What the container is
 
-`family/compose.yaml` starts one service on a bridge network. It is not host networking and not privileged. It drops all capabilities, runs read-only as a non-root user, restarts unless stopped, and limits itself to 1 CPU and 512 MB so other containers keep the rest of the J4125.
+`family/compose.yaml` starts one service on a bridge network. It is not host networking and not privileged. It drops all capabilities, runs read-only as a non-root user, restarts unless stopped, and limits itself to 1 CPU and 512 MB so other containers keep the rest of the NAS.
 
 The published port defaults to `127.0.0.1:3080` and is set with `KITCHEN_PUBLISH`. Do not use host ports 80, 443, 5000, or 5001. DSM and other services already use those. Inside the container the process listens on 3080 because the container has its own network namespace. That is not a host bind on 3080 unless `KITCHEN_PUBLISH` says so.
 
@@ -48,7 +48,7 @@ Collect these before any install. Do not put the values in git, issues, pull req
 | SMTP reachability from the NAS: host, port, and TLS mode | The process checks SMTP at startup. No mailbox password belongs in git. Use a dedicated mailbox. |
 | First owner account: display name and email, held privately, and whether that person is the only admin | The first member of the first household is the owner. Admin still requires the matching configured id and email. |
 | Backup target share, free space, and who holds the backup passphrase | The passphrase is at least 12 characters, lives only in the operator's environment, and is not written next to the backup. |
-| Container Manager compose version and installed memory | Limits assume a 4-core J4125 and leave 512 MB for this service. |
+| Container Manager compose version and installed memory | Tested caps are 1 CPU and 512 MB on DSM 7.2 so the service can share the NAS. |
 | Outbound firewall for the SMTP port | The container needs no inbound port of its own. Only the proxy on the NAS connects to the loopback port. |
 | NAS clock timezone | PIN expiry and lease expiry are based on that clock. |
 | How many encrypted backups to keep, and whether deleting originals is allowed | Restore checks every checksum before the new volume is trusted. |
@@ -84,7 +84,7 @@ Confirm delivery to that one mailbox before adding anyone else. Adding a person 
 
 ## Backup
 
-Stop the service before a backup. `docker compose -f family/compose.yaml stop` ends leasing and closes SQLite. The backup command then checkpoints and copies that closed database. Copying it while the process is still running can fail the archive check, so do not back up a live file. The archive includes the database, originals, manifests, the capture directory (including partial uploads), and the private config. The format is `HCKB`, version 1, scrypt (N=16384, r=8, p=1) and AES-256-GCM. A wrong passphrase fails authentication and does not write into the destination.
+Stop the service before a backup. `docker compose -f family/compose.yaml stop` ends leasing and closes SQLite. `node family/backup.js backup` then refuses to run if that database is still open or a recognition lease is still active. Pass `--service-stopped` only after the stop has finished. The command checkpoints and copies that closed database. The archive includes the database, originals, manifests, the capture directory (including partial uploads), and the private config. The format is `HCKB`, version 1, scrypt (N=16384, r=8, p=1) and AES-256-GCM. A wrong passphrase fails authentication and does not write into the destination.
 
 Take a backup before every upgrade. Choose a new file name each time. Do not reuse a name. The command refuses to overwrite.
 
@@ -116,8 +116,8 @@ Restore only into empty directories. The command refuses a directory that alread
 1. `docker compose -f family/compose.yaml stop`. Do not use `down -v`.
 2. Move the current data, originals, manifests, captures, and config directory aside. They are the rollback copy if the restore is wrong. Keep partial capture files with that copy.
 3. Create five empty directories and `chown` them to the container UID/GID.
-4. Run `node family/backup.js restore` as the operator who can `chown`, with `--archive` and the five empty paths. Restore writes each file mode 0600, owned by that user. It also needs free space in the system temporary directory of about twice the archive size while it decrypts and checks the copy, and it removes those temporary files before it returns.
-5. `chown -R` the five restored paths to `KITCHEN_UID:KITCHEN_GID` (1000:1000 unless the image was built with other ids) before the next start. The container runs as that user and cannot read a root-owned database.
+4. Run `node family/backup.js restore` with `--archive` and the five empty paths. Set `KITCHEN_UID` and `KITCHEN_GID` to the container user (1000:1000 unless the image was built with other ids). The command prints `chown -R <uid>:<gid>` for the five paths. Run as that user, or as root, and it checks the ownership. Otherwise it exits non-zero and prints the same command. Restore writes each file mode 0600. It also needs free space in the system temporary directory of about twice the archive size while it decrypts and checks the copy, and it removes those temporary files before it returns.
+5. If the printed chown has not been applied, run it before the next start. The container cannot read a database owned by another user.
 6. Compare the restore JSON to the inventory saved with the backup. Counts and hashes must match, including every capture file and the schema hash.
 7. If the restored config's `database` path does not match the new mount, edit that private file before start. A same-path restore needs no edit.
 8. Start the image that matches the backup. Confirm a household plan and confirm another household cannot read it.

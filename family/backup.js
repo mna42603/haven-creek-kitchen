@@ -1,5 +1,6 @@
 import {createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync} from 'node:crypto'
-import {closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import {closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readlinkSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {basename, dirname, join, resolve, sep} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
@@ -118,8 +119,74 @@ function contained(root,rel){
   return abs
 }
 
-export function createBackup({dirs,dest,passphrase}){
-  // Stop the service first. A live SQLite file can change between the two reads and fail this check.
+function databaseHolders(dbPath){
+  let target
+  try{target=realpathSync(dbPath)}catch{return []}
+  let pids
+  try{pids=readdirSync('/proc').filter(name=>/^\d+$/.test(name))}catch{return null}
+  const holders=[]
+  for(const pid of pids){
+    if(pid===String(process.pid)) continue
+    let fds
+    try{fds=readdirSync('/proc/'+pid+'/fd')}catch{continue}
+    for(const fd of fds){
+      let link
+      try{link=readlinkSync('/proc/'+pid+'/fd/'+fd)}catch{continue}
+      let same=link===target
+      if(!same){try{same=realpathSync(link)===target}catch{same=false}}
+      if(same){holders.push(pid);break}
+    }
+  }
+  return holders
+}
+
+function activeLease(dbPath){
+  const db=new DatabaseSync(dbPath,{readOnly:true})
+  try{
+    const table=db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='capture_jobs'").get()
+    if(!table) return false
+    return !!db.prepare("SELECT 1 FROM capture_jobs WHERE state='leased' AND expires>?").get(Date.now())
+  }finally{db.close()}
+}
+
+export function assertServiceQuiet(dirs,{serviceStopped=false}={}){
+  if(serviceStopped) return
+  const dbPath=join(dirs.data,'kitchen.sqlite')
+  if(!existsSync(dbPath)) return
+  const holders=databaseHolders(dbPath)
+  if(holders===null) throw Error('Cannot check whether the service is running. Stop it and pass --service-stopped.')
+  if(holders.length) throw Error('The service still has the database open (pid '+holders.join(', ')+'). Stop it, or pass --service-stopped only after it has stopped.')
+  if(activeLease(dbPath)) throw Error('A recognition lease is still active. Stop leasing and wait for it to expire, or pass --service-stopped only after the service has stopped.')
+}
+
+export function chownCommand(dirs,uid,gid){
+  return 'chown -R '+uid+':'+gid+' '+VOLUME_KEYS.map(key=>dirs[key]).join(' ')
+}
+
+function mismatches(dirs,uid,gid){
+  const bad=[]
+  for(const key of VOLUME_KEYS){
+    const dir=dirs[key]
+    const own=path=>statSync(path).uid===uid && statSync(path).gid===gid
+    if(!own(dir)) bad.push(dir)
+    for(const file of walk(dir,key+'/')) if(!own(file.abs)) bad.push(file.abs)
+  }
+  return bad
+}
+
+export function enforceOwnership(dirs,uid,gid){
+  const command=chownCommand(dirs,uid,gid)
+  const euid=typeof process.getuid==='function'?process.getuid():uid
+  if(euid===0 && mismatches(dirs,uid,gid).length){
+    const result=spawnSync('chown',['-R',uid+':'+gid,...VOLUME_KEYS.map(key=>dirs[key])],{encoding:'utf8'})
+    if(result.status!==0) throw Error((result.stderr||'chown failed')+'\nRun: '+command)
+  }
+  if(mismatches(dirs,uid,gid).length) throw Error('Restored paths are not owned by '+uid+':'+gid+'. Run: '+command)
+  return command
+}
+
+export function createBackup({dirs,dest,passphrase,serviceStopped=false}){
+  assertServiceQuiet(dirs,{serviceStopped})
   if(existsSync(dest)) throw Error('Backup destination already exists')
   mkdirSync(dirname(dest),{recursive:true,mode:0o700})
   checkpoint(join(dirs.data,'kitchen.sqlite'))
@@ -220,7 +287,7 @@ function decryptArchive(archive,passphrase){
   return plainPath
 }
 
-export function restoreBackup({archive,dirs,passphrase}){
+export function restoreBackup({archive,dirs,passphrase,uid,gid}={}){
   for(const key of VOLUME_KEYS) mkdirSync(dirs[key],{recursive:true,mode:0o700})
   assertEmpty(dirs)
   const plainPath=decryptArchive(archive,passphrase)
@@ -279,6 +346,9 @@ export function restoreBackup({archive,dirs,passphrase}){
     }
     const restored=inventory(dirs)
     if(JSON.stringify(restored)!==JSON.stringify(header.inventory)) throw Error('Volume inventory does not match the backup')
+    const ownerUid=uid??(typeof process.getuid==='function'?process.getuid():1000)
+    const ownerGid=gid??(typeof process.getgid==='function'?process.getgid():ownerUid)
+    restored.chown=enforceOwnership(dirs,ownerUid,ownerGid)
     return restored
   }finally{
     rmSync(plainPath,{force:true})
@@ -292,9 +362,9 @@ function flag(argv){
     const arg=argv[i]
     if(!arg.startsWith('--')) throw Error('Unexpected argument')
     const key=arg.slice(2)
-    const value=argv[++i]
-    if(!value || value.startsWith('--')) throw Error('Missing value for --'+key)
-    out[key]=value
+    const value=argv[i+1]
+    if(!value || value.startsWith('--')) out[key]=true
+    else {out[key]=value;i++}
   }
   return out
 }
@@ -314,15 +384,19 @@ function main(){
       return
     }
     const passphrase=process.env.KITCHEN_BACKUP_PASSPHRASE
+    const uid=Number(process.env.KITCHEN_UID??1000)
+    const gid=Number(process.env.KITCHEN_GID??uid)
+    if(!Number.isInteger(uid) || !Number.isInteger(gid)) throw Error('KITCHEN_UID and KITCHEN_GID must be integers')
     if(command==='backup'){
       if(!args.out) throw Error('Missing --out')
-      const report=createBackup({dirs,dest:resolve(args.out),passphrase})
+      const report=createBackup({dirs,dest:resolve(args.out),passphrase,serviceStopped:args['service-stopped']===true})
       process.stdout.write(JSON.stringify({ok:true,...report})+'\n')
       return
     }
     if(command==='restore'){
       if(!args.archive) throw Error('Missing --archive')
-      const report=restoreBackup({archive:resolve(args.archive),dirs,passphrase})
+      const report=restoreBackup({archive:resolve(args.archive),dirs,passphrase,uid,gid})
+      process.stderr.write(report.chown+'\n')
       process.stdout.write(JSON.stringify({ok:true,...report})+'\n')
       return
     }
