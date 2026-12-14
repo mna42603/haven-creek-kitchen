@@ -7,7 +7,8 @@ import {pathToFileURL} from 'node:url'
 
 const MAGIC=Buffer.from('HCKB')
 const VERSION=1
-const PREFIXES=['data/','originals/','manifests/','config/']
+const VOLUME_KEYS=['data','originals','manifests','captures','config']
+const PREFIXES=VOLUME_KEYS.map(key=>key+'/')
 const TABLES=[['members','id'],['plans','space'],['drafts','recipe'],['credits','recipe']]
 const SCRYPT={N:16384,r:8,p:1,maxmem:64*1024*1024}
 
@@ -64,9 +65,9 @@ function tableReport(dbPath){
 }
 
 export function inventory(dirs){
-  for(const key of ['data','originals','manifests','config']) if(!dirs[key]) throw Error('Missing '+key+' directory')
+  for(const key of VOLUME_KEYS) if(!dirs[key]) throw Error('Missing '+key+' directory')
   const files=[]
-  for(const key of ['data','originals','manifests','config']){
+  for(const key of VOLUME_KEYS){
     for(const file of walk(dirs[key],key+'/')) files.push({path:file.rel,size:file.size,sha256:hashFile(file.abs)})
   }
   if(!files.some(file=>file.path==='data/kitchen.sqlite')) throw Error('Database missing from data directory')
@@ -88,7 +89,7 @@ export function inventory(dirs){
 }
 
 export function assertEmpty(dirs){
-  for(const key of ['data','originals','manifests','config']){
+  for(const key of VOLUME_KEYS){
     const dir=dirs[key]
     if(!dir) throw Error('Missing '+key+' directory')
     if(!existsSync(dir)) continue
@@ -122,7 +123,7 @@ export function createBackup({dirs,dest,passphrase}){
   mkdirSync(dirname(dest),{recursive:true,mode:0o700})
   checkpoint(join(dirs.data,'kitchen.sqlite'))
   const files=[]
-  for(const key of ['data','originals','manifests','config']){
+  for(const key of VOLUME_KEYS){
     for(const file of walk(dirs[key],key+'/')) files.push({...file,sha256:hashFile(file.abs)})
   }
   const report=inventory(dirs)
@@ -219,7 +220,7 @@ function decryptArchive(archive,passphrase){
 }
 
 export function restoreBackup({archive,dirs,passphrase}){
-  for(const key of ['data','originals','manifests','config']) mkdirSync(dirs[key],{recursive:true,mode:0o700})
+  for(const key of VOLUME_KEYS) mkdirSync(dirs[key],{recursive:true,mode:0o700})
   assertEmpty(dirs)
   const plainPath=decryptArchive(archive,passphrase)
   const stage=join(tmpdir(),'kitchen-stage-'+randomBytes(8).toString('hex'))
@@ -261,12 +262,7 @@ export function restoreBackup({archive,dirs,passphrase}){
         if(hash.digest('hex')!==file.sha256) throw Error('Backup entry hash mismatch')
       }
     }finally{closeSync(fd)}
-    const staged={
-      data:join(stage,'data'),
-      originals:join(stage,'originals'),
-      manifests:join(stage,'manifests'),
-      config:join(stage,'config')
-    }
+    const staged=Object.fromEntries(VOLUME_KEYS.map(key=>[key,join(stage,key)]))
     for(const key of Object.keys(staged)) mkdirSync(staged[key],{recursive:true,mode:0o700})
     const got=inventory(staged)
     if(JSON.stringify(got)!==JSON.stringify(header.inventory)) throw Error('Restored inventory does not match the backup')
@@ -303,8 +299,8 @@ function flag(argv){
 }
 
 function dirsFrom(args){
-  for(const key of ['data','originals','manifests','config']) if(!args[key]) throw Error('Missing --'+key)
-  return {data:resolve(args.data),originals:resolve(args.originals),manifests:resolve(args.manifests),config:resolve(args.config)}
+  for(const key of VOLUME_KEYS) if(!args[key]) throw Error('Missing --'+key)
+  return Object.fromEntries(VOLUME_KEYS.map(key=>[key,resolve(args[key])]))
 }
 
 function main(){

@@ -9,6 +9,7 @@ WORKDIR /app/family
 COPY family/package.json family/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY family/server.js family/start.js family/healthcheck.js family/backup.js family/login.js family/client.js family/login.html ./
+COPY family/captures/ ./captures/
 
 WORKDIR /app
 COPY *.html *.css *.js recipes-preview.json review-data.json ./
@@ -17,8 +18,8 @@ COPY assets/ assets/
 ARG IMAGE_REV=1
 RUN if [ "$APP_GID" != "1000" ]; then groupmod -o -g "$APP_GID" node; fi \
  && if [ "$APP_UID" != "1000" ]; then usermod -o -u "$APP_UID" -g node node; fi \
- && mkdir -p /data /originals /manifests \
- && chown -R node:node /data /originals /manifests
+ && mkdir -p /data /originals /manifests /captures \
+ && chown -R node:node /data /originals /manifests /captures
 
 ENV KITCHEN_CONFIG=/run/secrets/kitchen.json \
     KITCHEN_IMAGE_REV=${IMAGE_REV} \

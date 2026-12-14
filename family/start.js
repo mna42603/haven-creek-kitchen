@@ -8,6 +8,9 @@ const config=JSON.parse(readFileSync(process.env.KITCHEN_CONFIG,'utf8'))
 if(!config.origin?.startsWith('https://') || !config.database || !config.from) throw Error('Check kitchen settings')
 const rev=process.env.KITCHEN_IMAGE_REV || 'dev'
 console.log('kitchen-image-rev '+rev)
+// Both stay off unless the private config sets them. Never invent a workerToken here.
+console.log(config.captureDirectory ? 'kitchen-captures configured' : 'kitchen-captures off')
+console.log(typeof config.workerToken==='string' && config.workerToken.length>=32 ? 'kitchen-worker configured' : 'kitchen-worker off')
 const mail=createMail(config)
 await mail.verify()
 const port=config.port||3080

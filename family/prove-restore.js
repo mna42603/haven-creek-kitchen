@@ -25,7 +25,7 @@ function materialize(root,dest){
 }
 
 function layout(root){
-  const dirs={data:join(root,'data'),originals:join(root,'originals'),manifests:join(root,'manifests'),config:join(root,'config')}
+  const dirs={data:join(root,'data'),originals:join(root,'originals'),manifests:join(root,'manifests'),captures:join(root,'captures'),config:join(root,'config')}
   for(const dir of Object.values(dirs)) mkdirSync(dir,{recursive:true,mode:0o700})
   return dirs
 }
@@ -146,6 +146,18 @@ async function login(port,mail,id){
   return {boot,post:(path,data)=>call(port,path,{guard:boot.guard,...data},cookie),get:path=>call(port,path,null,cookie)}
 }
 
+function writeCaptures(dirs){
+  const committed='synthetic capture\n1/2 cup oats\n'
+  const partial='synthetic partial upload\n'
+  const id='11111111-1111-4111-8111-111111111111'
+  writeFileSync(join(dirs.captures,id),committed,{mode:0o600})
+  writeFileSync(join(dirs.captures,id+'.part'),partial,{mode:0o600})
+  return {
+    [id]:createHash('sha256').update(committed).digest('hex'),
+    [id+'.part']:createHash('sha256').update(partial).digest('hex')
+  }
+}
+
 function writeOriginals(dirs){
   const body='synthetic card front\n1/2 cup oats\n'
   const file=join(dirs.originals,'h1','s1.txt')
@@ -220,10 +232,12 @@ export async function proveRestore({passphrase=process.env.KITCHEN_BACKUP_PASSPH
     if(!first.logs.includes('kitchen-mail log')) throw Error('Entrypoint did not use the local mail log')
     const expected=await seed(port,mail)
     const original=writeOriginals(dirs)
+    const captures=writeCaptures(dirs)
+    if(!first.logs.includes('kitchen-captures off') || !first.logs.includes('kitchen-worker off')) throw Error('Capture storage or the worker was enabled')
     await stopServer(first)
     const archive=join(work,'kitchen.hckb')
     const backed=runCli(checkout,[
-      'backup','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--config',dirs.config,'--out',archive
+      'backup','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--out',archive
     ],passphrase)
     for(const dir of Object.values(dirs)){
       rmSync(dir,{recursive:true,force:true})
@@ -231,10 +245,11 @@ export async function proveRestore({passphrase=process.env.KITCHEN_BACKUP_PASSPH
     }
     for(const dir of Object.values(dirs)) if(readdirSync(dir).length) throw Error('Volume was not empty before restore')
     const restored=runCli(checkout,[
-      'restore','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--config',dirs.config,'--archive',archive
+      'restore','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--archive',archive
     ],passphrase)
     if(JSON.stringify({counts:backed.counts,hashes:backed.hashes})!==JSON.stringify({counts:restored.counts,hashes:restored.hashes})) throw Error('Restore counts or hashes differ')
     if(restored.hashes.files['originals/h1/s1.txt']!==original) throw Error('Original hash mismatch')
+    for(const [name,sha] of Object.entries(captures)) if(restored.hashes.files['captures/'+name]!==sha) throw Error('Capture hash mismatch')
     const second=startServer(checkout,configPath,'1')
     children.push(second)
     await waitFor(second,'kitchen-image-rev 1')

@@ -36,6 +36,7 @@ services:
       - ${KITCHEN_DATA_VOLUME:-kitchen_data}:/data
       - ${KITCHEN_ORIGINALS_VOLUME:-kitchen_originals}:/originals
       - ${KITCHEN_MANIFESTS_VOLUME:-kitchen_manifests}:/manifests
+      - ${KITCHEN_CAPTURE_VOLUME:-kitchen_captures}:/captures
       - type: bind
         source: ${KITCHEN_CONFIG:?Set the absolute path to the private configuration file}
         target: /run/secrets/kitchen.json
@@ -65,3 +66,4 @@ volumes:
   kitchen_data:
   kitchen_originals:
   kitchen_manifests:
+  kitchen_captures:
