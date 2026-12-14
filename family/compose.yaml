@@ -1,0 +1,20 @@
+services:
+  kitchen:
+    build:
+      context: ..
+      dockerfile: family/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    environment:
+      KITCHEN_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:3080:3080"
+    volumes:
+      - kitchen_data:/data
+      - "${KITCHEN_CONFIG:?Set the absolute path to your private configuration}:/run/secrets/kitchen.json:ro"
+volumes:
+  kitchen_data:

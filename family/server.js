@@ -8,9 +8,9 @@ const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('hex')
 const minute = 60000
-const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
+const types = {'.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
-const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|review-home|review|print|family\/client|family\/login)\.js)$/
+const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|review-home|review|print|family\/client|family\/login)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
   const week=w=>record(w)&&Array.isArray(w.plan)&&w.plan.every(p=>

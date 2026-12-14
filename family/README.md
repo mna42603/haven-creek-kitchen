@@ -48,3 +48,17 @@ Run a single Node 24 process on a private server behind an HTTPS reverse proxy. 
 - The family shares the cookbook. Set legacyContributor to the roster ID of the initial contributor or omit it to leave existing recipes unassigned. Admins can correct credits in View recipe. The original source stays separate. Use the contributor dropdown to filter.
 - Scanning or manually adding a new recipe asks before sharing its text. Drafts are credited from the session and excluded from planning. Subsequent review edits and original files remain in the contributor's browser, separated by account keys. Browser storage is not a security boundary. Use separate browser profiles on shared devices for private originals. Keep backups. Publishing reviewed drafts still requires owner reconciliation into the cookbook. Remove duplicate pilot drafts during reconciliation.
 - For a shared display use the sign-out button in Meal Plans or More before handing off the device. Each browser profile supports one active account. The meal planner and list are server-backed, with no offline write queue.
+
+## Optional container deployment
+
+Use a clean checkout on the host. Keep the real settings file outside the build context and readable by container UID 1000 only. Set database to /data/kitchen.sqlite and port to 3080. The named volume holds plans, membership and credits. Back it up before updates. Never run compose down with the volumes flag.
+
+From the checkout root run the following with the real private path.
+
+```sh
+export KITCHEN_CONFIG=/private/kitchen.json
+docker compose -f family/compose.yaml up -d --build
+docker compose -f family/compose.yaml logs --tail 30 kitchen
+```
+
+Keep the HTTPS proxy on the same host pointed to 127.0.0.1 port 3080. Preserve the public Host header and disable caching. Test the sign-in page, delivery to a designated account, and isolation across two households before onboarding others. The container needs outbound TLS to the SMTP server.
