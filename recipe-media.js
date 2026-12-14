@@ -383,7 +383,7 @@ const fallback='assets/recipe-photo-pending.svg';
 // Temporary presentation choice; retain generated artwork provenance in the catalog.
 const showGeneratedCaption=false;
 let dbPromise;
-function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(Error('Local photo storage is unavailable.'));return;}const req=indexedDB.open('haven-creek-recipe-photos',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('Local photo storage is unavailable.'));});return dbPromise;}
+function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{if(!window.indexedDB){reject(Error('Local photo storage is unavailable.'));return;}const req=indexedDB.open((globalThis.FamilyKitchen?.key('haven-creek-recipe-photos')??'haven-creek-recipe-photos'),1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('Local photo storage is unavailable.'));});return dbPromise;}
 async function transact(mode,action){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('photos',mode);const req=action(tx.objectStore('photos'));tx.oncomplete=()=>resolve(req.result);tx.onerror=tx.onabort=()=>reject(Error('Could not access local photo storage.'));});}
 function placeholder(category){
  const label=String(category||'Family recipe').slice(0,42).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -411,7 +411,7 @@ function eligible(r,review,questions=[]){
 }
 function currentReview(id){
  try{
-  const log=JSON.parse(localStorage.getItem('hcf-review-v1')||'{}');
+  const log=JSON.parse(localStorage.getItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'))||'{}');
   return log.events?.filter(e=>e.recipeId===id).at(-1)?.after;
  }catch{return {state:'pending'};}
 }

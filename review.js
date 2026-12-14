@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),N=(t,s)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;return e;};
-const KEY='hcf-review-v1',SEEN='hcf-recipes-seen-v1', FIELDS=['title','yield','attribution','family','ingredients','directions','notes','story','answers','state'], LABEL={title:'Name',yield:'How much it makes',attribution:'Who gave it to us',family:'Which family',ingredients:'What you need',directions:'How to make it',notes:'Tips and notes',story:'Family story',answers:'Answers',state:'Status'};
+const KEY=(globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'),SEEN=(globalThis.FamilyKitchen?.key('hcf-recipes-seen-v1')??'hcf-recipes-seen-v1'), FIELDS=['title','yield','attribution','family','ingredients','directions','notes','story','answers','state'], LABEL={title:'Name',yield:'How much it makes',attribution:'Who gave it to us',family:'Which family',ingredients:'What you need',directions:'How to make it',notes:'Tips and notes',story:'Family story',answers:'Answers',state:'Status'};
 let recipes=[],meta=new Map(),events=[],name='',selected=null,dirty=false,seen=new Set();
 const say=s=>$('msg').textContent=s;
 try{const v=JSON.parse(localStorage.getItem(KEY)||'{}');events=Array.isArray(v.events)?v.events:[];name=typeof v.name==='string'?v.name:'';const old=JSON.parse(localStorage.getItem(SEEN)||'null');if(Array.isArray(old))seen=new Set(old);}catch{say('Saved work could not be opened.');}
@@ -50,7 +50,7 @@ function edit(r,creating=false){
  selected=r.id;dirty=false;
  let before=creating?base(r):current(r);const m=meta.get(r.id),root=$('editor');
  root.replaceChildren(N('h2',creating?'Add a family recipe':before.title));
- const form=N('form');const [person,who]=field('Your name',name);who.required=true;who.autocomplete='name';
+ const form=N('form');const [person,who]=field('Your name',name);if(globalThis.FamilyKitchen){who.value=FamilyKitchen.name;who.readOnly=true;}who.required=true;who.autocomplete='name';
  if(name){const personBox=N('details');personBox.className='review-person';personBox.append(N('summary','Checking as '+name),person);form.append(personBox);}else form.append(person);
  const inputs={};
  const memories=N('details');memories.className='recipe-memories';memories.open=true;
@@ -128,7 +128,7 @@ function edit(r,creating=false){
   memoryStatus.textContent='Memories and tips saved.';drawHistory();drawQueue();say('Memories and tips saved.');
  };
  form.oninput=()=>dirty=true;
- form.onsubmit=e=>{
+ form.onsubmit=async e=>{
   e.preventDefault();const actor=who.value.trim();if(!actor){feedback('Please add your name.');who.focus();return;}
   const after={...before};for(const [k,i] of Object.entries(inputs))after[k]=i.value.trim();
   const answers=controls.map(c=>c.answer());after.answers=JSON.stringify(answers);after.state=e.submitter===done||canFinish(after,answers)?'done':(['done','checked'].includes(before.state)&&!qs.length?'done':'working');
@@ -137,6 +137,7 @@ function edit(r,creating=false){
   if(after.state==='done'&&(!after.ingredients||!after.directions)&&!answers.some(a=>a.choice==='change'&&a.text)){full.open=true;feedback('Please add the missing foods or steps. You can save for later.');return;}
   if(!after.title){full.open=true;feedback('Please add the recipe name.');return;}
   const change={id:crypto.randomUUID(),recipeId:r.id,actor,at:new Date().toISOString(),created:creating,previous:latest(r.id)?.id||null,before:creating?null:before,after};
+  if(creating&&globalThis.FamilyKitchen){try{await FamilyKitchen.contribute(change);}catch(err){feedback(err.message);return;}}
   if(!saveLog([...events,change],actor)){feedback('Your work could not be saved. Please try again.');return;}dirty=false;edit(r);
   const message=after.state==='done'?'Thank you! Your answers are saved and ready to send.':'Your work is saved.';say(message);root.querySelector('.review-save-status').textContent=message;drawQueue();
  };
