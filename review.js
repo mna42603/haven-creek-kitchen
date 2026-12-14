@@ -166,7 +166,7 @@ $('export').onclick=()=>{if(dirty){say('Save your work first.');return;}const bl
 function valid(e){return e&&typeof e.id==='string'&&typeof e.recipeId==='string'&&typeof e.actor==='string'&&e.actor.trim()&&typeof e.at==='string'&&Number.isFinite(Date.parse(e.at))&&e.after&&FIELDS.every(k=>typeof e.after[k]==='string')&&['pending','working','done','checked'].includes(e.after.state);}
 $('import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(dirty)throw Error('Save your work first.');if(f.size>15*1024*1024)throw Error('This file is too big.');const d=JSON.parse(await f.text());if(d.format!=='hcf-family-review'||d.version!==1||!Array.isArray(d.events)||!d.events.every(valid))throw Error('This is not a recipe review file.');const next=[...events];for(const ev of d.events){const duplicate=next.find(x=>x.id===ev.id);if(duplicate){if(JSON.stringify(duplicate)!==JSON.stringify(ev))throw Error('Two edits have the same ID. No changes were made.');continue;}const prev=latest(ev.recipeId,next);const r=recipes.find(x=>x.id===ev.recipeId);if((prev?.id||null)!==ev.previous||(!prev&&!r&&!ev.created)||(!prev&&r&&ev.created)||(!ev.created&&!same(ev.before,prev?.after||base(r))))throw Error('Two people changed the same recipe. Keep both files and ask for help. Nothing was replaced.');next.push(ev);}if(!saveLog(next,name))return;selected=null;$('editor').replaceChildren(N('p','Pick a recipe to start.'));drawQueue();say('Saved file opened.');}catch(err){say(err.message||'Could not open this file.');}finally{e.target.value='';}};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();}))).then(([r,m])=>{recipes=r;meta=new Map(m.records.map(x=>[x.id,x]));if(localStorage.getItem(SEEN)===null){seen=new Set(m.records.filter(x=>!x.recent).map(x=>x.id));try{localStorage.setItem(SEEN,JSON.stringify([...seen]));}catch{}}const params=new URLSearchParams(location.search);const filter=params.get('show');if(['family','new','missing','done','all'].includes(filter))$('filter').value=filter;const target=all().find(r=>r.id===params.get('id'));if(target){$('filter').value='all';edit(target);}else drawQueue();}).catch(()=>say('Could not load the recipes. Try again.'));
+Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();}))).then(([r,m])=>{recipes=r.filter(recipe=>!recipe.familyRevision);meta=new Map(m.records.map(x=>[x.id,x]));if(localStorage.getItem(SEEN)===null){seen=new Set(m.records.filter(x=>!x.recent).map(x=>x.id));try{localStorage.setItem(SEEN,JSON.stringify([...seen]));}catch{}}const params=new URLSearchParams(location.search);const filter=params.get('show');if(['family','new','missing','done','all'].includes(filter))$('filter').value=filter;const target=all().find(r=>r.id===params.get('id'));if(target){$('filter').value='all';edit(target);}else drawQueue();}).catch(()=>say('Could not load the recipes. Try again.'));
 
 // Private revisions have their own server-backed checklist. No captures, answers
 // or grants enter the device-only event log or its shareable export.
@@ -415,7 +415,7 @@ function privateReviews(family){
   active={record,index};edited=false;
   const back=button('Back to private reviews',()=>{if(mayLeave())list();});
   const title=N('h3',record.fields.title||'Untitled scan');
-  const status=record.approved?'Approved':record.openEssential?record.openEssential+' left to check':'Ready for approval';
+  const status=record.published?'Shared with the family':record.approved?'Approved':record.openEssential?record.openEssential+' left to check':'Ready for approval';
   const top=group(back,title,N('strong',status));
   work.replaceChildren(top);
   if(record.owner)work.append(assignment(record));
@@ -425,6 +425,11 @@ function privateReviews(family){
    if(record.fields[key])summary.append(N('strong',label),N('p',record.fields[key]));
   }
   if(record.text)summary.append(N('strong','Original transcription'),N('p',record.text));
+  for(const q of questions.filter(q=>q.line)){
+   const l=q.line;
+   const amount=l.kind==='manual'?'Check manually':l.kind==='component'?l.batches+' batches of '+l.ref:[l.quantity,l.unit,l.name].join(' ');
+   summary.append(N('strong',q.label+' for shopping'),N('p',amount));
+  }
   const history=N('details');history.append(N('summary','Who checked this recipe?'));
   for(const h of record.history){
    const label=questions.find(q=>q.field===h.field)?.label||h.field;
@@ -441,7 +446,7 @@ function privateReviews(family){
     change(record,'approve',{},'Revision approved. Publication is a separate choice.');
    },true));
   }
-  if(record.owner&&record.approved&&family.publications&&RecipeMedia.publicationControls){
+  if(record.owner&&record.approved&&!record.published&&family.publications&&RecipeMedia.publicationControls){
    work.append(RecipeMedia.publicationControls(record));
   }
   announce(message);

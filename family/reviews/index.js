@@ -100,6 +100,7 @@ export function reviewService(db,now=Date.now) {
     }
     const checks=questions(snapshot,answers),assigned=assignment(c.id)
     const record={id,captureId:c.id,sourceVersion:c.version,parent:r.parent,version:r.version,owner,
+      published:history.some(h=>h.revision===id && h.outcome==='published'),
       approved:!!r.approver,approvedAt:r.approvedAt,reviewer:assigned?.reviewer||null,expires:assigned?.expires||null,
       ...snapshot,questions:checks,history,openEssential:checks.filter(q=>q.outcome!=='yes').length}
     return {record,c,snapshot}
@@ -134,10 +135,13 @@ export function reviewService(db,now=Date.now) {
         event.child=next
       }
     } else reject(404)
-    const {name}=sql('SELECT name FROM members WHERE id=? AND active=1').get(user)
-    sql('INSERT INTO review_events VALUES(?,?,?,?,?,?)').run(id,c.id,user,name,now(),JSON.stringify(event))
-    sql('UPDATE review_revisions SET version=version+1 WHERE id=?').run(id)
+    log(record,user,event)
     return next
+  }
+  function log(record,user,event) {
+    const {name}=sql('SELECT name FROM members WHERE id=? AND active=1').get(user)
+    sql('INSERT INTO review_events VALUES(?,?,?,?,?,?)').run(record.id,record.captureId,user,name,now(),JSON.stringify(event))
+    sql('UPDATE review_revisions SET version=version+1 WHERE id=?').run(record.id)
   }
   function request(user,home,method,path,b,headers,reply) {
     if (path==='/api/revisions') {
@@ -153,5 +157,6 @@ export function reviewService(db,now=Date.now) {
     const current=action?transaction(()=>mutate(id,user,home,action,b)):id
     return reply(200,load(current,user,home).record)
   }
-  return {request,load,projection,transaction}
+  return {request,load,projection,transaction,
+    notePublication:(record,user)=>log(record,user,{outcome:'published'})}
 }
