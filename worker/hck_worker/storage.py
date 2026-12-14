@@ -1,0 +1,95 @@
+"""Originals stay immutable and separate from derived crops.
+
+* OriginalStore: content-addressed, write-once, read-only files keyed by SHA-256.
+* DerivedStore: crops/enhanced images, in a different root, always regenerable.
+* attempt_workspace(): a temp dir removed after every attempt, success or failure.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import os
+import shutil
+import stat
+import tempfile
+from pathlib import Path
+
+
+class IntegrityError(Exception):
+    pass
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _is_within(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+class OriginalStore:
+    def __init__(self, root: os.PathLike | str):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def path_for(self, digest: str) -> Path:
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("expected lowercase sha256 hex")
+        return self.root / digest
+
+    def put(self, data: bytes, expected_sha256: str | None = None) -> str:
+        digest = sha256_bytes(data)
+        if expected_sha256 is not None and digest != expected_sha256:
+            raise IntegrityError("hash_mismatch")
+        target = self.path_for(digest)
+        if target.exists():
+            if sha256_bytes(target.read_bytes()) != digest:
+                raise IntegrityError("stored original is corrupt")
+            return digest
+        fd, tmp = tempfile.mkstemp(dir=self.root, prefix=".incoming-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, stat.S_IRUSR | stat.S_IRGRP)
+            os.replace(tmp, target)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        return digest
+
+    def get(self, digest: str) -> bytes:
+        data = self.path_for(digest).read_bytes()
+        if sha256_bytes(data) != digest:
+            raise IntegrityError("stored original is corrupt")
+        return data
+
+
+class DerivedStore:
+    def __init__(self, root: os.PathLike | str, originals: OriginalStore):
+        self.root = Path(root)
+        if _is_within(self.root, originals.root) or _is_within(originals.root, self.root):
+            raise ValueError("derived crops must live outside the originals store")
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def put(self, name: str, data: bytes) -> Path:
+        if "/" in name or "\\" in name or name.startswith("."):
+            raise ValueError("invalid derived name")
+        target = self.root / name
+        target.write_bytes(data)
+        return target
+
+
+@contextlib.contextmanager
+def attempt_workspace(prefix: str = "hck-attempt-"):
+    """Temporary files for one job attempt; always removed afterwards."""
+    path = Path(tempfile.mkdtemp(prefix=prefix))
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
