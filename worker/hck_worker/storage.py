@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import logging
 import os
 import shutil
 import stat
 import tempfile
 from pathlib import Path
+
+log = logging.getLogger("hck_worker.storage")
 
 
 class IntegrityError(Exception):
@@ -60,7 +63,7 @@ class OriginalStore:
             os.replace(tmp, target)
         finally:
             if os.path.exists(tmp):
-                os.unlink(tmp)
+                _remove_file(tmp)
         return digest
 
     def get(self, digest: str) -> bytes:
@@ -85,6 +88,48 @@ class DerivedStore:
         return target
 
 
+def _clear_readonly_and_retry(func, path, exc) -> None:
+    """rmtree callback: Windows refuses to delete read-only files; clear the bit and retry."""
+    if not isinstance(exc, PermissionError):
+        raise exc
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    func(path)
+
+
+def _remove_file(path) -> None:
+    try:
+        os.unlink(path)
+    except PermissionError:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        os.unlink(path)
+
+
+def remove_tree(path: os.PathLike | str) -> bool:
+    """Delete a directory tree, including read-only files, on Windows and POSIX.
+
+    Returns True if the tree is gone. A failure is logged without file names or
+    content and returns False.
+    """
+    path = Path(path)
+    try:
+        if sys_version_onexc():
+            shutil.rmtree(path, onexc=_clear_readonly_and_retry)
+        else:  # Python < 3.12
+            shutil.rmtree(path, onerror=lambda func, p, exc_info: _clear_readonly_and_retry(func, p, exc_info[1]))
+    except OSError as exc:
+        log.warning("temporary workspace cleanup failed (%s)", type(exc).__name__)
+    if path.exists():
+        log.warning("temporary workspace still present after cleanup")
+        return False
+    return True
+
+
+def sys_version_onexc() -> bool:
+    import sys
+
+    return sys.version_info >= (3, 12)
+
+
 @contextlib.contextmanager
 def attempt_workspace(prefix: str = "hck-attempt-"):
     """Temporary files for one job attempt; always removed afterwards."""
@@ -92,4 +137,4 @@ def attempt_workspace(prefix: str = "hck-attempt-"):
     try:
         yield path
     finally:
-        shutil.rmtree(path, ignore_errors=True)
+        remove_tree(path)
