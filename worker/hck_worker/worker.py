@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import PIPELINE_VERSION, WORKER_VERSION
-from .client import AuthError, ClientError, JobClient
+from .client import AuthError, ClientError, JobClient, RedirectRefused
 from .engines.base import label
 from .preprocess import InputRejected, decode_image
 from .pipeline import process_image, process_native_pdf_page
@@ -168,6 +168,9 @@ class Worker:
             body = {**base, "error": True, "code": "hash_mismatch", "retryable": True}
         except InputRejected as exc:
             body = {**base, "error": True, "code": exc.code, "retryable": RETRYABLE.get(exc.code, False)}
+        except RedirectRefused as exc:
+            log.warning("job %s: server redirect refused (HTTP %s); reporting a non-retryable error", job["id"], exc.status)
+            body = {**base, "error": True, "code": "redirect_refused", "retryable": False}
         except (ClientError, OSError) as exc:
             if isinstance(exc, AuthError):
                 raise
@@ -203,6 +206,9 @@ class Worker:
                 outcome = self.run_once()
             except AuthError:
                 log.error("worker token rejected; stopping (fix the token, then restart)")
+                return
+            except RedirectRefused as exc:
+                log.error("server answered with a redirect (HTTP %s); redirects are never followed, stopping", exc.status)
                 return
             except (ClientError, OSError) as exc:
                 log.warning("server unavailable (%s)", type(exc).__name__)
