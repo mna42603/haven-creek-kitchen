@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {kitchen} from './server.js'
 import {once} from 'node:events'
 
-async function fixture(t){
+async function fixture(t,database=':memory:'){
   let time=0
   const inbox=new Map()
   const users=['one','two','three','four','five','six','seven','eight','nine'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='one'}))
@@ -12,10 +12,10 @@ async function fixture(t){
     {id:'solo',name:'Solo',members:['three']},
     {id:'pair',name:'Pair',members:['six','seven']},
     {id:'parents',name:'Parents',members:['eight','nine']}],
-    legacyContributor:'two',database:':memory:',now:()=>time,send:(email,code)=>inbox.set(email,code)})
+    legacyContributor:'two',database,now:()=>time,send:(email,code)=>inbox.set(email,code)})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
-  t.after(()=>app.close())
+  t.after(()=>{if(app.listening)app.close()})
   // Node fetch controls Host, so use the HTTP client to simulate the TLS proxy.
   const {request}=await import('node:http')
   function call(path,body,cookie='',origin=host){
@@ -42,7 +42,7 @@ async function fixture(t){
     const post=(path,data={})=>call(path,{guard,...data},cookie)
     return {boot,post,cookie,guard,get:path=>call(path,null,cookie)}
   }
-  return {call,login,inbox,tick:ms=>time+=ms}
+  return {app,call,login,inbox,tick:ms=>time+=ms}
 }
 
 test('unknown email, cooldown, attempt cap, expiry, replay and session expiry',async t=>{
@@ -130,4 +130,57 @@ test('roster rejects missing or ambiguous membership',()=>{
   const config={origin:'https://example.invalid',users:[{id:'a',name:'A',email:'a@example.invalid'}],database:':memory:'}
   assert.throws(()=>kitchen(config),/roster/)
   assert.throws(()=>kitchen({...config,groups:['first','second'].map(id=>({id,name:id,members:['a']}))}),/membership/)
+})
+
+test('admin seeds an owner who manages only their home and revokes sessions and PINs',async t=>{
+  const {login,inbox,call,tick}=await fixture(t)
+  const admin=await login('one'),other=await login('three')
+  const home={household:'Garden',name:'Owner',email:'new@example.invalid'}
+  assert.equal((await other.post('/households',home)).status,403)
+  assert.equal((await admin.post('/households',home)).status,201)
+  const owner=await login('new')
+  const boot=await owner.boot()
+  assert.equal(boot.household,'Garden')
+  assert.equal(boot.owner,true)
+  assert.equal(boot.admin,false)
+  const member={email:'child@example.invalid',name:'Child',admin:true,owner:true,space:'group-solo'}
+  assert.equal((await owner.post('/members/add',member)).status,200)
+  assert.equal((await other.post('/members/add',member)).status,409)
+  const child=await login('child'),account=await child.boot()
+  assert.equal(account.space,boot.space)
+  assert.equal(account.owner,false)
+  assert.equal(account.admin,false)
+  assert.equal((await child.post('/members')).status,403)
+  assert.equal((await child.post('/members/add',member)).status,403)
+  assert.equal((await owner.post('/members/remove',{id:boot.id})).status,403)
+  assert.equal((await admin.post('/members/remove',{id:account.id})).status,403)
+  const data={plan:[],pantry:'tomatoes',weeks:{}}
+  await child.post('/plan',{space:boot.space,rev:0,data})
+  await child.post('/draft',{recipe:'local-11111111-1111-4111-8111-111111111111',after:{title:'Soup'}})
+  tick(61000)
+  await call('/pin',member)
+  assert.equal((await owner.post('/members/remove',{id:account.id})).status,200)
+  assert.equal((await child.post('/check')).status,401)
+  assert.equal((await call('/verify',{...member,code:inbox.get(member.email)})).status,401)
+  assert.deepEqual((await owner.boot()).initial,data)
+  assert.equal(JSON.parse((await owner.get('/recipes-preview.json')).data).at(-1).contributor,'Child')
+})
+
+test('restart preserves membership changes instead of reseeding removed users',async t=>{
+  const {mkdtempSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const dir=mkdtempSync(tmpdir()+'/kitchen-')
+  try{
+    const path=dir+'/kitchen.db'
+    const first=await fixture(t,path)
+    const owner=await first.login('one')
+    assert.equal((await owner.post('/members/remove',{id:'two'})).status,200)
+    assert.equal((await owner.post('/members/add',{email:'new@example.invalid',name:'New'})).status,200)
+    await new Promise(done=>first.app.close(done))
+    const second=await fixture(t,path)
+    assert.equal((await (await second.login('new')).boot()).space,'group-home')
+    await second.call('/pin',{email:'two@example.invalid'})
+    assert.equal(second.inbox.has('two@example.invalid'),false)
+    await new Promise(done=>second.app.close(done))
+  }finally{rmSync(dir,{recursive:true,force:true})}
 })

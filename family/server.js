@@ -46,6 +46,62 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   db.exec('CREATE TABLE IF NOT EXISTS plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT); CREATE TABLE IF NOT EXISTS credits(recipe TEXT PRIMARY KEY, person TEXT); CREATE TABLE IF NOT EXISTS drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT)')
   const sql = q=>db.prepare(q)
   const pins=new Map(), sessions=new Map(), limits=new Map()
+  // Settings seed the initial roster. Membership changes live in SQLite.
+  db.exec(`CREATE TABLE IF NOT EXISTS members(
+    id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+    home TEXT NOT NULL, label TEXT NOT NULL, owner INTEGER NOT NULL, active INTEGER DEFAULT 1)`)
+  const insert=sql('INSERT INTO members(id,email,name,home,label,owner) VALUES(?,?,?,?,?,?)')
+  if(!sql('SELECT 1 FROM members LIMIT 1').get()){
+    db.exec('BEGIN')
+    try{
+      for(const group of groups)for(const id of group.members){
+        const u=byId.get(id)
+        insert.run(id,u.email.trim().toLowerCase(),u.name,'group-'+group.id,group.name,Number(id===group.members[0]))
+      }
+      db.exec('COMMIT')
+    }catch(err){db.exec('ROLLBACK');throw err}
+  }
+  function refresh(){
+    byId.clear()
+    byMail.clear()
+    households.clear()
+    for(const row of sql('SELECT * FROM members').all()){
+      const admin=users.some(u=>u.admin&&u.id===row.id&&u.email.trim().toLowerCase()===row.email)
+      const person={id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner}
+      byId.set(row.id,person)
+      if(row.active){
+        byMail.set(row.email,person)
+        households.set(row.id,{id:row.home,name:row.label})
+      }
+    }
+  }
+  refresh()
+  function manage(path,user,space,b,reply){
+    const create=path==='/households'
+    if(create?!user.admin:!user.owner)return reply(403)
+    const list=()=>sql('SELECT id,name,email,owner FROM members WHERE home=? AND active=1 ORDER BY owner DESC,name').all(space.id)
+    if(path==='/members/remove'){
+      const target=list().find(m=>m.id===b.id)
+      if(!target||target.owner||byId.get(target.id).admin)return reply(403)
+      sql('UPDATE members SET active=0 WHERE id=?').run(target.id)
+      pins.delete(target.email)
+      for(const [key,s] of sessions)if(s.user.id===target.id)sessions.delete(key)
+      refresh()
+    }else if(create||path==='/members/add'){
+      const clean=x=>typeof x==='string'&&x.length<=80?x.trim():''
+      const name=clean(b.name),label=create?clean(b.household):space.name
+      const email=typeof b.email==='string'?b.email.trim().toLowerCase():''
+      if(!name||!label||email.length>254||!/^[a-z0-9_+.'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email))return reply(400)
+      const existing=sql('SELECT * FROM members WHERE email=?').get(email)
+      if(existing){
+        if(existing.active||byId.get(existing.id).admin)return reply(409)
+        sql('UPDATE members SET home=?,label=?,owner=?,active=1 WHERE id=?').run(create?'group-'+token():space.id,label,Number(create),existing.id)
+      }else insert.run(token(),email,name,create?'group-'+token():space.id,label,Number(create))
+      refresh()
+      if(create)return reply(201)
+    }
+    return reply(200,{members:list()})
+  }
   const cookie=secure?'__Host-kitchen':'kitchen'
   function limit(key,max,duration){
     let entry=limits.get(key)
@@ -117,6 +173,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const space=households.get(user.id)
     if(post){
       if(b.guard!==guard)return reply(401)
+      if(['/members','/members/add','/members/remove','/households'].includes(path))return manage(path,user,space,b,reply)
       if(path==='/logout'){
         sessions.delete(key)
         res.setHeader('Set-Cookie',cookie+'=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
@@ -157,7 +214,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(path==='/review-data.json')return reply(200,{...review,records:[...review.records,...drafts().map(r=>({id:r.id,recent:true,questions:[],directions:r.instructions}))]})
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:users.map(({id,name})=>({id,name}))}
+      const boot={guard,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name}))}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script)),types['.html'])
