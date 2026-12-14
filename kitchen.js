@@ -32,6 +32,7 @@ function card(r){
  const category=N('small',r.category||'Family recipe');category.className='recipe-category';
  const title=N('h3',r.title),yieldText=N('p',r.yield||'');yieldText.className='recipe-yield';
  content.append(category,title,yieldText);
+ if(r.familyRevision)content.append(N('small','Family edition '+r.revisionId.slice(0,8)+(r.attribution?' · From '+r.attribution:'')));
  if(r.contributor)content.append(N('small','Contributed by '+r.contributor));
  if(!ready(r)){const state=N('span','Needs a check');state.className='recipe-status';content.append(state);}
  const actions=N('div');actions.className='recipe-card-actions';
@@ -56,7 +57,8 @@ function read(r){
  const top=N('div');top.className='reader-toolbar';
  const back=button('← All recipes',()=>closeRecipe(true));back.className='reader-back';
  const actions=N('div');actions.className='reader-actions';
- actions.append(reviewLink(r),printLink(r));
+ if(!r.familyRevision)actions.append(reviewLink(r));
+ actions.append(printLink(r));
  if(ready(r)){const add=button('Add to meal plan',()=>{view('plan');openMeal('',r.id);});add.className='primary';actions.append(add);}
  top.append(back,actions);
  const heading=N('div');heading.className='reader-heading';
@@ -66,7 +68,8 @@ function read(r){
  heading.append(title);
  const meta=N('p',[r.yield,r.attribution?'Recipe from: '+r.attribution:null,r.family_source?'Family: '+r.family_source:null].filter(Boolean).join(' · '));meta.className='reader-meta';
  heading.append(meta);
- if(family?.admin)family.credit(heading,r);else if(r.contributor)heading.append(N('p','Contributed by '+r.contributor));
+ if(r.familyRevision)heading.append(N('small','Family edition '+r.revisionId.slice(0,8)));
+ if(family?.admin&&!r.familyRevision)family.credit(heading,r);else if(r.contributor)heading.append(N('p','Contributed by '+r.contributor));
  const layout=N('div');layout.className='reader-layout';
  const ingredients=N('section');ingredients.className='reader-ingredients reader-panel';
  const ingHeading=N('h2','Ingredients');ingHeading.id='recipe-ingredients-title';ingredients.setAttribute('aria-labelledby',ingHeading.id);
@@ -138,7 +141,7 @@ function refillRecipes(q='',selected=''){
  const s=$('choose'),meal=$('choose-meal').value,all=$('meal-show-all').checked;
  const rows=MealChoices.find(recipes,meal,q,all);
  s.replaceChildren();const placeholder=N('option',rows.length?'Choose a recipe…':'No matching recipes');placeholder.value='';s.append(placeholder);
- for(const r of rows){const o=N('option',r.title);o.value=r.id;s.append(o);}
+ for(const r of rows){const o=N('option',r.title+(r.familyRevision?' · '+r.revisionId.slice(0,8):''));o.value=r.id;s.append(o);}
  s.value=rows.some(r=>r.id===selected)?selected:'';
  preferredRecipe=s.value;
  $('meal-match-count').textContent=rows.length+' matching '+(rows.length===1?'recipe':'recipes')+(all||meal==='Prep'?'':' for '+meal.toLowerCase())+(rows.length?'':'. Change the search or show recipes for any meal.');
@@ -191,7 +194,7 @@ function renderPlan(){const root=$('planned');
 const KT=KitchenTotals;
 $('stock-migration').hidden=!stockMigrated;$('include-optional').checked=optional;
 $('include-optional').onchange=()=>{optional=$('include-optional').checked;calc();};
-function calc(){const entries=plan.map(p=>({recipe:recipes.find(r=>r.id===p.id),batches:p.batches})).filter(x=>ready(x.recipe));
+function calc(){const entries=MealChoices.shoppingEntries(plan,recipes,optional);
 const options=$('ingredient-choices');options.replaceChildren();const used=new Set(entries.flatMap(x=>x.recipe.ingredients.map(i=>KT.name(i.ingredient))));
 for(const [key,values] of Object.entries(KT.choices)){if(!used.has(key))continue;const l=N('label','Choose '+key),sel=N('select');for(const value of ['',...values]){const o=N('option',value||'Decide later');o.value=value;sel.append(o);}sel.value=ingredientChoices[key]||'';sel.onchange=()=>{if(sel.value)ingredientChoices[key]=sel.value;else delete ingredientChoices[key];calc();};l.append(sel);options.append(l);}
 const res=KT.analyze(entries,optional,ingredientChoices);needs=res.groups;$('optional-note').textContent=res.skipped?res.skipped+' optional entries excluded.':'';

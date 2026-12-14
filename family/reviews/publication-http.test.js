@@ -1,0 +1,119 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {request} from 'node:http'
+import {once} from 'node:events'
+import {existsSync,mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+
+const integrated=['../captures/store.js','./index.js'].every(file=>existsSync(new URL(file,import.meta.url)))
+const origin='https://kitchen.example.invalid'
+
+async function households(t){
+  const {kitchen}=await import('../server.js')
+  const root=mkdtempSync(join(tmpdir(),'publication-'))
+  const users=['cook','guest','other'].map(id=>({id,name:id.toUpperCase(),email:id+'@example.invalid'}))
+  const groups=[{id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}]
+  const inbox=new Map()
+  const app=kitchen({origin,users,groups,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
+    send:(email,code)=>inbox.set(email,code)})
+  app.listen(0,'127.0.0.1')
+  await once(app,'listening')
+  t.after(async()=>{
+    await new Promise(resolve=>app.close(resolve))
+    rmSync(root,{recursive:true,force:true})
+  })
+  async function login({email}){
+    let cookie='',guard=''
+    async function call(path,body,expected=200,method=body?'POST':'GET'){
+      const headers={Host:new URL(origin).host,Origin:origin,Cookie:cookie,'X-Kitchen-Guard':guard,
+        'Content-Type':method==='PUT'?'text/plain':'application/json'}
+      const req=request({hostname:'127.0.0.1',port:app.address().port,agent:false,path,method,headers})
+      const pending=once(req,'response')
+      req.end(method==='PUT'?body:JSON.stringify(body))
+      const [res]=await pending
+      res.setEncoding('utf8')
+      let text=''
+      for await(const chunk of res)text+=chunk
+      assert.ok([expected].flat().includes(res.statusCode),method+' '+path+' returned '+res.statusCode)
+      assert.match(res.headers['cache-control'],/no-store/)
+      if(res.headers['set-cookie'])cookie=res.headers['set-cookie'][0].split(';')[0]
+      return path==='/'?JSON.parse(text.match(/id="family-data" type="application\/json">(.+?)<\/script>/)[1]):JSON.parse(text)
+    }
+    await call('/pin',{email},202)
+    await call('/verify',{email,code:inbox.get(email)})
+    const boot=await call('/')
+    guard=boot.guard
+    return {
+      call,space:boot.space,
+      edit:(r,verb,changes={},status)=>call('/api/revisions/'+r.id+'/'+verb,{version:r.version,...changes},status),
+      catalog:async()=> (await call('/recipes-preview.json')).filter(r=>r.familyRevision),
+      plan:(data,space=boot.space,status)=>call('/plan',{guard,space,rev:0,data},status)
+    }
+  }
+  return Promise.all(users.map(login))
+}
+
+test('publication requires approval and the owner, then preserves two independent household plans',
+  {skip:integrated?false:'Requires #31 capture and #35 review services'},async t=>{
+  const [cook,guest,other]=await households(t)
+  const {id:captureId}=await cook.call('/api/captures',{})
+  const path='/api/captures/'+captureId
+  const original=await cook.call(path+'/sources/sheet','PRIVATE_ORIGINAL',200,'PUT')
+  const fields={title:'Oat bowl',source:'Synthetic collection',yield:'1 serving',ingredients:'1 cup oats',instructions:'Stir.',
+    notes:'PRIVATE_NOTE',story:'PRIVATE_STORY'}
+  const {version}=await cook.call(path,{version:1,text:'PRIVATE_TRANSCRIPT',fields,
+    pages:[{id:'p',sourceId:original.id}]},200,'PATCH')
+  let rev=await cook.call('/api/revisions',{captureId,version})
+  await cook.edit(rev,'publish',{},409)
+  assert.deepEqual(await other.catalog(),[])
+  rev=await cook.edit(rev,'assign',{reviewer:'guest',expires:Date.now()+600000})
+  for(const q of rev.questions){
+    const line=q.kind==='ingredient'?{kind:'exact',name:'oats',quantity:'1',unit:'cup'}:undefined
+    rev=await guest.edit(rev,'decisions',{field:q.field,outcome:'yes',line,memory:'PRIVATE_MEMORY'})
+  }
+  const approved=await cook.edit(rev,'approve')
+  await guest.edit(approved,'publish',{},[403,404])
+  await other.edit(approved,'publish',{},[403,404])
+  await cook.edit(rev,'publish',{},409)
+  assert.deepEqual(await other.catalog(),[])
+  const {id,revisionId}=await cook.edit(approved,'publish')
+  assert.equal(revisionId,approved.id)
+  assert.equal(id,'family-'+approved.id)
+  const catalog=await other.catalog()
+  assert.equal(catalog.length,1)
+  const [recipe]=catalog
+  assert.equal(recipe.id,id)
+  assert.equal(recipe.familyRevision,true)
+  assert.equal(recipe.familyPhoto,null)
+  assert.equal(recipe.planning.eligible,true)
+  assert.equal(recipe.planning.approved,approved.id)
+  assert.equal(recipe.planning.published,approved.id)
+  assert.equal(recipe.contributor,'COOK')
+  assert.equal(recipe.attribution,fields.source)
+  assert.doesNotMatch(JSON.stringify(recipe),/PRIVATE_|"history"|"pages"|"evidence"/)
+  for(const secret of [captureId,original.id,original.sha256])assert.ok(!JSON.stringify(recipe).includes(secret))
+  await other.call(path+'/sources/'+original.id,undefined,404)
+
+  const key=JSON.stringify(['oats','us-volume']),weekStart='2026-01-05'
+  function week(batches,baseAmount,bought){
+    const snapshot={plan:[{id,day:'Monday',meal:'Dinner',batches}],stock:{[key]:{baseAmount}},bought,optional:false,ingredientChoices:{}}
+    return {ingredientVersion:2,calendarVersion:1,...snapshot,weekStart,weeks:{[weekStart]:snapshot},pantry:''}
+  }
+  const first=week(1,0,{[key]:'1 cup oats'}),second=week(3,48,{})
+  await cook.plan(first,other.space,403)
+  await cook.plan(first)
+  await other.plan(second)
+  assert.deepEqual((await guest.call('/')).initial,first)
+  assert.deepEqual((await other.call('/')).initial,second)
+
+  const current=await cook.call('/api/revisions/'+approved.id)
+  const child=await cook.edit(current,'decisions',{field:'ingredient.0',outcome:'correct',value:'1/2 cup oats'})
+  assert.notEqual(child.id,approved.id)
+  assert.equal(child.parent,approved.id)
+  assert.ok(!child.approved&&child.openEssential>0)
+  await cook.edit(child,'publish',{},409)
+  assert.deepEqual(await other.catalog(),catalog)
+  assert.deepEqual((await cook.call('/')).initial,first)
+  assert.deepEqual((await other.call('/')).initial,second)
+})
