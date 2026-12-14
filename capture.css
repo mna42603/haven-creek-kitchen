@@ -1,0 +1,50 @@
+/* Scanner only. Keep the shared masthead, palette and mobile control sizes. */
+.scanner-page main [hidden] { display:none!important }
+.scanner-page footer a { color:inherit }
+#new-recipe, #clear { margin-top:.6rem }
+.scanner-page #progress, .scanner-page #result { overflow-wrap:anywhere }
+.scanner-page #progress:empty, .scanner-page #result:empty, .capture-tools:has(#page-count:empty):has(#undo[hidden]) { display:none }
+#archive select { min-width:0; max-width:100% }
+.scanner-page :is(#raw,#capture,#result,figure) { scroll-margin-block:5rem }
+.scanner-page .capture-notice, .capture-tools {
+ display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap
+}
+.capture-notice p { margin:.2rem 0 0; max-width:59ch }
+.scanner-page #pages {
+ grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr)); gap:.85rem
+}
+.scanner-page #pages figure {
+ display:flex; flex-direction:column; gap:.5rem; padding:.8rem; border-radius:.65rem;
+ overflow-wrap:anywhere
+}
+#pages figure:focus { outline:3px solid var(--clay); outline-offset:2px }
+#pages figure canvas {
+ display:block; max-width:100%; width:100%; height:12rem; object-fit:contain;
+ background:#eee9db; border-radius:.35rem
+}
+#pages figure:only-child canvas { height:clamp(12rem,32vh,22rem) }
+#pages figcaption { font-family:Georgia,serif; font-weight:bold; font-size:1.25rem }
+#pages figure p, #pages figure label { margin:0 }
+#pages figure .actions { gap:.45rem }
+#pages .actions :is(button,.button) { flex:1 1 6.8rem; width:auto; padding:.55rem .75rem; text-align:center }
+#pages figure .page-options { margin-top:auto }
+#pages summary, #capture summary { cursor:pointer; display:list-item; padding:.8rem 0; min-height:3rem }
+#sync-status, #page-count { font-size:1.04rem; color:var(--editorial-evergreen) }
+#quota, #archive { padding:.8rem; border:1px solid var(--clay); border-radius:.5rem }
+#crop-dialog {
+ background:var(--editorial-paper); color:var(--ink); border:1px solid var(--editorial-line);
+ width:min(36rem,96vw); max-height:92dvh; border-radius:.8rem
+}
+#crop-dialog::backdrop { background:rgba(18,51,51,.62) }
+.crop-preview { position:relative; width:fit-content; max-width:100%; margin:auto; overflow:hidden }
+#crop-image { display:block; max-height:32vh; max-width:100% }
+#crop-box { position:absolute; border:2px solid white; outline:2px dashed var(--clay); box-shadow:0 0 0 40rem rgba(0,0,0,.5) }
+#edges { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem }
+#edges label { margin:.3rem 0 }
+#edges input { padding:0; min-height:44px; accent-color:var(--clay) }
+.scanner-page .button:focus-within { outline:3px solid var(--clay); outline-offset:2px }
+@media(max-width:620px) {
+ .capture-choices, #more-pages .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .capture-choices .button, #more-pages .button { display:grid; place-items:center; text-align:center; padding:.6rem }
+ #crop-dialog { padding:.75rem }
+}

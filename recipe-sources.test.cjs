@@ -18,7 +18,7 @@ async function test(){
  const fields={},el=id=>fields[id]??={value:'',replaceChildren(){},append(){}};
  const saved=new Map(),files=new Map();
  const api=vm.runInNewContext(scanner+'\n({addFiles})',{
-  File,document:{getElementById:el,createElement:()=>({append(){}})},
+  File,structuredClone,document:{getElementById:el,createElement:()=>({append(){},setAttribute(){}})},
   crypto:require('node:crypto').webcrypto,
   localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
   RecipeSources:{...src,preview(){},storage:async(id,list)=>{if(!files.size&&!fields.retry)throw Error('quota');files.set(id,list);}}
