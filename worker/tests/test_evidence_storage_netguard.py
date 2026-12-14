@@ -171,3 +171,54 @@ def test_cleanup_failure_is_logged_without_names(monkeypatch, caplog):
     assert "secret-name" not in caplog.text and d.name not in caplog.text
     monkeypatch.undo()
     storage.remove_tree(d)
+
+
+
+# ------------------------------------------------------------ #56 symlinks
+def _symlink_or_skip(target, link, target_is_directory=False):
+    try:
+        os.symlink(target, link, target_is_directory=target_is_directory)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlinks cannot be created here ({type(exc).__name__})")
+
+
+def test_cleanup_retry_never_chmods_through_a_symlink(tmp_path, monkeypatch):
+    import hck_worker.storage as storage
+
+    outside = tmp_path / "outside-readonly.txt"
+    outside.write_bytes(b"synthetic outside file")
+    outside.chmod(stat.S_IRUSR | stat.S_IRGRP)
+    before = stat.S_IMODE(os.lstat(outside).st_mode)
+    d = tmp_path / "hck-attempt-symlink"
+    d.mkdir()
+    link = d / "link-to-outside"
+    _symlink_or_skip(outside, link)
+
+    # Directly exercise the retry handler as rmtree would call it on a PermissionError.
+    calls = []
+    with pytest.raises(PermissionError):
+        storage._clear_readonly_and_retry(lambda p: calls.append(p), str(link), PermissionError(13, "denied"))
+    assert calls == []
+    assert stat.S_IMODE(os.lstat(outside).st_mode) == before
+
+    # And through remove_tree with the Windows read-only rule simulated. The link may be
+    # removed or left behind, but the outside file's mode must not change.
+    _simulate_windows_readonly_rule(monkeypatch)
+    storage.remove_tree(d)
+    monkeypatch.undo()
+    assert stat.S_IMODE(os.lstat(outside).st_mode) == before
+    assert outside.read_bytes() == b"synthetic outside file"
+    storage.remove_tree(d)
+
+
+def test_cleanup_retry_only_adds_the_write_bit(tmp_path):
+    import hck_worker.storage as storage
+
+    f = tmp_path / "readonly-with-group-read"
+    f.write_bytes(b"x")
+    f.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+    before = stat.S_IMODE(os.lstat(f).st_mode)
+    seen = []
+    storage._clear_readonly_and_retry(lambda p: seen.append(stat.S_IMODE(os.lstat(p).st_mode)), str(f),
+                                      PermissionError(13, "denied"))
+    assert seen == [before | stat.S_IWRITE]

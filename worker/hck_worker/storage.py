@@ -92,7 +92,12 @@ def _clear_readonly_and_retry(func, path, exc) -> None:
     """rmtree callback: Windows refuses to delete read-only files; clear the bit and retry."""
     if not isinstance(exc, PermissionError):
         raise exc
-    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    if os.path.islink(path):
+        # Never chmod through a symlink: os.chmod follows it and could change a file
+        # outside the temp tree (#56).
+        raise exc
+    # Add only the write bit; keep the rest of the mode.
+    os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
     func(path)
 
 
@@ -100,7 +105,9 @@ def _remove_file(path) -> None:
     try:
         os.unlink(path)
     except PermissionError:
-        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        if os.path.islink(path):
+            raise
+        os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
         os.unlink(path)
 
 
