@@ -1,0 +1,66 @@
+# Local recognition worker (#23)
+
+Part of the [family recipe intake pilot](../docs/recipe-intake.md) ([tracker #19](https://github.com/mna42603/haven-creek-kitchen/issues/19)). The worker runs on the family desktop, pulls leased page images from the private family service over an authenticated outbound connection, and returns **region-level suggestions with explicit abstentions**. It never approves, edits, or publishes a recipe. Manual capture and transcription never wait on it.
+
+Status: **offline and mock-only.** The job interface is the *proposed* #21 contract ([Codex's examples](https://github.com/mna42603/haven-creek-kitchen/issues/21#issuecomment-7712815391) plus the #23 additions under review on #21). Nothing here has run on the target desktop yet. Box measurements are in [EVALUATION.md](EVALUATION.md).
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `hck_worker/preprocess.py` | OpenCV: decode limits, manifest crop/rotation, shadow removal, deskew, binarize, line regions, strike-through and illegible-mark detection. Every derived image keeps a matrix back to original pixels. |
+| `hck_worker/engines/` | Adapters: `native_pdf` (embedded PDF text first), `paddle` (PaddleOCR), `ollama_vision` (local vision model, loopback only), `mock` (tests). |
+| `hck_worker/fusion.py` | Combines independent readings: quantity disagreement, noise, low confidence, and illegible marks become flags or abstentions. Never a guess. |
+| `hck_worker/evidence.py` | Evidence record: `pageId, box [x,y,w,h] normalized to the original, raw, alternatives, engine, uncertain, reason, confidence, kind, struck, abstain, cropRef`. |
+| `hck_worker/storage.py` | Write-once, read-only originals (by SHA-256), a separate derived-crop store, and a per-attempt temp folder that is always deleted. |
+| `hck_worker/client.py`, `worker.py` | Outbound job client and lease → recognize → result loop with a crash-safe journal. |
+| `hck_worker/netguard.py` | In-process guard: during recognition, sockets may only connect to loopback (and the job client only to its configured server). |
+| `fixtures/` | Frozen **synthetic** pages, `truth.json`, and `generate.py`. No family material. |
+| `eval/run_eval.py` | Engine comparison on the fixtures. Writes outside the repo by default. |
+| `setup/setup-windows.ps1` | Idempotent Windows setup for the desktop (PowerShell, not Git Bash). See [setup/HARDWARE-FACTS.md](setup/HARDWARE-FACTS.md). |
+| `tests/` | pytest suite with a loopback mock of the proposed #21 server. |
+
+## Run the tests
+
+```sh
+cd worker
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt                # add requirements-ocr.txt for PaddleOCR
+python -m pytest -q
+python eval/run_eval.py --config opencv --out /tmp/hck-eval-opencv.json
+```
+
+The tests need no models or network. PaddleOCR and Ollama run only in `eval/` and in the real worker.
+
+## Configuration (environment only)
+
+| Variable | Meaning |
+|---|---|
+| `HCK_SERVER_URL` | `https://` URL of the private family service. Plain `http` is accepted only for loopback mocks. No credentials or query strings. Keep the real URL out of this repository. |
+| `HCK_WORKER_TOKEN` | Dedicated, revocable worker bearer token from #21. Never commit, log, or journal it. |
+| `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
+| `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
+| `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
+| `HCK_STATE_DIR` | Journal folder (default `./worker-state`, git-ignored). |
+
+`python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls with backoff (15 s doubling to 5 min, jittered) and stops on 401/403.
+
+## Safety rules enforced in code
+
+- **Content is data.** The vision prompt asks for a literal transcription with `[?]` for unreadable characters. Requests carry no `tools`. A reply with `tool_calls` or anything other than the expected JSON is discarded as an abstention. Output is cleaned of control characters and capped.
+- **No external inference.** The Ollama adapter accepts only `http://` loopback endpoints, bypasses proxies, and runs inside `netguard.loopback_only()`. PaddleOCR runs with model-source checks disabled after weights are cached. The job client only connects to its configured host.
+- **Originals stay immutable.** Downloaded bytes are verified against the leased SHA-256, stored read-only by hash, and never overwritten. Crops go to a separate store. Both live in a per-attempt temp folder that is deleted after every attempt.
+- **Abstain, don't guess.** An abstention has `raw: null` and a reason. Engines disagreeing on digits/fractions, illegible marks next to a reading, struck-through text, low confidence, and gibberish are all flagged. Confidence is informational and never approval.
+- **Recovery without duplicates.** Results are journaled with a stable `resultId` before posting and replayed byte-for-byte after a restart. A crash before journaling lets the lease expire and the job retry. Stale replays get 409 and are dropped. Results within 30 s of lease expiry are not posted.
+
+## Known limits (honest list)
+
+- Fixtures are rendered with handwriting-style **fonts**. That is much easier than real handwriting or cursive. Good fixture scores do **not** show real cursive accuracy. #27 must measure that on the private benchmark.
+- Strike-through and illegible-mark detection are OpenCV heuristics tuned on synthetic pages. They push the worker toward abstaining. They are not a recognizer.
+- Text sources (TXT/DOCX) are not handled by the worker yet. Embedded PDF text is used directly, and scan-only PDF pages are rasterized and OCR'd.
+- Lease heartbeat, `resultId` and `ttlMs` are proposals on #21. The worker works without them (it stops 30 s before `expires`).
+- Running as a Windows service or scheduled task is deferred until #21 lands and the owner approves the desktop setup.
+
+## Rollback
+
+The worker is additive (`worker/` only). To stop it, end the process or remove the scheduled task once one exists. On the server, stop leasing per #21's feature switch. Pending jobs stay queued for manual entry. Nothing on the desktop needs restoring because originals there are temporary copies.
