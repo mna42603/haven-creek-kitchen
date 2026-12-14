@@ -5,6 +5,9 @@
 **/*.sqlite-wal
 **/*.sqlite-shm
 **/.env
+**/.env.*
+**/*.private.json
+**/kitchen.json
 **/*.pem
 **/*.hckb
 **/*.partial

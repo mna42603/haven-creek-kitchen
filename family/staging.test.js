@@ -193,13 +193,68 @@ test('encrypted backup round trip keeps counts and hashes',t=>{
   const archive=join(dir,'kitchen.hckb')
   const before=createBackup({dirs:source,dest:archive,passphrase})
   const empty=layout(join(dir,'empty'))
-  const after=restoreBackup({archive,dirs:empty,passphrase})
-  assert.deepEqual(after,before)
+  const after=restoreBackup({archive,dirs:empty,passphrase,uid:process.getuid(),gid:process.getgid()})
+  assert.equal(after.chown.startsWith('chown -R '+process.getuid()+':'+process.getgid()),true)
+  for(const key of ['data','originals','manifests','captures','config']) assert.equal(after.chown.includes(empty[key]),true)
+  assert.deepEqual(after.counts,before.counts)
+  assert.deepEqual(after.hashes,before.hashes)
   assert.equal(after.counts.members,1)
   assert.equal(after.counts.plans,1)
   assert.equal(after.counts.files,6)
   assert.equal(after.hashes.files['captures/11111111-1111-4111-8111-111111111111'],createHash('sha256').update('synthetic capture\n1/2 cup oats\n').digest('hex'))
   assert.equal(after.hashes.files['originals/h1/s1.txt'],createHash('sha256').update('synthetic card front\n1/2 cup oats\n').digest('hex'))
+})
+
+test('backup refuses an open database or a live lease unless the operator stopped the service',async ()=>{
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-quiet-'))
+  const source=sampleVolume(join(dir,'source'))
+  const archive=join(dir,'kitchen.hckb')
+  const child=spawn(process.execPath,['-e',"const fs=require('node:fs'); const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]); db.exec('select 1'); fs.writeSync(1,'open\\n'); setInterval(()=>{},1000)",join(source.data,'kitchen.sqlite')],{stdio:['ignore','pipe','pipe']})
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('holder did not open')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('open')){clearTimeout(timer);resolve()}})
+      child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
+    })
+    assert.throws(()=>createBackup({dirs:source,dest:archive,passphrase}),/still has the database open/)
+    assert.equal(createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true}).counts.files>0,true)
+  }finally{
+    child.kill('SIGKILL')
+    rmSync(dir,{recursive:true,force:true})
+  }
+  const leased=mkdtempSync(join(tmpdir(),'kitchen-lease-'))
+  try{
+    const dirs=sampleVolume(join(leased,'source'))
+    const db=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    db.exec(`CREATE TABLE capture_jobs(
+      id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
+      state TEXT, attempt INTEGER, available INTEGER, lease TEXT, expires INTEGER,
+      receipt TEXT, result TEXT)`)
+    db.prepare('INSERT INTO capture_jobs(id,capture,version,pipeline,pages,state,attempt,available,lease,expires) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run('j1','c1',1,'v1','[]','leased',1,0,'opaque',Date.now()+60000)
+    db.close()
+    assert.throws(()=>createBackup({dirs,dest:join(leased,'live.hckb'),passphrase}),/lease is still active/)
+    const again=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    again.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()-1000)
+    again.close()
+    assert.equal(createBackup({dirs,dest:join(leased,'expired.hckb'),passphrase}).counts.members,1)
+    const live=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    live.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()+60000)
+    live.close()
+    assert.equal(createBackup({dirs,dest:join(leased,'forced.hckb'),passphrase,serviceStopped:true}).counts.members,1)
+  }finally{rmSync(leased,{recursive:true,force:true})}
+})
+
+test('restore names the chown command and rejects a different owner',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-owner-'))
+  try{
+    const source=sampleVolume(join(dir,'source'))
+    const archive=join(dir,'kitchen.hckb')
+    createBackup({dirs:source,dest:archive,passphrase})
+    const empty=layout(join(dir,'empty'))
+    assert.throws(()=>restoreBackup({archive,dirs:empty,passphrase,uid:process.getuid()+1,gid:process.getgid()}),/chown -R/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
 test('container definition stays off host networking, privileged mode, and common ports',()=>{
@@ -432,7 +487,8 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   const mailDir=join(dir,'mail')
   mkdirSync(mailDir,{recursive:true})
   // The image runs as uid 1000. On a rootful daemon that is not the host user, so the mounts must be writable by that uid.
-  spawnSync('chmod',['0777',mailDir,...Object.values(dirs)])
+  const mode=spawnSync('chmod',['0777',mailDir,...Object.values(dirs)],{encoding:'utf8'})
+  if(mode.status!==0) throw Error(mode.stderr||'chmod failed')
   const configPath=join(dirs.config,'kitchen.json')
   writeFileSync(configPath,JSON.stringify({
     origin:'https://kitchen.example.invalid',database:'/data/kitchen.sqlite',port:3080,
@@ -457,6 +513,15 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   assert.match(currentLogs,/kitchen-image-rev 2/)
   assert.match(currentLogs,/kitchen-captures off/)
   assert.match(currentLogs,/kitchen-worker off/)
+  const writer=runtimeText(bin,['exec',currentName,'node','-e',"process.stdout.write(String(require('node:fs').statSync('/data/kitchen.sqlite').uid))"]).trim()
+  assert.equal(writer,'1000')
+  const volume='kitchen-cap-'+process.pid
+  t.after(()=>spawnSync(bin,['volume','rm','-f',volume],{encoding:'utf8'}))
+  runtimeText(bin,['volume','create',volume])
+  const probeArgs=['run','--rm']
+  if(bin==='podman') probeArgs.push('--userns=keep-id')
+  probeArgs.push('-v',volume+':/captures','haven-creek-kitchen:current','node','-e',"const fs=require('node:fs'); const st=fs.statSync('/captures'); fs.writeFileSync('/captures/probe.txt','synthetic'); if(st.uid!==1000) process.exit(2); process.stdout.write(String(st.uid))")
+  assert.equal(runtimeText(bin,probeArgs).trim(),'1000')
   const port=Number(runtimeText(bin,['port',currentName,'3080']).trim().split(':').pop())
   async function pinVia(name,email,start){
     for(let i=0;i<50;i++){

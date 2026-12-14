@@ -171,7 +171,7 @@ function writeOriginals(dirs){
 function runCli(checkout,args,passphrase){
   const result=spawnSync(process.execPath,[join(checkout,'family/backup.js'),...args],{
     cwd:checkout,
-    env:{...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase},
+    env:{...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase,KITCHEN_UID:String(process.getuid()),KITCHEN_GID:String(process.getgid())},
     encoding:'utf8'
   })
   if(result.status!==0) throw Error(result.stderr||result.stdout||'backup command failed')
@@ -248,6 +248,8 @@ export async function proveRestore({passphrase=process.env.KITCHEN_BACKUP_PASSPH
       'restore','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--archive',archive
     ],passphrase)
     if(JSON.stringify({counts:backed.counts,hashes:backed.hashes})!==JSON.stringify({counts:restored.counts,hashes:restored.hashes})) throw Error('Restore counts or hashes differ')
+    if(!String(restored.chown).startsWith('chown -R '+process.getuid()+':'+process.getgid())) throw Error('Restore did not print the chown command')
+    for(const dir of Object.values(dirs)) if(!restored.chown.includes(dir)) throw Error('Chown command is missing a restored path')
     if(restored.hashes.files['originals/h1/s1.txt']!==original) throw Error('Original hash mismatch')
     for(const [name,sha] of Object.entries(captures)) if(restored.hashes.files['captures/'+name]!==sha) throw Error('Capture hash mismatch')
     const second=startServer(checkout,configPath,'1')
