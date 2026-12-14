@@ -138,13 +138,14 @@ def test_heartbeat_extends_lease(tmp_path):
 
 
 def test_client_refuses_insecure_or_credentialed_urls():
-    for url in ["http://family.example.com", "https://user:pw@family.example.com", "https://family.example.com/?t=1"]:
+    # TEST-NET-1 literal: the client pins named hosts at startup (#41), and CI runners do not resolve names.
+    for url in ["http://family.example.com", "https://user:pw@192.0.2.10", "https://192.0.2.10/?t=1"]:
         with pytest.raises(ValueError):
             JobClient(url, "t")
     with pytest.raises(ValueError):
-        JobClient("https://family.example.com", "")
-    assert "redacted" in repr(JobClient("https://family.example.com", "secret-value"))
-    assert "secret-value" not in repr(JobClient("https://family.example.com", "secret-value"))
+        JobClient("https://192.0.2.10", "")
+    assert "redacted" in repr(JobClient("https://192.0.2.10", "secret-value"))
+    assert "secret-value" not in repr(JobClient("https://192.0.2.10", "secret-value"))
 
 
 def test_replay_after_restart_is_byte_identical_including_key_order(tmp_path):
