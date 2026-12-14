@@ -1,0 +1,307 @@
+'use strict';
+// Optional. Supply playwright-core on NODE_PATH and CHROME_PATH if using system Chrome.
+// node --test capture-browser.test.cjs
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {createServer}=require('node:http');
+const {once}=require('node:events');
+const {readFile}=require('node:fs/promises');
+const {join,extname}=require('node:path');
+let chromium;
+try{({chromium}=require('playwright-core'))}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e}
+
+async function serve(t){
+ const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  const allowed=/^\/(?:scan\.html|[\w-]+\.css|(?:recipe-sources|scanner|header-menu|printed-reader|capture-[\w-]+|assets\/ocrad)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2))$/;
+  if(req.method==='GET'&&allowed.test(path)){
+   const file=await readFile(join(__dirname,path)).catch(()=>null);
+   if(file)return res.writeHead(200,{'Content-Type':types[extname(path)]}).end(file);
+  }
+  res.writeHead(404).end();
+ });
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ t.after(()=>server.close());
+ return 'http://127.0.0.1:'+server.address().port+'/scan.html';
+}
+
+function mockFamily(){
+ const drafts=window.mockDrafts={},files=new Map();
+ window.offline=true;
+ const api={
+  list:async()=>Object.values(drafts),
+  create:async id=>structuredClone(drafts[id]??={id,version:1,pages:[],sources:[],text:'',fields:{}}),
+  read:async id=>structuredClone(drafts[id]),
+  upload:async(id,key,file)=>{
+   if(window.offline)throw Error('Offline');
+   files.set(key,file);
+   const draft=drafts[id],record={id:key,name:file.name,size:file.size,type:file.type,sha256:'abc'+key};
+   if(!draft.sources.some(s=>s.id===key))draft.sources.push(record);
+   return record;
+  },
+  source:async(id,record)=>files.get(record.id),
+  save:async(id,changes)=>{
+   const draft=drafts[id];
+   if(draft.version!==changes.version)throw Error('Stale version');
+   return structuredClone(Object.assign(draft,changes,{version:changes.version+1}));
+  }
+ };
+ window.FamilyKitchen={id:'test',name:'Synthetic',key:k=>k+'-test',captures:true,recognition:false,captureAPI:api};
+}
+
+const txt=text=>({name:text.split('\n')[0]+'.txt',mimeType:'text/plain',buffer:Buffer.from(text)});
+const items=page=>page.locator('#pages figure[data-id]');
+const order=page=>items(page).evaluateAll(nodes=>nodes.map(n=>n.dataset.id));
+async function fits(page){
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+ assert.ok(overflow<=0,'Horizontal overflow by '+overflow+'px');
+}
+async function card(page,name){
+ const data=await page.evaluate(label=>{
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  canvas.width=320;canvas.height=240;
+  if(label==='noise'){
+   const pixels=ctx.createImageData(320,240);
+   let seed=100;
+   for(let i=0;i<pixels.data.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    pixels.data.fill(seed>>>24,i,i+3);pixels.data[i+3]=255;
+   }
+   ctx.putImageData(pixels,0,0);
+  }else{
+   ctx.fillStyle='#333';ctx.fillRect(0,0,320,240);
+   ctx.fillStyle='#fff';ctx.fillRect(20,20,280,200);
+   ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText(label,50,90);
+  }
+  return canvas.toDataURL().split(',')[1];
+ },name);
+ return {name:name+'.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')};
+}
+
+test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply playwright-core to run'},async t=>{
+ const url=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ t.diagnostic('Chromium '+browser.version());
+ async function open(t,width,height,touch=false,privateService=false){
+  const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:width<600});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',d=>d.accept());
+  page.setDefaultTimeout(8000);
+  t.after(async()=>{await page.close();assert.deepEqual(errors,[])});
+  if(privateService)await page.addInitScript(mockFamily);
+  await page.goto(url);
+  await fits(page);
+  return page;
+ }
+ await t.test('desktop keyboard reorders three pages and undoes removal',async t=>{
+  const p=await open(t,1366,768);
+  await p.setInputFiles('#documents',['First','Second','Third'].map(txt));
+  await items(p).nth(2).waitFor();
+  const [a,b,c]=await order(p);
+  const key=async(index,name)=>{
+   await items(p).nth(index).getByRole('button',{name}).focus();
+   await p.keyboard.press('Enter');
+  };
+  await key(2,/Move earlier/i);
+  assert.deepEqual(await order(p),[a,c,b]);
+  await items(p).first().locator('details summary').press('Enter');
+  await key(0,/Remove/i);
+  assert.deepEqual(await order(p),[c,b]);
+  await p.locator('#undo').press('Enter');
+  assert.deepEqual(await order(p),[a,c,b]);
+  await fits(p);
+ });
+ await t.test('phone portrait keeps two local drafts for one TXT sheet',async t=>{
+  const p=await open(t,390,844,true);
+  await p.setInputFiles('#documents',txt('Oats\n1/2 cup oats\nTea\n1 cup water'));
+  await items(p).first().waitFor();
+  // Wait for the IndexedDB transaction to commit before simulating a closed tab.
+  await p.waitForFunction(async()=>{
+   if(!(await indexedDB.databases()).some(d=>d.name==='hcf-originals-v1'))return false;
+   return new Promise(resolve=>{
+    const open=indexedDB.open('hcf-originals-v1');
+    open.onsuccess=()=>{
+     const db=open.result,count=db.transaction('sources').objectStore('sources').count();
+     count.onsuccess=()=>resolve(count.result>0);
+     db.close();
+    };
+   });
+  });
+  await p.reload();
+  await p.locator('#sync-status').filter({hasText:/Resumed on this device/}).waitFor();
+  await items(p).first().waitFor();
+  await fits(p);
+  await p.tap('#done');
+  assert.match(await p.inputValue('#raw'),/1\/2 cup oats/);
+  for(const title of ['Oats','Tea']){
+   if(title==='Tea'){
+    await p.tap('#new-recipe');
+    assert.equal(await items(p).count(),1);
+   }
+   await p.fill('#contributor','Synthetic');
+   await p.fill('#title',title);
+   await p.fill('#raw',title+' manually checked');
+   await p.tap('#queue');
+   await p.locator('#result a').waitFor();
+  }
+  const events=await p.evaluate(()=>JSON.parse(localStorage.getItem('hcf-review-v1')).events);
+  assert.deepEqual(events.map(e=>[e.after.title,e.source.localFiles]),[['Oats',1],['Tea',1]]);
+  assert.notEqual(events[0].recipeId,events[1].recipeId);
+  await fits(p);
+ });
+ await t.test('noisy counter prompts a retake and preserves manual text',async t=>{
+  const p=await open(t,390,844,true);
+  await p.tap('#type-recipe');
+  await p.fill('#raw','1/2 cup oats');
+  await p.tap('#back-pages');
+  await p.setInputFiles('#gallery',await card(p,'noise'));
+  await p.getByText(/plain counter/i).first().waitFor();
+  await items(p).first().getByRole('button',{name:'Read print'}).tap();
+  await p.locator('#progress').filter({hasText:/background noise/i}).waitFor();
+  assert.equal(await p.inputValue('#raw'),'1/2 cup oats');
+  const first=items(p).first(),[before]=await order(p);
+  const details=first.locator('details:not([open]) summary');
+  if(await details.count())await details.first().tap();
+  await first.locator('input[type=file]').setInputFiles(await card(p,'Retake'));
+  await p.waitForFunction(id=>document.querySelector('#pages figure')?.dataset.id!==id,before);
+  await first.waitFor();
+  assert.equal(await items(p).count(),1);
+  assert.equal(await p.inputValue('#raw'),'1/2 cup oats');
+  await fits(p);
+ });
+ await t.test('quota failure offers a download and keeps manual input',async t=>{
+  const p=await open(t,320,720,true);
+  await p.evaluate(()=>{RecipeSources.storage=async()=>{throw Error('quota');};});
+  await p.fill('#raw','1/2 cup oats');
+  await p.locator('#sync-status').filter({hasText:/Unsaved/}).waitFor();
+  const download=p.waitForEvent('download');
+  await p.tap('#backup');
+  const text=await readFile(await (await download).path(),'utf8');
+  assert.equal(JSON.parse(text).raw,'1/2 cup oats');
+  assert.equal(await p.inputValue('#raw'),'1/2 cup oats');
+  await fits(p);
+ });
+ await t.test('lost response to manual save never creates a duplicate revision',async t=>{
+  const p=await open(t,390,844,true,true);
+  await p.evaluate(()=>{
+   const api=FamilyKitchen.captureAPI,save=api.save;
+   api.save=async(...args)=>{await save(...args);throw Error('connection lost');};
+  });
+  await p.fill('#raw','1/2 cup oats');
+  await p.tap('#save-capture');
+  await p.locator('#sync-status').filter({hasText:/Retry/}).waitFor();
+  await p.tap('#save-capture');
+  await p.locator('#sync-status').filter({hasText:/Saved on server/}).waitFor();
+  assert.deepEqual(await p.evaluate(()=>Object.values(window.mockDrafts).map(d=>d.version)),[2]);
+ });
+ await t.test('touch card survives offline upload and retries privately',async t=>{
+  const p=await open(t,1280,800,true,true);
+  await p.setInputFiles('#camera',await card(p,'Oats'));
+  await items(p).first().waitFor();
+  await p.setInputFiles('#back-card',await card(p,'Stir'));
+  await items(p).nth(1).waitFor();
+  await items(p).first().getByRole('button',{name:/Crop/i}).tap();
+  await p.tap('#full-page');
+  await p.locator('#edges input').first().press('ArrowRight');
+  await p.tap('#crop-apply');
+  await items(p).first().getByRole('button',{name:/Rotate/i}).tap();
+  await p.tap('#done');
+  await p.fill('#raw','1/2 cup oats');
+  await p.fill('#title','Oats');
+  await p.tap('#save-capture');
+  await p.locator('#sync-status').filter({hasText:/Retry/i}).waitFor();
+  assert.equal(await p.inputValue('#raw'),'1/2 cup oats');
+  await p.evaluate(()=>window.offline=false);
+  await p.tap('#save-capture');
+  await p.locator('#sync-status').filter({hasText:/Saved on server/i}).waitFor();
+  const drafts=await p.evaluate(()=>Object.values(window.mockDrafts));
+  assert.equal(drafts.length,1);
+  assert.deepEqual(drafts[0].pages.map(p=>p.side),['front','back']);
+  assert.equal(drafts[0].pages[0].rotation,90);
+  assert.deepEqual(drafts[0].pages[0].crop,[0.01,0,0.99,1]);
+  assert.equal(drafts[0].sources.length,2);
+  assert.equal(drafts[0].text,'1/2 cup oats');
+  await fits(p);
+ });
+});
+
+// With #21 present, also exercise the real authenticated server and its private
+// client. Use separate cookie jars with the same synthetic contributor.
+test('service integration: save both originals, resume and reject stale changes',{
+ skip:!chromium?'requires playwright-core':!require('node:fs').existsSync(join(__dirname,'family/captures/store.js'))&&'requires #21'
+},async t=>{
+ const {kitchen}=await import('./family/server.js');
+ const {mkdtemp,rm}=require('node:fs/promises');
+ const root=await mkdtemp(join(require('node:os').tmpdir(),'kitchen-browser-'));
+ const reserve=createServer();
+ reserve.listen(0,'127.0.0.1');
+ await once(reserve,'listening');
+ const {port}=reserve.address();
+ await new Promise(resolve=>reserve.close(resolve));
+ const origin='http://127.0.0.1:'+port;
+ let pin,time=0;
+ const email='cook@example.invalid';
+ const app=kitchen({origin,database:join(root,'db'),captureDirectory:join(root,'originals'),
+  now:()=>time,send:(_,code)=>{pin=code;},users:[{id:'test',name:'Test',email}],
+  groups:[{id:'demo',name:'Demo',members:['test']}]});
+ app.listen(port,'127.0.0.1');
+ await once(app,'listening');
+ let browser;
+ t.after(async()=>{
+  await browser?.close();
+  await new Promise(resolve=>{app.close(resolve);app.closeAllConnections();});
+  await rm(root,{recursive:true,force:true});
+ });
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ async function device(width,height){
+  time+=61000;
+  const page=await browser.newPage({viewport:{width,height},hasTouch:width<600,isMobile:width<600});
+  page.setDefaultTimeout(6000);
+  page.on('pageerror',e=>t.diagnostic(e.message));
+  const request=page.context().request;
+  for(const [path,data] of [['/pin',{email}],['/verify',{email}]]){
+   if(path==='/verify')data.code=pin;
+   const r=await request.post(origin+path,{data,headers:{Origin:origin}});
+   assert.ok(r.ok(),path+' '+r.status());
+  }
+  await page.goto(origin+'/scan.html');
+  await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+  await fits(page);
+  return page;
+ }
+ const phone=await device(390,844);
+ await phone.setInputFiles('#camera',await card(phone,'Front'));
+ await items(phone).first().waitFor();
+ await phone.setInputFiles('#back-card',await card(phone,'Back'));
+ await items(phone).nth(1).waitFor();
+ await phone.fill('#title','Synthetic pie');
+ await phone.fill('#raw','1/2 cup oats');
+ await phone.click('#save-capture');
+ const saved=p=>p.locator('#sync-status').filter({hasText:/Saved on server/}).waitFor();
+ await saved(phone);
+ const desktop=await device(1366,768);
+ await desktop.click('#resume');
+ await desktop.click('#open-draft');
+ await items(desktop).nth(1).waitFor();
+ assert.equal(await desktop.inputValue('#raw'),'1/2 cup oats');
+ assert.equal(await desktop.inputValue('#title'),'Synthetic pie');
+ assert.deepEqual(await order(desktop),await order(phone));
+ await desktop.fill('#raw','1/4 cup oats');
+ await desktop.click('#queue');
+ await saved(desktop);
+ await phone.fill('#raw','1/3 cup oats');
+ await phone.click('#save-capture');
+ await phone.locator('#retry-copy').waitFor();
+ assert.equal(await phone.inputValue('#raw'),'1/3 cup oats');
+ const state=await desktop.evaluate(async()=>{
+  const api=FamilyKitchen.captureAPI,list=await api.list();
+  const c=await api.read(list[0].id);
+  return [list.length,c.text,c.sources.length,c.pages.map(p=>p.side)];
+ });
+ assert.deepEqual(state,[1,'1/4 cup oats',2,['front','back']]);
+ await fits(phone);
+});

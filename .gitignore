@@ -8,3 +8,6 @@ family/node_modules/
 .env.*
 *.private.json
 **/kitchen.json
+
+# Desktop pilot portable runtime
+/runtime/

@@ -1,8 +1,15 @@
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
-import {readFileSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
 import {extname} from 'node:path'
+import {captureStore} from './captures/store.js'
+
+// Independently shipped pilot modules. A missing module leaves its routes off.
+const reviewModule=new URL('./reviews/index.js',import.meta.url)
+const publicationModule=new URL('./reviews/publication.js',import.meta.url)
+const reviewFactory=existsSync(reviewModule) && (await import(reviewModule)).reviewService
+const publicationFactory=existsSync(publicationModule) && (await import(publicationModule)).publicationService
 
 const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
@@ -23,7 +30,7 @@ function validPlan(data){
 }
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken}) {
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   const byId = new Map(users.map(u=>[u.id,u]))
@@ -76,6 +83,10 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
   }
   refresh()
+  const captures=captureDirectory && captureStore(db,captureDirectory,now)
+  const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
+  const reviews=captures && reviewFactory && reviewFactory(db,now)
+  const publications=reviews && publicationFactory && publicationFactory(db,now,reviews)
   function manage(path,user,space,b,reply){
     const create=path==='/households'
     if(create?!user.admin:!user.owner)return reply(403)
@@ -119,14 +130,49 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   async function handle(req,res){
     const url=new URL(req.url,origin), path=url.pathname
     const reply=(code,value={},type='application/json')=>{
-      res.writeHead(code,{'Content-Type':type+'; charset=utf-8'})
+      res.writeHead(code,{'Content-Type':type+(Buffer.isBuffer(value)&&type!=='text/html'?'':'; charset=utf-8')})
       res.end(Buffer.isBuffer(value)?value:JSON.stringify(value))
     }
     const post=req.method==='POST'
-    if(req.headers.host!==new URL(origin).host || (post && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))) return reply(403)
-    if(!post && req.method!=='GET') return reply(405)
+    const worker=recognition && path.startsWith('/internal/jobs/')
+    if(req.headers.host!==new URL(origin).host || (post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))) return reply(403)
+    const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
+    const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
+    if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
     for(const map of [limits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()) map.delete(k)
     let b={}
+    if(capture || worker || revision){
+      const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
+      const session=sessions.get(key)
+      if(worker){
+        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return reply(401)
+      }else if(!session)return reply(401)
+      if(req.method!=='GET'){
+        if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
+        const raw=req.method==='PUT'
+        if(!raw && req.headers['content-type']!=='application/json')return reply(415)
+        const parts=[]
+        let size=0
+        for await(const part of req){
+          size+=part.length
+          if(size>(raw?12:3)*1024*1024)return reply(413)
+          parts.push(part)
+        }
+        b=Buffer.concat(parts)
+        if(!raw){
+          try{b=JSON.parse(b)}catch{return reply(400)}
+          if(!b || typeof b!=='object' || Array.isArray(b))return reply(400)
+        }
+      }
+      if(worker)return captures.worker(req.method,path,b,req.headers,reply)
+      if(sessions.get(key)!==session || session.until<=now())return reply(401)
+      const id=session.user.id
+      try{
+        const service=revision ? (publications && path.endsWith('/publish') ? publications : reviews) : captures
+        return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply)
+      }
+      catch(err){if(err.status)return reply(err.status);throw err}
+    }
     if(post){
       let data=''
       req.setEncoding('utf8')
@@ -183,6 +229,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(path==='/plan'){
         if(space.id!==b.space)return reply(403)
         if(!Number.isSafeInteger(b.rev)||b.rev<0||!validPlan(b.data))return reply(400)
+        if(publications && !publications.validPlan(b.data))return reply(409)
         const data=JSON.stringify(b.data)
         const result=b.rev===0?
           sql('INSERT OR IGNORE INTO plans VALUES (?,1,?)').run(b.space,data):
@@ -206,18 +253,21 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
     if(path==='/recipes-preview.json'){
       const credits=new Map(sql('SELECT * FROM credits').all().map(c=>[c.recipe,c.person]))
-      return reply(200,[...cookbook,...drafts()].map(r=>{
+      return reply(200,[...cookbook,...drafts(),...(publications ? publications.list() : [])].map(r=>{
+        if(r.familyRevision)return r
         const contributorId=credits.get(r.id)||r.author||legacyContributor
         return {...r,contributorId,contributor:byId.get(contributorId)?.name}
       }))
     }
     if(path==='/review-data.json')return reply(200,{...review,records:[...review.records,...drafts().map(r=>({id:r.id,recent:true,questions:[],directions:r.instructions}))]})
+    if(captures && path==='/family/captures/client.js')return reply(200,read('family/captures/client.js'),types['.js'])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name}))}
+      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name}))}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
-      return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script)),types['.html'])
+      const captureScript=captures && path==='/scan.html'?'<script src="/family/captures/client.js"></script>':''
+      return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script+captureScript)),types['.html'])
     }
     if(asset.test(path)||['/assets/ocrad.js','/assets/ocrad-source.tgz','/assets/ocrad-license.txt'].includes(path))return reply(200,read(path.slice(1)),types[extname(path)])
     reply(404)
