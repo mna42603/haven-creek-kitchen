@@ -88,11 +88,38 @@ def parse_reply(content: str) -> tuple[Optional[str], bool]:
     return text, illegible
 
 
+DEFAULT_PORT = 11434
+
+
+def endpoint_from_env(env=None) -> str:
+    """Ollama URL for the worker: always http://127.0.0.1:<port>.
+
+    The port comes from HCK_OLLAMA_PORT (default 11434). HCK_OLLAMA_URL, if set,
+    is used instead but must be a loopback http URL. The Ollama server's own
+    OLLAMA_HOST (where it binds) is deliberately ignored: the worker never reads
+    or changes it, and reaches Ollama on loopback whatever interfaces it binds.
+    """
+    import os
+
+    env = os.environ if env is None else env
+    url = (env.get("HCK_OLLAMA_URL") or "").strip()
+    if url:
+        return check_endpoint(url)
+    raw = (env.get("HCK_OLLAMA_PORT") or "").strip() or str(DEFAULT_PORT)
+    try:
+        port = int(raw)
+    except ValueError:
+        raise EndpointNotLocal("HCK_OLLAMA_PORT must be a port number") from None
+    if not 1 <= port <= 65535:
+        raise EndpointNotLocal("HCK_OLLAMA_PORT out of range")
+    return f"http://127.0.0.1:{port}"
+
+
 class OllamaVisionEngine:
     name = "ollama"
 
-    def __init__(self, model: str = "qwen3-vl:2b-instruct", endpoint: str = "http://127.0.0.1:11434", timeout: float = 180.0, opener=None):
-        self.endpoint = check_endpoint(endpoint)
+    def __init__(self, model: str = "qwen3-vl:2b-instruct", endpoint: Optional[str] = None, timeout: float = 180.0, opener=None):
+        self.endpoint = check_endpoint(endpoint) if endpoint else endpoint_from_env()
         self.model = model
         self.timeout = timeout
         self._open = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open  # never via a proxy

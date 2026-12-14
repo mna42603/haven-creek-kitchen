@@ -4,7 +4,8 @@ Configuration comes from the environment (see worker/README.md):
   HCK_SERVER_URL   https URL of the private family service (no secrets in it)
   HCK_WORKER_TOKEN dedicated worker bearer token (never commit or log it)
   HCK_ENGINES      comma list: paddle,ollama (default: paddle)
-  HCK_OLLAMA_URL   default http://127.0.0.1:11434 (loopback only)
+  HCK_OLLAMA_PORT  Ollama port on 127.0.0.1, default 11434
+  HCK_OLLAMA_URL   optional loopback URL; overrides HCK_OLLAMA_PORT
   HCK_OLLAMA_MODEL default qwen3-vl:2b-instruct
   HCK_STATE_DIR    journal folder (default ./worker-state)
 """
@@ -28,7 +29,7 @@ def build_engines():
         elif n == "ollama":
             from .engines.ollama_vision import OllamaVisionEngine
 
-            region.append(OllamaVisionEngine(os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct"), os.environ.get("HCK_OLLAMA_URL", "http://127.0.0.1:11434")))
+            region.append(OllamaVisionEngine(os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct")))
         else:
             raise SystemExit(f"unknown engine {n!r}")
     return page, region

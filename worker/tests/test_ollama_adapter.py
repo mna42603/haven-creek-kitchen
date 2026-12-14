@@ -101,3 +101,44 @@ def test_malformed_reply_becomes_no_engine_reading_abstention():
 
     v = fuse([Candidate("ollama/m", None, None, False)])
     assert v.abstain and v.reason == "no_engine_reading"
+
+
+def test_endpoint_defaults_to_loopback_11434_and_ignores_ollama_host():
+    from hck_worker.engines.ollama_vision import endpoint_from_env
+
+    assert endpoint_from_env({}) == "http://127.0.0.1:11434"
+    # Ollama's bind setting never decides where the worker connects
+    assert endpoint_from_env({"OLLAMA_HOST": "0.0.0.0:11434"}) == "http://127.0.0.1:11434"
+    assert endpoint_from_env({"OLLAMA_HOST": "http://example.invalid"}) == "http://127.0.0.1:11434"
+
+
+def test_endpoint_port_is_configurable():
+    from hck_worker.engines.ollama_vision import endpoint_from_env
+
+    assert endpoint_from_env({"HCK_OLLAMA_PORT": "11500"}) == "http://127.0.0.1:11500"
+    assert endpoint_from_env({"HCK_OLLAMA_URL": "http://127.0.0.1:11501", "HCK_OLLAMA_PORT": "11500"}) == "http://127.0.0.1:11501"
+    for bad in ({"HCK_OLLAMA_PORT": "abc"}, {"HCK_OLLAMA_PORT": "0"}, {"HCK_OLLAMA_PORT": "70000"}, {"HCK_OLLAMA_URL": "http://10.0.0.5:11434"}):
+        with pytest.raises(EndpointNotLocal):
+            endpoint_from_env(bad)
+
+
+def test_engine_uses_env_endpoint_by_default(monkeypatch):
+    monkeypatch.setenv("HCK_OLLAMA_PORT", "11502")
+    monkeypatch.delenv("HCK_OLLAMA_URL", raising=False)
+    monkeypatch.setenv("OLLAMA_HOST", "0.0.0.0:11434")
+    assert OllamaVisionEngine("m").endpoint == "http://127.0.0.1:11502"
+
+
+def test_netguard_allows_only_loopback_for_recognition():
+    import socket
+
+    from hck_worker.netguard import NetworkBlocked, loopback_only
+
+    with loopback_only():
+        for host in ("0.0.0.0", "10.0.0.5", "172.16.0.9", "192.0.2.10"):
+            s = socket.socket()
+            try:
+                with pytest.raises(NetworkBlocked):
+                    s.connect((host, 11434))
+            finally:
+                s.close()

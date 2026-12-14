@@ -163,7 +163,7 @@ class OllamaRss:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True, choices=["opencv", "paddle-raw", "paddle", "ollama", "paddle+ollama", "native-pdf"])
-    ap.add_argument("--ollama-url", default=os.environ.get("HCK_OLLAMA_URL", "http://127.0.0.1:11434"))
+    ap.add_argument("--ollama-url", default=None, help="loopback Ollama URL; default from HCK_OLLAMA_URL / HCK_OLLAMA_PORT (127.0.0.1:11434)")
     ap.add_argument("--ollama-model", default=os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct"))
     ap.add_argument("--fixtures", default="")
     ap.add_argument("--out", default="/tmp/hck-eval.json")
@@ -183,7 +183,7 @@ def main():
     if "ollama" in args.config:
         from hck_worker.engines.ollama_vision import OllamaVisionEngine
 
-        eng = OllamaVisionEngine(args.ollama_model, args.ollama_url, timeout=600)
+        eng = OllamaVisionEngine(args.ollama_model, args.ollama_url, timeout=600)  # None -> endpoint_from_env()
         meta["ollama"] = eng.describe()
         region.append(eng)
     meta["load_ms"] = round((time.perf_counter() - t_load) * 1000)

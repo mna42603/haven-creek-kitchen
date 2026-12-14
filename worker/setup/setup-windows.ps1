@@ -17,7 +17,9 @@
     3. Creates a Python venv in <InstallDir>\venv and installs the pinned
        worker requirements (and PaddleOCR unless -SkipPaddle).
     4. Never installs Ollama itself. If Ollama is missing it prints the command
-       for the owner to run. Warns if Ollama is exposed beyond 127.0.0.1.
+       for the owner to run. If OLLAMA_HOST is set it prints a neutral note when
+       that setting is not loopback-only. It never sets, changes or unsets
+       OLLAMA_HOST and does not assume which interfaces Ollama binds to.
     5. Pulls the vision model ONLY with -PullModel (downloads ~2 GB for
        qwen3-vl:2b-instruct; larger models are a separate decision).
     6. Caches PaddleOCR model weights (one-time download of public weights).
@@ -33,6 +35,8 @@ param(
   [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'HavenCreekWorker'),
   [string]$Model = 'qwen3-vl:2b-instruct',
   [string]$PythonVersion = '3.12',
+  [ValidateRange(1, 65535)]
+  [int]$OllamaPort = 11434,
   [switch]$ReportOnly,
   [switch]$PullModel,
   [switch]$SkipPaddle,
@@ -48,6 +52,22 @@ if (-not (Test-Path (Join-Path $WorkerDir 'hck_worker'))) {
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
 function Write-Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
+function Test-LoopbackOllamaHost([string]$Value) {
+  # True when an OLLAMA_HOST value names a loopback address (with or without scheme/port).
+  if (-not $Value) { return $true }
+  $v = $Value.Trim() -replace '^https?://', ''
+  $v = $v -replace ':\d+$', ''
+  $v = $v.Trim('[', ']')
+  return ($v -in @('127.0.0.1', 'localhost', '::1'))
+}
+function Get-OllamaHostSetting {
+  # Read-only: checks the process, then the user and machine environment. Never writes.
+  foreach ($scope in @('Process', 'User', 'Machine')) {
+    $v = [Environment]::GetEnvironmentVariable('OLLAMA_HOST', $scope)
+    if ($v) { return [ordered]@{ set = $true; scope = $scope; loopbackOnly = (Test-LoopbackOllamaHost $v) } }
+  }
+  return [ordered]@{ set = $false; scope = $null; loopbackOnly = $true }
+}
 function Test-Cmd($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Get-NativeOutput([scriptblock]$Block) {
   # Windows PowerShell 5.1 turns native stderr into terminating errors under 'Stop'.
@@ -97,7 +117,8 @@ $facts = [ordered]@{
   python         = $py
   ollama         = $ollamaVersion
   ollamaModels   = $ollamaModels
-  ollamaHostEnv  = $env:OLLAMA_HOST
+  ollamaHost     = (Get-OllamaHostSetting)   # set/scope/loopbackOnly only; the value is not recorded
+  workerOllamaUrl = "http://127.0.0.1:$OllamaPort"
 }
 $factsPath = Join-Path $InstallDir 'hardware-facts.json'
 $facts | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $factsPath
@@ -129,8 +150,9 @@ if (-not $ollamaPath) {
   Write-Warning 'Ollama is not installed. This script does not install it. Owner action, then re-run:'
   Write-Host  '    winget install --id Ollama.Ollama -e'
 } else {
-  if ($env:OLLAMA_HOST -and $env:OLLAMA_HOST -notmatch '^(http://)?(127\.0\.0\.1|localhost)(:\d+)?$') {
-    Write-Warning "OLLAMA_HOST is '$($env:OLLAMA_HOST)'. The worker requires Ollama on 127.0.0.1 only; unset it or set 127.0.0.1:11434."
+  $hostSetting = Get-OllamaHostSetting
+  if ($hostSetting.set -and -not $hostSetting.loopbackOnly) {
+    Write-Warning "OLLAMA_HOST is set ($($hostSetting.scope) environment) and is not loopback-only. This script leaves it unchanged. See worker/setup/HARDWARE-FACTS.md, 'Ollama binding'."
   }
   # ---------------------------------------------------------------- 5. model
   $hasModel = ($ollamaModels -match [regex]::Escape($Model))
@@ -146,7 +168,8 @@ if (-not $ollamaPath) {
 
 # ---------------------------------------------------------------- 6. paddle weights
 $env:PYTHONPATH = $WorkerDir
-$env:HCK_OLLAMA_URL = 'http://127.0.0.1:11434'
+# The worker always talks to Ollama on loopback, whatever interfaces Ollama binds to.
+$env:HCK_OLLAMA_URL = "http://127.0.0.1:$OllamaPort"
 $env:HCK_OLLAMA_MODEL = $Model
 if (-not $SkipPaddle) {
   Write-Step 'Caching PaddleOCR model weights'

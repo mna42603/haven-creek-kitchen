@@ -39,7 +39,8 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 | `HCK_SERVER_URL` | `https://` URL of the private family service. Plain `http` is accepted only for loopback mocks. No credentials or query strings. Keep the real URL out of this repository. |
 | `HCK_WORKER_TOKEN` | Dedicated, revocable worker bearer token from #21. Never commit, log, or journal it. |
 | `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
-| `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Default `http://127.0.0.1:11434` / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. |
+| `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
+| `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
 | `HCK_STATE_DIR` | Journal folder (default `./worker-state`, git-ignored). |
 
 `python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls with backoff (15 s doubling to 5 min, jittered) and stops on 401/403.
