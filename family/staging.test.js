@@ -430,7 +430,9 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   }
   const dirs=layout(dir)
   const mailDir=join(dir,'mail')
-  mkdirSync(mailDir,{recursive:true,mode:0o777})
+  mkdirSync(mailDir,{recursive:true})
+  // The image runs as uid 1000. On a rootful daemon that is not the host user, so the mounts must be writable by that uid.
+  spawnSync('chmod',['0777',mailDir,...Object.values(dirs)])
   const configPath=join(dirs.config,'kitchen.json')
   writeFileSync(configPath,JSON.stringify({
     origin:'https://kitchen.example.invalid',database:'/data/kitchen.sqlite',port:3080,
