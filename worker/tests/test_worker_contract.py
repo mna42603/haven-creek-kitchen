@@ -139,3 +139,25 @@ def test_client_refuses_insecure_or_credentialed_urls():
         JobClient("https://family.example.com", "")
     assert "redacted" in repr(JobClient("https://family.example.com", "secret-value"))
     assert "secret-value" not in repr(JobClient("https://family.example.com", "secret-value"))
+
+
+def test_replay_after_restart_is_byte_identical_including_key_order(tmp_path):
+    with server() as srv:
+        posted = []
+        original = None
+        w = make_worker(srv, tmp_path, hooks={"after_journal": lambda job: (_ for _ in ()).throw(PowerCut())})
+        with pytest.raises(PowerCut):
+            w.run_once()
+        first = json.loads(next((tmp_path / "journal").glob("*.json")).read_text())["body"]
+        w2 = make_worker(srv, tmp_path)
+        assert w2.recover() == [("j1", 200)]
+        assert list(srv.accepted[0].keys()) == list(first.keys())
+        assert json.dumps(srv.accepted[0]) == json.dumps(first)
+
+
+def test_oversized_result_is_not_sent(tmp_path):
+    with server() as srv:
+        client = JobClient(srv.url, TOKEN, max_result_bytes=10)
+        r = client.post_result("j1", {"lease": "x", "evidence": [{"raw": "1/2 cup"}]})
+        assert r.status == 413
+        assert not [p for p in srv.log if p[1].endswith("/result")]

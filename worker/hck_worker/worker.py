@@ -46,7 +46,7 @@ class Journal:
     def save(self, job_id: str, entry: dict) -> None:
         p = self._path(job_id)
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(entry, sort_keys=True))
+        tmp.write_text(json.dumps(entry))  # keep key order: replays must be byte-identical, including key order
         with open(tmp, "rb+") as fh:
             os.fsync(fh.fileno())
         os.replace(tmp, p)
@@ -100,7 +100,7 @@ class Worker:
         outcomes = []
         for entry in self.journal.pending():
             r = self.client.post_result(entry["jobId"], entry["body"])
-            if r.status in (200, 409):
+            if r.status in (200, 409, 413):
                 self.journal.done(entry["jobId"])
             outcomes.append((entry["jobId"], r.status))
         return outcomes
@@ -125,6 +125,8 @@ class Worker:
             if sid not in cache:
                 data = self.client.fetch_source(job["id"], sid, job["lease"])
                 if sha256_bytes(data) != page["sha256"]:
+                    raise IntegrityError("hash_mismatch")
+                if "size" in page and int(page["size"]) != len(data):
                     raise IntegrityError("hash_mismatch")
                 originals.put(data, page["sha256"])  # immutable, read-only copy
                 cache[sid] = data
@@ -181,8 +183,10 @@ class Worker:
         if "after_journal" in self.hooks:
             self.hooks["after_journal"](job)  # tests simulate a power cut here
         r = self.client.post_result(job["id"], body)
-        if r.status in (200, 409):
+        if r.status in (200, 409, 413):
             self.journal.done(job["id"])
+        if r.status == 413:
+            log.warning("job %s: result rejected as too large; leaving it to manual entry", job["id"])
         return r.status
 
     def run_once(self) -> str:

@@ -41,7 +41,7 @@ class Response:
 
 
 class JobClient:
-    def __init__(self, base_url: str, token: str, timeout: float = 60.0, max_source_bytes: int = 12 * 1024 * 1024):
+    def __init__(self, base_url: str, token: str, timeout: float = 60.0, max_source_bytes: int = 12 * 1024 * 1024, max_result_bytes: int = 3 * 1024 * 1024):
         p = urlparse(base_url)
         if not p.hostname:
             raise ValueError("server URL needs a host")
@@ -56,6 +56,7 @@ class JobClient:
         self._token = token
         self.timeout = timeout
         self.max_source_bytes = max_source_bytes
+        self.max_result_bytes = max_result_bytes
         # No proxies: the worker talks directly to the configured server only.
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -98,6 +99,9 @@ class JobClient:
         return r.body
 
     def post_result(self, job_id: str, body: dict) -> Response:
+        if len(json.dumps(body, separators=(",", ":")).encode()) > self.max_result_bytes:
+            # Server limit is 3 MiB; an oversized suggestion set goes to manual entry instead.
+            return Response(413, b'{"error":"result too large"}', {})
         return self._request("POST", f"/internal/jobs/{quote(job_id, safe='')}/result", body)
 
     def heartbeat(self, job_id: str, lease: str) -> Optional[int]:
