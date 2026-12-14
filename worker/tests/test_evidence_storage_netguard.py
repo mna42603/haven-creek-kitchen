@@ -1,4 +1,6 @@
+from pathlib import Path
 import os
+import tempfile
 import socket
 import stat
 
@@ -71,3 +73,101 @@ def test_netguard_blocks_external_and_allows_loopback():
         c.close()
     srv.close()
     assert socket.socket.connect.__name__ == "connect"  # restored
+
+
+def test_attempt_workspace_removes_read_only_originals_and_crops():
+    """Regression for #43: read-only originals must not survive cleanup (Windows cannot unlink them)."""
+    from hck_worker.storage import OriginalStore, remove_tree
+
+    with attempt_workspace() as d:
+        kept = d
+        store = OriginalStore(d / "originals")
+        digest = store.put(b"synthetic original")
+        original = store.path_for(digest)
+        assert not (original.stat().st_mode & stat.S_IWUSR)
+        (d / "derived").mkdir()
+        crop = d / "derived" / "p1-r0.png"
+        crop.write_bytes(b"crop")
+        os.chmod(crop, stat.S_IREAD)
+    assert not kept.exists()
+    assert not original.exists()
+
+    # same check when the attempt ends in an error
+    with pytest.raises(RuntimeError):
+        with attempt_workspace() as d:
+            kept = d
+            OriginalStore(d / "originals").put(b"another synthetic original")
+            raise RuntimeError("power cut")
+    assert not kept.exists()
+
+    # the fallback path used on Python < 3.12
+    import hck_worker.storage as storage
+
+    d = Path(tempfile.mkdtemp(prefix="hck-attempt-"))
+    OriginalStore(d / "originals").put(b"fallback synthetic original")
+    real = storage.sys_version_onexc
+    storage.sys_version_onexc = lambda: False
+    try:
+        assert remove_tree(d) is True
+    finally:
+        storage.sys_version_onexc = real
+    assert not d.exists()
+
+
+def _simulate_windows_readonly_rule(monkeypatch):
+    """Windows refuses to unlink a file that has the read-only attribute.
+
+    Linux allows it when the directory is writable, so emulate the Windows rule to
+    exercise the cleanup handler on every platform.
+    """
+    real_unlink, real_remove = os.unlink, os.remove
+
+    def guard(real):
+        def wrapper(path, *a, dir_fd=None, **kw):
+            try:
+                mode = os.stat(path, dir_fd=dir_fd).st_mode
+            except OSError:
+                mode = None
+            if mode is not None and stat.S_ISREG(mode) and not (mode & stat.S_IWRITE):
+                raise PermissionError(13, "Access is denied (simulated Windows read-only file)", str(path))
+            return real(path, *a, dir_fd=dir_fd, **kw)
+        return wrapper
+
+    monkeypatch.setattr(os, "unlink", guard(real_unlink))
+    monkeypatch.setattr(os, "remove", guard(real_remove))
+
+
+def test_cleanup_under_simulated_windows_readonly_rule(monkeypatch):
+    _simulate_windows_readonly_rule(monkeypatch)
+    with attempt_workspace() as d:
+        kept = d
+        store = OriginalStore(d / "originals")
+        original = store.path_for(store.put(b"synthetic original"))
+        assert not (original.stat().st_mode & stat.S_IWRITE)
+    assert not kept.exists()
+
+    import hck_worker.storage as storage
+
+    d = Path(tempfile.mkdtemp(prefix="hck-attempt-"))
+    OriginalStore(d / "originals").put(b"fallback synthetic original")
+    monkeypatch.setattr(storage, "sys_version_onexc", lambda: False)  # Python < 3.12 path
+    assert storage.remove_tree(d) is True
+    assert not d.exists()
+
+
+def test_cleanup_failure_is_logged_without_names(monkeypatch, caplog):
+    import hck_worker.storage as storage
+
+    d = Path(tempfile.mkdtemp(prefix="hck-attempt-"))
+    OriginalStore(d / "originals").put(b"synthetic original")
+
+    def refuse(*a, **kw):
+        raise PermissionError(13, "Access is denied", "secret-name")
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    monkeypatch.setattr(os, "remove", refuse)
+    with caplog.at_level("WARNING", logger="hck_worker.storage"):
+        assert storage.remove_tree(d) is False
+    assert "secret-name" not in caplog.text and d.name not in caplog.text
+    monkeypatch.undo()
+    storage.remove_tree(d)
