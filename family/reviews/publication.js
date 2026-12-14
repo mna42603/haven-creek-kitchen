@@ -67,6 +67,7 @@ export function publicationService(db,now,reviews) {
       ingredients:planning.lines.map(line=>({text:line.raw,ingredient:line.name||null})),notes:[]
     }
     sql('INSERT INTO family_publications VALUES(?,?,?,?)').run(id,user,at,JSON.stringify(recipe))
+    reviews.notePublication(r,user)
     return {id:recipe.id,revisionId:id}
   }
   function request(user,home,method,path,b,headers,reply) {

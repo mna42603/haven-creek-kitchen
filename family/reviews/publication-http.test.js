@@ -66,6 +66,9 @@ test('publication requires approval and the owner, then preserves two independen
     pages:[{id:'p',sourceId:original.id}]},200,'PATCH')
   let rev=await cook.call('/api/revisions',{captureId,version})
   await cook.edit(rev,'publish',{},409)
+  const pending={plan:[{id:'family-'+rev.id,day:'Monday',meal:'Dinner',batches:1}],pantry:'',weeks:{}}
+  await cook.plan(pending,cook.space,409)
+  await cook.plan({plan:[],pantry:'',weeks:{'2026-12-14':pending}},cook.space,409)
   assert.deepEqual(await other.catalog(),[])
   rev=await cook.edit(rev,'assign',{reviewer:'guest',expires:Date.now()+600000})
   for(const q of rev.questions){
@@ -73,6 +76,7 @@ test('publication requires approval and the owner, then preserves two independen
     rev=await guest.edit(rev,'decisions',{field:q.field,outcome:'yes',line,memory:'PRIVATE_MEMORY'})
   }
   const approved=await cook.edit(rev,'approve')
+  await cook.plan(pending,cook.space,409)
   await guest.edit(approved,'publish',{},[403,404])
   await other.edit(approved,'publish',{},[403,404])
   await cook.edit(rev,'publish',{},409)
@@ -108,10 +112,13 @@ test('publication requires approval and the owner, then preserves two independen
   assert.deepEqual((await other.call('/')).initial,second)
 
   const current=await cook.call('/api/revisions/'+approved.id)
+  assert.equal(current.published,true)
+  await cook.edit(current,'publish',{},409)
   const child=await cook.edit(current,'decisions',{field:'ingredient.0',outcome:'correct',value:'1/2 cup oats'})
   assert.notEqual(child.id,approved.id)
   assert.equal(child.parent,approved.id)
   assert.ok(!child.approved&&child.openEssential>0)
+  assert.equal(child.published,false)
   await cook.edit(child,'publish',{},409)
   assert.deepEqual(await other.catalog(),catalog)
   assert.deepEqual((await cook.call('/')).initial,first)
