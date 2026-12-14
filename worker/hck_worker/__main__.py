@@ -7,7 +7,8 @@ Configuration comes from the environment (see worker/README.md):
   HCK_OLLAMA_PORT  Ollama port on 127.0.0.1, default 11434
   HCK_OLLAMA_URL   optional loopback URL; overrides HCK_OLLAMA_PORT
   HCK_OLLAMA_MODEL default qwen3-vl:2b-instruct
-  HCK_STATE_DIR    journal folder (default ./worker-state)
+  HCK_STATE_DIR    journal folder (default %LOCALAPPDATA%/HavenCreekWorker/worker-state on Windows,
+                   ~/.local/state/HavenCreekWorker/worker-state elsewhere)
 """
 from __future__ import annotations
 
@@ -16,6 +17,18 @@ import json
 import logging
 import os
 import sys
+from pathlib import Path
+
+
+def default_state_dir(environ=None, platform: str = sys.platform) -> str:
+    """Journal folder when HCK_STATE_DIR is unset: under the user's local app data, not the current folder (#44)."""
+    env = os.environ if environ is None else environ
+    if env.get("HCK_STATE_DIR"):
+        return env["HCK_STATE_DIR"]
+    if platform == "win32" and env.get("LOCALAPPDATA"):
+        return str(Path(env["LOCALAPPDATA"]) / "HavenCreekWorker" / "worker-state")
+    base = env.get("XDG_STATE_HOME") or str(Path(env.get("HOME") or Path.home()) / ".local" / "state")
+    return str(Path(base) / "HavenCreekWorker" / "worker-state")
 
 
 def build_engines():
@@ -68,7 +81,7 @@ def main(argv=None) -> int:
     if not url:
         raise SystemExit("set HCK_SERVER_URL")
     page, region = build_engines()
-    w = Worker(JobClient(url, token), os.environ.get("HCK_STATE_DIR", "worker-state"), page, region)
+    w = Worker(JobClient(url, token), default_state_dir(), page, region)
     if args.command == "once":
         print(w.run_once())
     else:

@@ -14,15 +14,18 @@
     1. Collects hardware facts (CPU, RAM, GPU/VRAM, free disk, Windows build,
        Python, Ollama) into <InstallDir>\hardware-facts.json. No network.
     2. Stops here with -ReportOnly.
-    3. Creates a Python venv in <InstallDir>\venv and installs the pinned
-       worker requirements (and PaddleOCR unless -SkipPaddle).
+    3. Creates a Python venv in <InstallDir>\venv, installs pip $PipVersion, and
+       installs the worker requirements from hash-locked files with
+       --require-hashes (and PaddleOCR unless -SkipPaddle).
     4. Never installs Ollama itself. If Ollama is missing it prints the command
        for the owner to run. If OLLAMA_HOST is set it prints a neutral note when
        that setting is not loopback-only. It never sets, changes or unsets
        OLLAMA_HOST and does not assume which interfaces Ollama binds to.
     5. Pulls the vision model ONLY with -PullModel (downloads ~2 GB for
-       qwen3-vl:2b-instruct; larger models are a separate decision).
-    6. Caches PaddleOCR model weights (one-time download of public weights).
+       qwen3-vl:2b-instruct; larger models are a separate decision). Checks the
+       model manifest against the digest recorded in setup\model-digests.json.
+    6. Caches PaddleOCR model weights (one-time download of public weights) and
+       checks them against the recorded digests.
     7. Runs the offline selftest; with -Benchmark runs the synthetic-fixture
        evaluation and writes eval-*.json into <InstallDir> (not the repo).
 
@@ -42,6 +45,9 @@ param(
   [switch]$SkipPaddle,
   [switch]$Benchmark
 )
+
+# Pinned pip for the venv (#44).
+$PipVersion = '26.3.1'
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -103,7 +109,6 @@ $py = $null
 if (Test-Cmd 'py') { $py = Get-NativeOutput { py "-$PythonVersion" --version } }
 $facts = [ordered]@{
   collected      = (Get-Date).ToString('s')
-  computer       = $env:COMPUTERNAME
   cpu            = $cpu.Name
   cores          = $cpu.NumberOfCores
   logicalCpus    = $cpu.NumberOfLogicalProcessors
@@ -123,7 +128,8 @@ $facts = [ordered]@{
 $factsPath = Join-Path $InstallDir 'hardware-facts.json'
 $facts | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $factsPath
 $facts | ConvertTo-Json -Depth 5 | Write-Host
-Write-Host "Saved $factsPath (contains no secrets; review before sharing)."
+Write-Host "Saved $factsPath (contains no secrets and no computer name; review before sharing)."
+Write-Warning "Never post hardware-facts.json or eval-*.json in this public repository or anywhere public. Send them to the owner privately."
 if ($ReportOnly) { return }
 
 # ---------------------------------------------------------------- 3. python venv
@@ -136,10 +142,10 @@ if (-not $py -or $py -notmatch 'Python 3\.') {
 $venv = Join-Path $InstallDir 'venv'
 $vpy = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path $vpy)) { Invoke-Checked 'venv' { & py "-$PythonVersion" -m venv $venv } }
-Invoke-Checked 'pip upgrade' { & $vpy -m pip install --disable-pip-version-check -q --upgrade pip }
-Invoke-Checked 'worker requirements' { & $vpy -m pip install --disable-pip-version-check -q -r (Join-Path $WorkerDir 'requirements-dev.txt') }
+Invoke-Checked 'pip install' { & $vpy -m pip install --disable-pip-version-check -q "pip==$PipVersion" }
+Invoke-Checked 'worker requirements' { & $vpy -m pip install --disable-pip-version-check -q --require-hashes -r (Join-Path $WorkerDir 'requirements-dev.lock') }
 if (-not $SkipPaddle) {
-  Invoke-Checked 'PaddleOCR requirements' { & $vpy -m pip install --disable-pip-version-check -q -r (Join-Path $WorkerDir 'requirements-ocr.txt') }
+  Invoke-Checked 'PaddleOCR requirements' { & $vpy -m pip install --disable-pip-version-check -q --require-hashes -r (Join-Path $WorkerDir 'requirements-ocr.lock') }
 }
 
 # ---------------------------------------------------------------- 4. ollama
@@ -163,7 +169,15 @@ if (-not $ollamaPath) {
   } elseif (-not $hasModel) {
     Write-Host "Model $Model not present. Re-run with -PullModel when approved."
   }
-  if ($hasModel) { $engines += 'ollama' }
+  if ($hasModel) {
+    # Every run: the local manifest must match the recorded digest (#44).
+    & $vpy (Join-Path $PSScriptRoot 'check_model_digests.py') ollama --model $Model
+    if ($LASTEXITCODE -ne 0) {
+      throw "Model $Model does not match the digest recorded in setup\model-digests.json (or has none recorded)."
+    } else {
+      $engines += 'ollama'
+    }
+  }
 }
 
 # ---------------------------------------------------------------- 6. paddle weights
@@ -174,6 +188,7 @@ $env:HCK_OLLAMA_MODEL = $Model
 if (-not $SkipPaddle) {
   Write-Step 'Caching PaddleOCR model weights'
   Invoke-Checked 'PaddleOCR weights' { & $vpy -c "from hck_worker.engines.paddle import PaddleEngine; PaddleEngine(); print('paddle ready')" }
+  Invoke-Checked 'PaddleOCR weight digests' { & $vpy (Join-Path $PSScriptRoot 'check_model_digests.py') paddle }
 }
 $env:PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK = 'True'
 
@@ -188,7 +203,7 @@ try {
     Invoke-Checked 'selftest' { & $vpy -m hck_worker selftest }
   }
   if ($Benchmark) {
-    $env:HCK_EVAL_MACHINE = "$env:COMPUTERNAME (target desktop)"
+    $env:HCK_EVAL_MACHINE = "target desktop"
     $configs = @('opencv', 'native-pdf')
     if ($engines -contains 'paddle') { $configs += 'paddle' }
     if ($engines -contains 'ollama') { $configs += 'ollama' }
@@ -199,7 +214,8 @@ try {
       Write-Step "Benchmark $c -> $out"
       Invoke-Checked "benchmark $c" { & $vpy eval\run_eval.py --config $c --ollama-url $env:HCK_OLLAMA_URL --ollama-model $Model --out $out }
     }
-    Write-Host 'Send the eval-*.json files and hardware-facts.json to the #23 owner (they contain only synthetic results).'
+    Write-Host 'Send the eval-*.json files and hardware-facts.json to the #23 owner privately (synthetic results and hardware facts only).'
+    Write-Warning 'Never post hardware-facts.json or eval-*.json in this public repository or anywhere public.'
   }
 } finally {
   Pop-Location

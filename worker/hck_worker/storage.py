@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import logging
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -24,6 +25,16 @@ class IntegrityError(Exception):
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+# Page ids and derived file names: letters, digits, '_' and '-', optionally one
+# short extension such as ".png" (#44). No ":", "/", "\\", dots elsewhere.
+PAGE_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+DERIVED_NAME_RE = re.compile(r"[A-Za-z0-9_-]{1,128}(\.[A-Za-z0-9]{1,8})?")
+
+
+def valid_page_id(page_id) -> bool:
+    return isinstance(page_id, str) and PAGE_ID_RE.fullmatch(page_id) is not None
 
 
 def _is_within(child: Path, parent: Path) -> bool:
@@ -81,9 +92,13 @@ class DerivedStore:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def put(self, name: str, data: bytes) -> Path:
-        if "/" in name or "\\" in name or name.startswith("."):
+        if not DERIVED_NAME_RE.fullmatch(name):
             raise ValueError("invalid derived name")
         target = self.root / name
+        # Defense in depth: the resolved file must stay directly under the root
+        # (a drive-relative name such as "C:x" escapes the root on Windows).
+        if not _is_within(target, self.root) or target.resolve().parent != self.root.resolve():
+            raise ValueError("invalid derived name")
         target.write_bytes(data)
         return target
 

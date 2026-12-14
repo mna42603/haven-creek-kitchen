@@ -17,7 +17,7 @@ Status: **offline and mock-only.** The job interface is the *proposed* #21 contr
 | `hck_worker/netguard.py` | In-process guard: during recognition, sockets may only connect to loopback (and the job client only to its configured server). |
 | `fixtures/` | Frozen **synthetic** pages, `truth.json`, and `generate.py`. No family material. |
 | `eval/run_eval.py` | Engine comparison on the fixtures. Writes outside the repo by default. |
-| `setup/setup-windows.ps1` | Idempotent Windows setup for the desktop (PowerShell, not Git Bash). See [setup/HARDWARE-FACTS.md](setup/HARDWARE-FACTS.md). |
+| `setup/setup-windows.ps1` | Idempotent Windows setup for the desktop (PowerShell, not Git Bash). Installs a pinned pip and the hash-locked `requirements-dev.lock` / `requirements-ocr.lock` with `--require-hashes`, and checks cached models against `setup/model-digests.json` (#44). See [setup/HARDWARE-FACTS.md](setup/HARDWARE-FACTS.md). Regenerate a lock with `uv pip compile <requirements file> --universal --generate-hashes --python-version 3.12`. |
 | `tests/` | pytest suite with a loopback mock of the proposed #21 server. |
 
 ## Run the tests
@@ -41,7 +41,7 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 | `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
 | `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
 | `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
-| `HCK_STATE_DIR` | Journal folder (default `./worker-state`, git-ignored). |
+| `HCK_STATE_DIR` | Journal folder (default `%LOCALAPPDATA%\HavenCreekWorker\worker-state` on Windows, `~/.local/state/HavenCreekWorker/worker-state` elsewhere; git-ignored). |
 
 `python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls with backoff (15 s doubling to 5 min, jittered) and stops on 401/403.
 
