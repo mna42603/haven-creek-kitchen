@@ -130,65 +130,32 @@ function fileIds(path){
   return ids
 }
 
-// A process is a possible holder when it could open the database: real or
-// effective uid 0, an owner uid with an owner read or write bit, a group id
-// with a group read or write bit, or any uid when the other read or write bit
-// is set. Identity comes from /proc/<pid>/status, which is world-readable.
-// Root processes always exist on a NAS and can open the file, but their
-// /proc/<pid>/fd directories are mode 0700. A non-root operator therefore
-// cannot finish this check and must run it as root. Unreadable descriptors of
-// a process that cannot open the file are skipped. Missing /proc, or a status
-// file that cannot be read, is unknown.
-function readIdentity(statusPath){
-  let text
-  try{text=readFileSync(statusPath,'utf8')}catch(err){
-    if(err.code==='ENOENT' || err.code==='EACCES' || err.code==='EPERM') return null
-    throw err
-  }
-  const uid=text.match(/^Uid:[ \t]+(\d+)[ \t]+(\d+)/m)
-  const gid=text.match(/^Gid:[ \t]+(\d+)[ \t]+(\d+)/m)
-  const groups=text.match(/^Groups:[ \t]*(.*)$/m)
-  if(!uid || !gid) return null
-  const gids=new Set([Number(gid[1]),Number(gid[2])])
-  if(groups) for(const part of groups[1].trim().split(/[ \t]+/)) if(part) gids.add(Number(part))
-  return {uids:[Number(uid[1]),Number(uid[2])],gids}
-}
-
-function couldOpen(ids,st){
-  if(ids.uids.some(uid=>uid===0)) return true
-  if(ids.uids.includes(st.uid) && (st.mode & 0o600)) return true
-  if(ids.gids.has(st.gid) && (st.mode & 0o060)) return true
-  return (st.mode & 0o006)!==0
-}
-
 // stat() of /proc/<pid>/fd/<n> follows the open file, including across a bind mount.
+// Any unreadable descriptor directory or link is unknown. Mode, owner, and
+// group cannot prove a process is not holding the file: a descriptor survives
+// chmod, an ACL or capability can allow an open the mode bits hide, and the
+// wal or shm file can be writable while the main file is not. Root without
+// CAP_SYS_PTRACE, which is the container default, cannot read other processes'
+// descriptor directories, so the check refuses unless it can read all of them.
 export function databaseHolders(dbPath, procRoot='/proc'){
   const targets=fileIds(dbPath)
-  let fileStat
-  try{fileStat=statSync(dbPath)}catch(err){
-    if(err.code==='ENOENT') return {holders:[],unknown:false,skipped:0}
-    throw err
-  }
+  if(!existsSync(dbPath)) return {holders:[],unknown:false}
   let pids
   try{pids=readdirSync(procRoot)}catch(err){
-    if(err.code==='ENOENT' || err.code==='EACCES' || err.code==='EPERM' || err.code==='ENOTDIR') return {holders:[],unknown:true,skipped:0}
+    if(err.code==='ENOENT' || err.code==='EACCES' || err.code==='EPERM' || err.code==='ENOTDIR') return {holders:[],unknown:true}
     throw err
   }
   const holders=[]
-  let unknown=false
-  let skipped=0
+  const unknown=new Set()
   const denied=code=>code==='EACCES' || code==='EPERM'
-  const unseen=(pid)=>{
-    const ids=readIdentity(join(procRoot,pid,'status'))
-    if(!ids || couldOpen(ids,fileStat)) unknown=true
-    else skipped++
-  }
+  const gone=code=>code==='ENOENT' || code==='ESRCH'
   for(const pid of pids){
     if(!/^\d+$/.test(pid) || pid===String(process.pid)) continue
     const fdDir=join(procRoot,pid,'fd')
     let fds
     try{fds=readdirSync(fdDir)}catch(err){
-      if(denied(err.code)) unseen(pid)
+      if(denied(err.code)) unknown.add(pid)
+      else if(!gone(err.code)) throw err
       continue
     }
     for(const fd of fds){
@@ -196,11 +163,12 @@ export function databaseHolders(dbPath, procRoot='/proc'){
         const st=statSync(join(fdDir,fd))
         if(targets.has(st.dev+':'+st.ino)){holders.push(pid);break}
       }catch(err){
-        if(denied(err.code)) unseen(pid)
+        if(denied(err.code)){unknown.add(pid);break}
+        if(!gone(err.code)) throw err
       }
     }
   }
-  return {holders,unknown,skipped}
+  return {holders,unknown:unknown.size>0}
 }
 
 function activeLease(dbPath){
@@ -217,10 +185,9 @@ export function assertServiceQuiet(dirs,{serviceStopped=false,procRoot='/proc'}=
   const dbPath=join(dirs.data,'kitchen.sqlite')
   if(!existsSync(dbPath)) return
   const scan=databaseHolders(dbPath,procRoot)
-  process.stderr.write('Skipped '+scan.skipped+' processes that cannot open the database.\n')
   if(scan.holders.length) throw Error('The service still has the database open (pid '+scan.holders.join(', ')+'). Stop it, or pass --service-stopped only after it has stopped.')
   if(activeLease(dbPath)) throw Error('A recognition lease is still active. Stop leasing and wait for it to expire, or pass --service-stopped only after the service has stopped.')
-  if(scan.unknown) throw Error('Process information is unreadable, so it is unknown whether the service is running. Run as root (sudo) for the full live check, or stop the service and pass --service-stopped only after it has stopped.')
+  if(scan.unknown) throw Error('Process information is unreadable, so it is unknown whether the service is running. Run as root with ptrace capability (e.g. plain sudo on the host), or pass --service-stopped only after a real stop.')
 }
 
 export function chownCommand(dirs,uid,gid){

@@ -297,44 +297,60 @@ function volumeArgs(dirs,extra){
   return ['--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,...extra]
 }
 
-test('non-root backup against the real process list refuses, and root completes the live check',()=>{
-  assert.notEqual(process.getuid(),0)
+test('non-root backup against the real process list refuses, and root completes the live check',t=>{
+  if(typeof process.getuid==='function' && process.getuid()===0){
+    t.skip('already running as root; CI runs this as non-root with passwordless sudo')
+    return
+  }
+  const sudo=spawnSync('sudo',['-n','true'],{encoding:'utf8'})
+  if(sudo.status!==0){
+    t.skip('passwordless sudo is not available; CI is the enforcing run')
+    return
+  }
   const dir=mkdtempSync(join(tmpdir(),'kitchen-root-check-'))
   try{
     const source=sampleVolume(join(dir,'source'))
-    const dbPath=join(source.data,'kitchen.sqlite')
-    chmodSync(dbPath,0o600)
+    chmodSync(join(source.data,'kitchen.sqlite'),0o600)
     const env={...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase}
     const archive=join(dir,'kitchen.hckb')
     const denied=spawnSync(process.execPath,['family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
     assert.notEqual(denied.status,0)
-    assert.match(denied.stderr,/Run as root \(sudo\)/)
-    assert.match(denied.stderr,/Skipped \d+ processes that cannot open the database/)
+    assert.match(denied.stderr,/ptrace capability/)
+    assert.match(denied.stderr,/plain sudo on the host/)
     assert.match(denied.stderr,/--service-stopped/)
     assert.equal(existsSync(archive),false)
     const allowed=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
     assert.equal(allowed.status,0,allowed.stderr)
     assert.match(allowed.stdout,/\{"ok":true/)
     assert.equal(existsSync(archive),true)
-    const proc=join(dir,'proc')
-    const blocked=join(proc,'8')
-    mkdirSync(join(blocked,'fd'),{recursive:true})
-    writeFileSync(join(blocked,'status'),'Uid:\t65534\t65534\t65534\t65534\nGid:\t65534\t65534\t65534\t65534\nGroups:\t\n')
-    chmodSync(join(blocked,'fd'),0)
-    const skipped=databaseHolders(dbPath,proc)
-    assert.equal(skipped.unknown,false)
-    assert.equal(skipped.skipped,1)
-    assert.deepEqual(skipped.holders,[])
-    const rootPid=join(proc,'1')
-    mkdirSync(join(rootPid,'fd'),{recursive:true})
-    writeFileSync(join(rootPid,'status'),'Uid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nGroups:\t\n')
-    chmodSync(join(rootPid,'fd'),0)
-    const unseen=databaseHolders(dbPath,proc)
-    assert.equal(unseen.unknown,true)
-    assert.equal(unseen.skipped,1)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('backup refuses when a holder remains after chmod and its descriptors cannot be read',async ()=>{
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-chmod-fd-'))
+  const source=sampleVolume(join(dir,'source'))
+  const dbPath=join(source.data,'kitchen.sqlite')
+  chmodSync(dbPath,0o644)
+  const child=spawn(process.execPath,['-e',"const fs=require('node:fs'); const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]); db.exec('select 1'); fs.writeSync(1,'open\\n'); setInterval(()=>{},1000)",dbPath],{stdio:['ignore','pipe','pipe']})
+  const hidden=join(dir,'proc',String(child.pid),'fd')
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('holder did not open')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('open')){clearTimeout(timer);resolve()}})
+      child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
+    })
+    chmodSync(dbPath,0o600)
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'seen.hckb'),passphrase}),/still has the database open/)
+    mkdirSync(hidden,{recursive:true})
+    chmodSync(hidden,0)
+    const scan=databaseHolders(dbPath,join(dir,'proc'))
+    assert.equal(scan.unknown,true)
+    assert.deepEqual(scan.holders,[])
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'hidden.hckb'),passphrase,procRoot:join(dir,'proc')}),/ptrace capability/)
   }finally{
-    try{chmodSync(join(dir,'proc','8','fd'),0o755)}catch{}
-    try{chmodSync(join(dir,'proc','1','fd'),0o755)}catch{}
+    child.kill('SIGKILL')
+    try{chmodSync(hidden,0o755)}catch{}
     rmSync(dir,{recursive:true,force:true})
   }
 })
