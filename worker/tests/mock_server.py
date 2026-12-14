@@ -55,14 +55,25 @@ class MockJobServer:
 
             def _send(self, status, obj=None, raw=None, ctype="application/json"):
                 body = raw if raw is not None else (json.dumps(obj).encode() if obj is not None else b"")
+                # Record before any response bytes go out. A client that stops at the
+                # status line and headers (HTTPError on 401) can return before the body
+                # is written, so logging afterwards raced with assertions (#54).
+                server.log.append((self.command, self.path, status))
                 self.send_response(status)
                 if body:
                     self.send_header("Content-Type", ctype)
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                server.log.append((self.command, self.path, status))
+                try:
+                    self.end_headers()
+                    self.wfile.write(body)
+                except (ConnectionError, TimeoutError):
+                    # The client can close or reset the connection once it has the
+                    # status and headers (HTTPError on 401), before the body is
+                    # written: BrokenPipeError / ConnectionResetError on POSIX,
+                    # WinError 10053/10054 on Windows. The request is already
+                    # recorded above, so just drop the unsent response (#54).
+                    self.close_connection = True
 
             def _auth(self):
                 h = self.headers.get("Authorization", "")
