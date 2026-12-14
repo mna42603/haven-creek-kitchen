@@ -55,6 +55,10 @@ class MockJobServer:
 
             def _send(self, status, obj=None, raw=None, ctype="application/json"):
                 body = raw if raw is not None else (json.dumps(obj).encode() if obj is not None else b"")
+                # Record before any response bytes go out. A client that stops at the
+                # status line and headers (HTTPError on 401) can return before the body
+                # is written, so logging afterwards raced with assertions (#54).
+                server.log.append((self.command, self.path, status))
                 self.send_response(status)
                 if body:
                     self.send_header("Content-Type", ctype)
@@ -62,7 +66,6 @@ class MockJobServer:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-                server.log.append((self.command, self.path, status))
 
             def _auth(self):
                 h = self.headers.get("Authorization", "")
