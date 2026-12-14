@@ -138,23 +138,73 @@ def test_setup_script_uses_pinned_pip_and_hash_locked_requirements():
 def test_recorded_model_digests_are_sha256():
     rec = json.loads((WORKER / "setup" / "model-digests.json").read_text())
     digests = [d for files in rec["paddle"].values() for d in files.values()]
-    digests += [d for m in rec["ollama"].values() for d in m["blobs"].values()]
+    for m in rec["ollama"].values():
+        digests.append(m["manifest"])
+        digests += [d for _, d in m["entries"]]
     assert digests and all(re.fullmatch(r"[0-9a-f]{64}", d) for d in digests)
-    assert "qwen3-vl:2b-instruct" in rec["ollama"]
+    assert rec["ollama"]["qwen3-vl:2b-instruct"]["manifest"] == \
+        "afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e"
 
 
-def test_model_digest_check_detects_mismatch_and_missing(tmp_path, monkeypatch):
+def _load_checker():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("check_model_digests", WORKER / "setup" / "check_model_digests.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+class _OllamaLayout:
+    """Synthetic Ollama store: registry manifest, its blob, and config/model blobs."""
+
+    def __init__(self, root):
+        import hashlib
+
+        self.root = root
+        self.blobs = root / "blobs"
+        self.blobs.mkdir(parents=True)
+        cfg, weights = b'{"config": 1}', b"model weights"
+        self.cfg_d, self.w_d = hashlib.sha256(cfg).hexdigest(), hashlib.sha256(weights).hexdigest()
+        (self.blobs / f"sha256-{self.cfg_d}").write_bytes(cfg)
+        (self.blobs / f"sha256-{self.w_d}").write_bytes(weights)
+        self.manifest = json.dumps({"schemaVersion": 2,
+                                    "config": {"mediaType": "config", "digest": f"sha256:{self.cfg_d}"},
+                                    "layers": [{"mediaType": "model", "digest": f"sha256:{self.w_d}"}]},
+                                   separators=(",", ":")).encode()
+        self.manifest_d = hashlib.sha256(self.manifest).hexdigest()
+        (self.blobs / f"sha256-{self.manifest_d}").write_bytes(self.manifest)
+        self.v2 = root / "manifests-v2" / "ollama.com" / "library" / "qwen3-vl" / "2b-instruct"
+        self.legacy = root / "manifests" / "registry.ollama.ai" / "library" / "qwen3-vl" / "2b-instruct"
+        self.record = {"paddle": {}, "ollama": {"qwen3-vl:2b-instruct": {
+            "manifest": self.manifest_d, "entries": [["config", self.cfg_d], ["model", self.w_d]]}}}
+
+    def anchor(self, manifest_digest=None):
+        """Legacy downgrade anchor: compact manifest plus an extra layer pointing at the manifest blob."""
+        data = json.loads(self.manifest)
+        dg = manifest_digest or self.manifest_d
+        data["layers"].append({"mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+                               "digest": f"sha256:{dg}", "size": len(self.manifest)})
+        return json.dumps(data, separators=(",", ":")).encode()
+
+    def write(self, path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def digests_file(self, tmp):
+        p = tmp / "d.json"
+        p.write_text(json.dumps(self.record))
+        return str(p)
+
+
+def test_model_digest_check_detects_paddle_mismatch_and_missing(tmp_path, monkeypatch):
+    import hashlib
+
+    mod = _load_checker()
     cache = tmp_path / "paddlex"
     model = cache / "official_models" / "m1"
     model.mkdir(parents=True)
     (model / "inference.yml").write_bytes(b"weights")
-    import hashlib
-
     good = hashlib.sha256(b"weights").hexdigest()
     digests = tmp_path / "d.json"
     digests.write_text(json.dumps({"paddle": {"m1": {"inference.yml": good}}, "ollama": {}}))
@@ -165,46 +215,98 @@ def test_model_digest_check_detects_mismatch_and_missing(tmp_path, monkeypatch):
     (model / "inference.yml").unlink()
     assert mod.main(["paddle", "--digests", str(digests)]) == 1
 
-    models = tmp_path / "ollama"
-    man = models / "manifests" / "registry.ollama.ai" / "library" / "qwen3-vl" / "2b-instruct"
-    man.parent.mkdir(parents=True)
-    blobs = models / "blobs"
-    blobs.mkdir()
-    cfg, weights = b'{"config": 1}', b"model weights"
-    cfg_d, w_d = hashlib.sha256(cfg).hexdigest(), hashlib.sha256(weights).hexdigest()
-    (blobs / f"sha256-{cfg_d}").write_bytes(cfg)
-    (blobs / f"sha256-{w_d}").write_bytes(weights)
 
-    def manifest(extra=b""):
-        body = json.dumps({"schemaVersion": 2,
-                           "config": {"mediaType": "config", "digest": f"sha256:{cfg_d}"},
-                           "layers": [{"mediaType": "model", "digest": f"sha256:{w_d}"}]})
-        return body.encode() + extra
+def test_ollama_v2_and_legacy_anchor_layout(tmp_path, monkeypatch):
+    """Desktop layout: v2 manifest plus the legacy anchor with the extra manifest layer."""
+    mod = _load_checker()
+    lay = _OllamaLayout(tmp_path / "ollama")
+    lay.write(lay.v2, lay.manifest)
+    lay.write(lay.legacy, lay.anchor())
+    monkeypatch.setenv("OLLAMA_MODELS", str(lay.root))
+    assert mod.main(["ollama", "--digests", lay.digests_file(tmp_path)]) == 0
 
-    man.write_bytes(manifest())
-    digests.write_text(json.dumps({"paddle": {}, "ollama": {"qwen3-vl:2b-instruct": {
-        "blobs": {"config": cfg_d, "model": w_d}}}}))
-    monkeypatch.setenv("OLLAMA_MODELS", str(models))
-    assert mod.main(["ollama", "--digests", str(digests)]) == 0
-    # Same manifest content, different file bytes (as reported on the Windows desktop): still ok.
-    man.write_bytes(manifest(b"\r\n"))
-    assert mod.main(["ollama", "--digests", str(digests)]) == 0
-    # Tampered blob.
-    (blobs / f"sha256-{w_d}").write_bytes(b"tampered weights")
-    assert mod.main(["ollama", "--digests", str(digests)]) == 1
-    (blobs / f"sha256-{w_d}").write_bytes(weights)
-    # Missing blob.
-    (blobs / f"sha256-{w_d}").unlink()
-    assert mod.main(["ollama", "--digests", str(digests)]) == 1
-    (blobs / f"sha256-{w_d}").write_bytes(weights)
-    # Manifest that lists a different blob.
-    other = hashlib.sha256(b"other").hexdigest()
-    man.write_text(json.dumps({"config": {"mediaType": "config", "digest": f"sha256:{cfg_d}"},
-                               "layers": [{"mediaType": "model", "digest": f"sha256:{other}"}]}))
-    assert mod.main(["ollama", "--digests", str(digests)]) == 1
-    man.write_bytes(b"not json")
-    assert mod.main(["ollama", "--digests", str(digests)]) == 1
-    assert mod.main(["ollama", "--model", "unknown:tag", "--digests", str(digests)]) == 2
+
+def test_ollama_v2_only_layout(tmp_path, monkeypatch):
+    mod = _load_checker()
+    lay = _OllamaLayout(tmp_path / "ollama")
+    lay.write(lay.v2, lay.manifest)
+    monkeypatch.setenv("OLLAMA_MODELS", str(lay.root))
+    assert mod.main(["ollama", "--digests", lay.digests_file(tmp_path)]) == 0
+    lay.v2.write_bytes(lay.manifest + b" ")
+    assert mod.main(["ollama", "--digests", lay.digests_file(tmp_path)]) == 1
+
+
+def test_ollama_tampered_v2_with_good_legacy_fails_without_fallback(tmp_path, monkeypatch):
+    mod = _load_checker()
+    lay = _OllamaLayout(tmp_path / "ollama")
+    tampered = json.loads(lay.manifest)
+    tampered["layers"][0]["digest"] = "sha256:" + "0" * 64
+    lay.write(lay.v2, json.dumps(tampered, separators=(",", ":")).encode())
+    lay.write(lay.legacy, lay.anchor())
+    monkeypatch.setenv("OLLAMA_MODELS", str(lay.root))
+    assert mod.main(["ollama", "--digests", lay.digests_file(tmp_path)]) == 1
+    # Even a v2 file that is not JSON fails rather than falling back.
+    lay.v2.write_bytes(b"not json")
+    assert mod.main(["ollama", "--digests", lay.digests_file(tmp_path)]) == 1
+
+
+def test_ollama_legacy_only_layouts(tmp_path, monkeypatch):
+    import hashlib
+
+    mod = _load_checker()
+    lay = _OllamaLayout(tmp_path / "ollama")
+    monkeypatch.setenv("OLLAMA_MODELS", str(lay.root))
+    d = lay.digests_file(tmp_path)
+    # Legacy anchor pointing at the manifest blob.
+    lay.write(lay.legacy, lay.anchor())
+    assert mod.main(["ollama", "--digests", d]) == 0
+    # Older install: the legacy file is the registry manifest itself.
+    lay.legacy.write_bytes(lay.manifest)
+    assert mod.main(["ollama", "--digests", d]) == 0
+    # Anchor pointing at a different manifest.
+    lay.legacy.write_bytes(lay.anchor(hashlib.sha256(b"other").hexdigest()))
+    assert mod.main(["ollama", "--digests", d]) == 1
+    # Anchor ok, but the manifest blob was tampered.
+    lay.legacy.write_bytes(lay.anchor())
+    (lay.blobs / f"sha256-{lay.manifest_d}").write_bytes(lay.manifest + b" ")
+    assert mod.main(["ollama", "--digests", d]) == 1
+    (lay.blobs / f"sha256-{lay.manifest_d}").unlink()
+    assert mod.main(["ollama", "--digests", d]) == 1
+    lay.legacy.unlink()
+    assert mod.main(["ollama", "--digests", d]) == 1
+    assert mod.main(["ollama", "--model", "unknown:tag", "--digests", d]) == 2
+
+
+def test_ollama_duplicate_media_type_layer_is_rejected(tmp_path, monkeypatch):
+    """An extra layer of a recorded type must not be hidden by a later good one (#59 review P1-2)."""
+    import hashlib
+
+    mod = _load_checker()
+    lay = _OllamaLayout(tmp_path / "ollama")
+    data = json.loads(lay.manifest)
+    data["layers"].insert(0, {"mediaType": "model", "digest": "sha256:" + hashlib.sha256(b"evil").hexdigest()})
+    evil = json.dumps(data, separators=(",", ":")).encode()
+    lay.write(lay.v2, evil)
+    record = json.loads(json.dumps(lay.record))
+    # Even if the evil manifest itself were pinned, its ordered entries differ.
+    record["ollama"]["qwen3-vl:2b-instruct"]["manifest"] = hashlib.sha256(evil).hexdigest()
+    p = tmp_path / "d.json"
+    p.write_text(json.dumps(record))
+    monkeypatch.setenv("OLLAMA_MODELS", str(lay.root))
+    assert mod.main(["ollama", "--digests", str(p)]) == 1
+
+
+def test_ollama_tampered_blob_is_rejected(tmp_path, monkeypatch):
+    mod = _load_checker()
+    lay = _OllamaLayout(tmp_path / "ollama")
+    lay.write(lay.v2, lay.manifest)
+    monkeypatch.setenv("OLLAMA_MODELS", str(lay.root))
+    d = lay.digests_file(tmp_path)
+    assert mod.main(["ollama", "--digests", d]) == 0
+    (lay.blobs / f"sha256-{lay.w_d}").write_bytes(b"tampered weights")
+    assert mod.main(["ollama", "--digests", d]) == 1
+    (lay.blobs / f"sha256-{lay.w_d}").unlink()
+    assert mod.main(["ollama", "--digests", d]) == 1
 
 
 # ------------------------------------------------------------ privacy

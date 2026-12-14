@@ -44,32 +44,78 @@ def check_paddle(record: dict) -> int:
     return 1 if bad else 0
 
 
-def check_ollama(record: dict, model: str) -> int:
-    """Check the blobs the local manifest references against the recorded blob digests.
+MANIFEST_LAYER = "application/vnd.docker.distribution.manifest.v2+json"
 
-    The manifest file itself is parsed, not hashed: its bytes can differ between
-    machines (reported on the Windows desktop) while the model ID and blobs match.
+
+def _sha256_digest(value) -> str:
+    algo, _, dg = str(value).partition(":")
+    if algo != "sha256" or len(dg) != 64 or any(c not in "0123456789abcdef" for c in dg):
+        raise ValueError("unexpected digest format")
+    return dg
+
+
+def _entries(data: dict) -> list:
+    items = [data["config"]] + list(data.get("layers", []))
+    return [(str(i["mediaType"]), _sha256_digest(i["digest"])) for i in items]
+
+
+def check_ollama(record: dict, model: str) -> int:
+    """Check the manifest Ollama loads and every blob it references (#44, #59 review B1).
+
+    Ollama resolves manifests-v2/ollama.com first; that file is the registry manifest
+    verbatim, so its SHA-256 is the model ID. manifests/registry.ollama.ai is a legacy
+    compatibility copy with an extra layer pointing at the real manifest blob. It is
+    used only when the v2 file is missing. A bad v2 file never falls back.
     """
     if model not in record:
         print(f"ollama {model}: no recorded digest; refusing to use an unpinned model")
         return 2
-    expected = dict(record[model]["blobs"])
+    pinned = record[model]["manifest"]
+    expected = [tuple(e) for e in record[model]["entries"]]
     name, _, tag = model.partition(":")
     tag = tag or "latest"
     root = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
-    manifest = root / "manifests" / "registry.ollama.ai" / "library" / name / tag
-    if not manifest.is_file():
+    v2 = root / "manifests-v2" / "ollama.com" / "library" / name / tag
+    legacy = root / "manifests" / "registry.ollama.ai" / "library" / name / tag
+
+    if v2.is_file():
+        raw = v2.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != pinned:
+            print(f"ollama {model}: manifest digest mismatch")
+            return 1
+    elif legacy.is_file():
+        legacy_raw = legacy.read_bytes()
+        if hashlib.sha256(legacy_raw).hexdigest() == pinned:
+            # Older installs keep the registry manifest itself at the legacy path.
+            raw = legacy_raw
+            anchor = None
+        else:
+            anchor = []
+        try:
+            if anchor is not None:
+                anchor = _entries(json.loads(legacy_raw.decode("utf-8-sig")))
+        except (ValueError, KeyError, TypeError, UnicodeError):
+            print(f"ollama {model}: legacy manifest unreadable")
+            return 1
+        if anchor is not None:
+            extra = [e for e in anchor if e[0] == MANIFEST_LAYER]
+            if extra != [(MANIFEST_LAYER, pinned)] or [e for e in anchor if e[0] != MANIFEST_LAYER] != expected:
+                print(f"ollama {model}: legacy manifest does not point at the recorded manifest")
+                return 1
+            blob = root / "blobs" / f"sha256-{pinned}"
+            if not blob.is_file():
+                print(f"ollama {model}: manifest blob missing")
+                return 1
+            raw = blob.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != pinned:
+                print(f"ollama {model}: manifest blob digest mismatch")
+                return 1
+    else:
         print(f"ollama {model}: manifest missing")
         return 1
+
     try:
-        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
-        listed = [data["config"]] + list(data.get("layers", []))
-        found = {}
-        for item in listed:
-            algo, _, dg = str(item["digest"]).partition(":")
-            if algo != "sha256" or len(dg) != 64 or any(c not in "0123456789abcdef" for c in dg):
-                raise ValueError("unexpected digest format")
-            found[str(item["mediaType"])] = dg
+        found = _entries(json.loads(raw.decode("utf-8-sig")))
     except (ValueError, KeyError, TypeError, UnicodeError):
         print(f"ollama {model}: manifest unreadable")
         return 1
@@ -77,7 +123,7 @@ def check_ollama(record: dict, model: str) -> int:
         print(f"ollama {model}: manifest lists different blobs than recorded")
         return 1
     bad = 0
-    for media, dg in sorted(expected.items()):
+    for media, dg in expected:
         blob = root / "blobs" / f"sha256-{dg}"
         if not blob.is_file():
             print(f"ollama {model}: blob missing ({media})")
@@ -87,7 +133,7 @@ def check_ollama(record: dict, model: str) -> int:
             bad += 1
     if bad:
         return 1
-    print(f"ollama {model} blob digests: ok")
+    print(f"ollama {model} manifest and blob digests: ok")
     return 0
 
 

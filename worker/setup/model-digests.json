@@ -1,5 +1,5 @@
 {
-  "note": "SHA-256 digests of public model files, recorded on the Linux eval box on 2026-12-14. Checked by setup/check_model_digests.py. For Ollama, the recorded values are the blob digests the manifest lists (config and layers); each blob file is hashed and must match. The manifest file's own bytes are not hashed, because its SHA-256 on the Windows desktop (reported by Bill) differs from the Ollama model ID.",
+  "note": "SHA-256 digests of public model files, recorded on the Linux eval box on 2026-12-14. Checked by setup/check_model_digests.py. For Ollama, 'manifest' is the SHA-256 of the registry manifest, which is the Ollama model ID and the manifests-v2 file. 'entries' is the ordered list of (mediaType, blob digest) pairs, config first, then layers.",
   "paddle": {
     "PP-OCRv6_medium_det": {
       "inference.json": "0f1a7ec35da36173529c7a60238b7f7919e3831929c3f700ad90ad4896adecd5",
@@ -14,13 +14,29 @@
   },
   "ollama": {
     "qwen3-vl:2b-instruct": {
-      "blobs": {
-        "application/vnd.docker.container.image.v1+json": "2288b043131565ce643c8200cbfdec28f7621b84ffd7cc48336c812740e0b66a",
-        "application/vnd.ollama.image.model": "bd2179e37645d5435e0214e5399e5997408a7e9685ba527cbb60726e6a32fd99",
-        "application/vnd.ollama.image.projector": "4dc7bc5863d7fc3ad784acf677f72f009ab5fd3758855f1996b678b621817190",
-        "application/vnd.ollama.image.license": "7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2",
-        "application/vnd.ollama.image.params": "f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2"
-      }
+      "manifest": "afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e",
+      "entries": [
+        [
+          "application/vnd.docker.container.image.v1+json",
+          "2288b043131565ce643c8200cbfdec28f7621b84ffd7cc48336c812740e0b66a"
+        ],
+        [
+          "application/vnd.ollama.image.model",
+          "bd2179e37645d5435e0214e5399e5997408a7e9685ba527cbb60726e6a32fd99"
+        ],
+        [
+          "application/vnd.ollama.image.projector",
+          "4dc7bc5863d7fc3ad784acf677f72f009ab5fd3758855f1996b678b621817190"
+        ],
+        [
+          "application/vnd.ollama.image.license",
+          "7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2"
+        ],
+        [
+          "application/vnd.ollama.image.params",
+          "f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2"
+        ]
+      ]
     }
   }
 }
