@@ -1,0 +1,22 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(__dirname+'/'+p,'utf8');
+const css=read('mobileInteractionContracts.css');
+const contract={'readable-text':'15px','supporting-text':'12px','control-text':'16px','action-text':'15px','readable-line-height':'1.45','control-line-height':'1.4','touch-target':'44px'};
+for(const [key,value] of Object.entries(contract)){
+ assert.ok(css.includes('--phone-'+key+': '+value+';'),key);
+ assert.ok(css.includes('var(--phone-'+key+')'),key);
+}
+for(const page of ['index.html','scan.html','review.html']){
+ const html=read(page);
+ const sheets=[...html.matchAll(/<link rel="stylesheet" href="([^"?]+)/g)];
+ assert.equal(sheets.at(-1)[1],'mobileInteractionContracts.css',page);
+ assert.equal((html.match(/class="phone-name"/g)||[]).length,3);
+ assert.ok(!html.includes('user-scalable=no'));
+}
+for(const item of ['max-width:620px','any-pointer: coarse','--kitchen-target: 48px','prefers-reduced-motion:reduce','forced-colors:active','env(safe-area-inset-bottom)',':focus-visible'])assert.ok(css.includes(item),item);
+assert.ok(!css.includes('@import'));
+const js=read('kitchen.js');
+assert.ok(js.includes("setAttribute('aria-current','date')"));
+assert.ok(js.includes("setAttribute('aria-label','Add meal for '"));
+console.log('Responsive tokens, page wiring, touch and accessibility declarations passed.');

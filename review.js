@@ -16,9 +16,7 @@ function stats(){const c={pending:0,working:0,done:0,checked:0};all().forEach(r=
 function drawQueue(){stats();const term=$('search').value.trim().toLowerCase(),f=$('filter').value;const rows=all().filter(r=>{const v=current(r),m=meta.get(r.id);if(f==='pending'&&!['pending','working'].includes(v.state))return false;if(f==='family'&&!m?.family&&!v.family&&!latest(r.id)?.created&&!r.id.startsWith('local-'))return false;if(f==='new'&&!isNew(r))return false;if(f==='missing'&&!m?.missing)return false;if(f==='done'&&v.state!=='done')return false;return !term||[v.title,v.attribution,v.family,v.ingredients].join(' ').toLowerCase().includes(term);}).sort((a,b)=>Number(!!meta.get(b.id)?.family)-Number(!!meta.get(a.id)?.family)||current(a).title.localeCompare(current(b).title));$('seen').hidden=f!=='new';const root=$('queue');root.replaceChildren();for(const r of rows){const v=current(r),b=N('button',v.title);b.type='button';b.append(N('small',[v.family|| (meta.get(r.id)?.family?'Family recipe':''),status(v.state),isNew(r)?'New':''].filter(Boolean).join(' · ')));if(selected===r.id)b.setAttribute('aria-current','true');b.onclick=()=>{if(dirty&&!confirm('Leave without saving these changes?'))return;edit(r);if(matchMedia('(max-width:52rem)').matches)$('editor').scrollIntoView({block:'start'});};root.append(b);}if(!rows.length)root.append(N('p','No recipes here.'));}
 function field(label,value,multi=false){const l=N('label',label),i=N(multi?'textarea':'input');i.value=value||'';l.append(i);return[l,i];}
 // Keep existing event values ("right", "change", "unsure") compatible with older saves.
-function questionDone(q,a){
- return q.mode==='confirm' ? a.choice==='right'||(a.choice==='change'&&!!a.text.trim()) : a.choice==='change'&&!!a.text.trim();
-}
+const questionDone=RecipeMedia.questionDone;
 function makeQuestion(q,previous,onChange,number,onResolve){
  const box=N('section');box.className='question simple-question';
  const heading=N('h3',q.ask);heading.id='check-question-'+number;
@@ -88,7 +86,7 @@ function edit(r,creating=false){
   if(!saveLog([...events,change],actor)){feedback('Could not save. Please try again.');return;}
   before=after;savedAnswers=next;reopened.delete(i);memoryStatus.textContent='Memories and tips saved.';
   dirty=Object.entries(inputs).some(([k,v])=>v.value.trim()!==before[k])||controls.some((c,j)=>JSON.stringify(c.answer())!==JSON.stringify(savedAnswers[j]));
-  refreshQuestions();drawQueue();drawHistory();
+  refreshQuestions();drawQueue();drawHistory();drawPhoto();
   feedback(after.state==='done'?'All questions checked. This recipe is ready to send.':'Answer saved. Keep going.');
  }
  if(qs.length){form.append(N('h2','Check these parts'),progress,questionList);qs.forEach((q,i)=>{const control=makeQuestion(q,savedAnswers[i],mark,i,()=>saveQuestion(i));controls.push(control);questionList.append(control.box);});form.append(resolved);refreshQuestions();}
@@ -99,7 +97,21 @@ function edit(r,creating=false){
  }
  const full=N('details');full.className='full-recipe-check';full.open=creating||!qs.length||qs.some(q=>q.ask.startsWith('Do the amounts and steps look right?'));
  full.append(N('summary','See or fix the full recipe'),ed);
- const intake=events.find(e=>e.recipeId===r.id&&e.created)?.source;if(intake){const source=N('details');source.append(N('summary','See the old recipe text'),N('p',intake.rawText||'No old text was saved.'),N('p',intake.photoCount?intake.photoCount+' photo(s) were taken. Ask for the old photos.':'No photos were added.'));full.append(source);} 
+ const intake=events.find(e=>e.recipeId===r.id&&e.created)?.source;if(intake){const source=N('details');source.append(N('summary','See the old recipe text'),N('p',intake.rawText||'No old text was saved.'),N('p',intake.photoCount?intake.photoCount+' photo(s) were taken. Ask for the old photos.':'No photos were added.'));if(intake.localFiles){
+   source.lastChild.remove();
+   source.firstChild.textContent='See original files and recipe text';
+   const info=N('p','Looking for originals on this device…');source.append(info);
+   source.addEventListener('toggle',async()=>{
+    if(!source.open)return;
+    try{
+     const files=await RecipeSources.storage(r.id);
+     if(!files?.length)throw Error();
+     info.textContent='Originals saved in this browser only.';
+     for(const p of files)RecipeSources.preview(source,p.file,p.kind);
+    }catch{info.textContent='Originals unavailable here. Ask the contributor for the files.';}
+   },{once:true});
+  }
+  if(intake.localFiles)form.prepend(source);else full.append(source);} 
  if(qs.some(q=>q.ask.startsWith('Do the amounts and steps look right?')))form.insertBefore(full,progress);else form.append(full);
  const actions=N('div');actions.className='actions review-save';const save=N('button','Save for later'),done=N('button','Done');save.type='submit';done.type='submit';done.className='primary';actions.append(done,save);const saveStatus=N('p');saveStatus.className='review-save-status';saveStatus.setAttribute('role','status');form.append(actions,saveStatus);
  const feedback=s=>{say(s);saveStatus.textContent=s;};
@@ -129,6 +141,21 @@ function edit(r,creating=false){
   const message=after.state==='done'?'Thank you! Your answers are saved and ready to send.':'Your work is saved.';say(message);root.querySelector('.review-save-status').textContent=message;drawQueue();
  };
  root.append(form);
+ const dish=N('details');
+ function drawPhoto(){
+  dish.replaceChildren(N('summary','Finished-dish photo'));
+  const complete=!creating&&RecipeMedia.eligible(r,before)&&qs.every((q,i)=>questionDone(q,savedAnswers[i]));
+  if(!complete){
+   dish.append(N('p','Save the recipe with ingredients, directions and all answers before adding a dish photo.'));
+   return;
+  }
+  const recipe={...r,title:before.title};
+  const photo=RecipeMedia.figure(recipe);
+  photo.style.maxWidth='32rem';
+  const image=photo.querySelector('img');image.style.width='100%';image.style.height='auto';
+  dish.append(photo,RecipeMedia.editor(recipe,photo,before,qs));
+ }
+ root.append(dish);drawPhoto();
  const history=N('details');history.className='history';history.append(N('summary','Who changed what?'));
  function drawHistory(){history.replaceChildren(N('summary','Who changed what?'));const log=events.filter(e=>e.recipeId===r.id).slice().reverse();for(const ev of log){const d=N('details');d.append(N('summary',ev.actor+' · '+new Date(ev.at).toLocaleString()));for(const k of FIELDS){if(ev.before?.[k]===ev.after[k])continue;d.append(N('h3',LABEL[k]),N('pre','Before: '+(ev.before?.[k]||'—')+'\nAfter: '+(ev.after[k]||'—')));}history.append(d);}if(!log.length)history.append(N('p','No changes yet.'));}drawHistory();root.append(history);drawQueue();
 }

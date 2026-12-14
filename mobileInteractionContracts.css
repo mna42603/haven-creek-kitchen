@@ -1,0 +1,114 @@
+/* Hearthland #295, accepted revision 7d6e947. Keep the Kitchen masthead and palette. */
+:root {
+  --phone-readable-text: 15px;
+  --phone-supporting-text: 12px;
+  --phone-control-text: 16px;
+  --phone-action-text: 15px;
+  --phone-readable-line-height: 1.45;
+  --phone-control-line-height: 1.4;
+  --phone-touch-target: 44px;
+  --kitchen-target: var(--phone-touch-target);
+}
+.farm-masthead .phone-name { display: none; }
+@media screen {
+  body :is(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid #9a4320;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff9ed;
+  }
+  #plan .day-heading h2 { overflow-wrap: anywhere; }
+  #plan .batch-controls { flex-wrap: wrap; }
+  #plan .batch-controls span { overflow-wrap: anywhere; }
+  #plan .meal-tile-top { flex-wrap: wrap; }
+  #meal-dialog { max-block-size: 92dvh; overflow: auto; overscroll-behavior: contain; }
+  #pages figure, .photo-editor, .editor details { min-width: 0; overflow-wrap: anywhere; }
+  #pages button, .photo-editor button, .editor details button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+}
+@media screen and (any-pointer: coarse) and (min-width: 621px) {
+  :root { --kitchen-target: 48px; }
+}
+@media screen and (max-width: 620px), screen and (any-pointer: coarse) {
+  body .farm-masthead .masthead-nav :is(button,a,summary),
+  body main :is(button, a.button, label.button, summary, .check, select, textarea, input:not([type=checkbox],[type=radio],[type=file],[type=hidden])),
+  #plan .week-calendar :is(.batch-controls button,.meal-tile-top button,.meal-title,.calendar-add),
+  #plan .calendar-week button, #plan .dialog-heading button {
+    min-height: var(--kitchen-target) !important;
+    box-sizing: border-box;
+  }
+  #plan .week-calendar :is(.batch-controls button,.meal-tile-top button),
+  #plan .calendar-week button, #plan .dialog-heading button {
+    min-width: var(--kitchen-target) !important;
+  }
+  #plan .batch-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #plan .batch-controls span { grid-row:1; grid-column:1/-1; text-align:center; }
+  #plan .week-calendar .batch-controls button { width:100%; }
+  #plan .calendar-meal { container-type: inline-size; }
+  @container (min-width: 11rem) {
+    #plan .batch-controls { display:flex; flex-wrap:nowrap; }
+    #plan .week-calendar .batch-controls button { width:var(--kitchen-target); }
+  }
+  #plan .shop-row, #plan .stock-check { cursor:pointer; align-items:center; }
+  #plan .shop-row input { width:1.4rem; height:1.4rem; flex:none; }
+  #plan .week-calendar .day-meals { min-width:0; }
+  #plan .calendar-meal .meal-title { overflow-wrap:anywhere; }
+  body main :is(input,textarea,select) { min-width:0; max-width:100%; }
+  body main button { white-space:normal; overflow-wrap:anywhere; }
+}
+@media screen and (max-width:620px) {
+  body main :is(p,li,label,.shop-row,.stock-check,.recipe-status,.question,.review-hint,.review-progress,.week-label) {
+    font-size:max(var(--phone-readable-text),.9375rem) !important;
+    line-height:var(--phone-readable-line-height);
+  }
+  body main :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+    font-size:max(var(--phone-control-text),1rem) !important;
+    line-height:var(--phone-control-line-height);
+  }
+  body main :is(button,.button,summary), #plan .week-calendar .meal-tile-top button,
+  #plan .week-calendar .calendar-add {
+    font-size:max(var(--phone-action-text),.9375rem) !important;
+    line-height:1.3;
+  }
+  body main :is(small,.eyebrow) { font-size:max(var(--phone-supporting-text),.75rem); }
+  body .farm-masthead .masthead-nav {
+    display:grid; grid-template-columns:1fr 1.35fr 1fr 1fr 1fr;
+    gap:0; margin-inline:0; padding-inline:.15rem;
+  }
+  .farm-masthead .wide-name, .farm-masthead .nav-more summary::after { display:none; }
+  .farm-masthead .phone-name { display:inline; }
+  body .farm-masthead .masthead-nav :is(button,a,summary) {
+    padding-inline:.1rem; width:100%; font-size:max(var(--phone-action-text),.9375rem);
+  }
+  body .farm-masthead .nav-more-panel :is(a,button) { padding-inline:.75rem; }
+  #plan .calendar-actions { flex-wrap:wrap; }
+  #plan .calendar-actions > * { min-width:0; max-width:100%; }
+  #meal-form .meal-form-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); align-items:end; }
+  #meal-form .meal-form-grid label { min-width:0; }
+  #plan .week-calendar { grid-template-columns:minmax(0,1fr); }
+  #plan .calendar-day { display:flex; flex-direction:column; min-height:0; }
+  #plan .calendar-day .day-heading { display:flex; justify-content:space-between; flex-wrap:wrap; }
+  #plan .week-calendar .calendar-add { width:calc(100% - .6rem); align-self:center; }
+}
+@media screen and (max-width:620px) and (min-height:35rem) {
+  /* Keep navigation in normal flow on short screens and when text is enlarged. */
+  @media (min-width: 20em) {
+    html { scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
+    body { padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
+    body .farm-masthead .masthead-nav {
+      position:fixed; inset:auto 0 0; padding:.35rem .15rem calc(.35rem + env(safe-area-inset-bottom));
+      background:#fff9ed; border-top:1px solid #cbb994; box-shadow:0 -3px 15px #203b2d12; margin:0;
+    }
+    body .farm-masthead .nav-more-panel {
+      top:auto; bottom:100%; max-height:60dvh; overflow:auto;
+    }
+    body .farm-masthead { margin-bottom:var(--drop); }
+    body .farm-masthead .masthead-nav :is(button,a,summary):focus-visible {outline-color:var(--ink);}
+    body .farm-masthead .masthead-nav .nav-scan:focus-visible {outline-color:var(--ivory);}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  html,body *,body *::before,body *::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; }
+}
+@media (forced-colors:active) {
+  body :focus-visible { outline:3px solid Highlight !important; }
+  [aria-current], .is-today, .check:has(input:checked) { border:2px solid Highlight !important; }
+}

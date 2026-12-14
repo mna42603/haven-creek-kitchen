@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const load=name=>fs.readFileSync(__dirname+'/'+name,'utf8');
+const src=vm.runInNewContext(load('recipe-sources.js')+'\nRecipeSources',{TextDecoder,DecompressionStream});
+const scanner=load('scanner.js');
+assert.doesNotMatch(scanner+load('scan.html')+load('recipe-sources.js'),/tesseract|jsdelivr|createWorker|fetch\(/i);
+async function test(){
+ const txt=new File(['Pie\nIngredients\n½ cup sugar'],'recipe.txt');
+ assert.equal((await src.read(txt)).text,await txt.text());
+ const pdf=new File(['%PDF-1.7'],'scan.pdf');
+ assert.equal((await src.read(pdf)).kind,'pdf');
+ for(const [sig,kind] of [['ffd8ff','jpg'],['89504e470d0a1a0a','png'],['524946460000000057454250','webp']]){
+  assert.equal((await src.read(new File([Buffer.from(sig,'hex')],'image'))).kind,kind);
+ }
+ const zip=new File([Buffer.from('UEsDBBQAAAAIAOWujF1E/8wrcgAAAJUAAAARAAAAd29yZC9kb2N1bWVudC54bWxFzjEOwjAMBdCroB4AVwwMUcgZuEJITBuptiM7KHB7mjKwvG/Lf7DvLkt6EXI7vWljc/02ra1VB2BpRYp2loq8356iFNu+6gJdNFeVhGaFF9rgMs9XoFh4Cr67h+TPyDrQQQv3gh7GMNTDevgrw/+R8AVQSwECFAMUAAAACADlroxdRP/MK3IAAACVAAAAEQAAAAAAAAAAAAAAgAEAAAAAd29yZC9kb2N1bWVudC54bWxQSwUGAAAAAAEAAQA/AAAAoQAAAAAA','base64')],'pie.docx');
+ assert.match(await src.documentXML(zip),/<w:t>Pie<\/w:t>/);
+ for(const file of [new File(['PK'],'bad.docx'),new File(['<html>'],'bad.pdf'),new File([],'empty.txt'),new File(['a\0'],'binary.txt')])await assert.rejects(src.read(file));
+ const fields={},el=id=>fields[id]??={value:'',replaceChildren(){},append(){}};
+ const saved=new Map(),files=new Map();
+ const api=vm.runInNewContext(scanner+'\n({addFiles})',{
+  File,document:{getElementById:el,createElement:()=>({append(){}})},
+  crypto:require('node:crypto').webcrypto,
+  localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
+  RecipeSources:{...src,preview(){},storage:async(id,list)=>{if(!files.size&&!fields.retry)throw Error('quota');files.set(id,list);}}
+ });
+ await api.addFiles({files:[txt,pdf]});
+ assert.equal(el('raw').value,await txt.text());
+ el('title').value='Pie';el('contributor').value='Cook';
+ await el('queue').onclick();assert.equal(saved.size,0);assert.equal(el('queue').disabled,false);
+ fields.retry=true;
+ await el('queue').onclick();
+ const event=JSON.parse(saved.get('hcf-review-v1')).events[0];
+ assert.equal(files.get(event.recipeId).length,2);
+ assert.equal(event.source.localFiles,2);assert.equal(event.after.state,'pending');
+ console.log('Source formats, DOCX decompression, failed save, retry and draft linkage passed.');
+}
+test().catch(e=>{console.error(e);process.exitCode=1});
