@@ -221,4 +221,9 @@ def test_cleanup_retry_only_adds_the_write_bit(tmp_path):
     seen = []
     storage._clear_readonly_and_retry(lambda p: seen.append(stat.S_IMODE(os.lstat(p).st_mode)), str(f),
                                       PermissionError(13, "denied"))
-    assert seen == [before | stat.S_IWRITE]
+    assert len(seen) == 1
+    assert seen[0] & stat.S_IWRITE, "write bit added"
+    assert seen[0] & before == before, "no existing permission bit removed"
+    if os.name != "nt":
+        # Windows chmod only toggles the read-only attribute and reports 0o666 once writable.
+        assert seen[0] == before | stat.S_IWRITE
