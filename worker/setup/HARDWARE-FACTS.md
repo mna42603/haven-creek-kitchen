@@ -12,8 +12,8 @@ The target is the family Windows desktop. Nothing has been installed or run on i
 | 6 | **Is Ollama already installed?** Which version, and is a vision model present? | The script never installs Ollama. | Ollama 0.40.22 installed. qwen3-vl not pulled yet. Other general models present. |
 | 7 | **Is Python 3.12 installed?** | The worker uses its own venv and does not touch other Python installs. | Python 3.12 installed (per-user) |
 | 8 | **Does the desktop sleep or shut down on a schedule?** | Lease length, retry expectations and whether to run as a scheduled task. | Sleep on AC power: never |
-| 9 | **Is it OK to download ~2 GB (qwen3-vl:2b-instruct)?** | `-PullModel` only runs with owner approval. | _Pending owner's answer_ |
-| 10 | **Loopback-only pilot on the desktop** acceptable? | Decides how the worker reaches the job service. Details stay private, never in GitHub. | _Pending owner's answer_ |
+| 9 | **Is it OK to download ~2 GB (qwen3-vl:2b-instruct)?** | `-PullModel` only runs with owner approval. | Approved (owner, 2026-12-14): the `qwen3-vl:2b-instruct` download (about 2 GB, via `-PullModel`). A larger model (about 6 GB) is not approved. |
+| 10 | **Loopback-only pilot on the desktop** acceptable? | Decides how the worker reaches the job service. Details stay private, never in GitHub. | Decided (owner, 2026-12-14): desktop-only, over loopback on the same computer. |
 
 ## What 6 GB of VRAM means
 
@@ -27,6 +27,7 @@ The target is the family Windows desktop. Nothing has been installed or run on i
 - The worker and `setup-windows.ps1` never read Ollama's bind setting to decide where to connect, and never set, change or unset `OLLAMA_HOST`.
 - If `OLLAMA_HOST` is set (process, user or machine environment) and is not loopback-only, the setup script prints a neutral warning and changes nothing. `hardware-facts.json` records only whether it is set, its scope and whether it is loopback-only, not its value.
 - The worker's network guard still allows recognition traffic only to loopback addresses. Whether and how Ollama's own bind setting should change is an owner decision outside this script.
+- The existing Ollama bind setting is left unchanged for now by owner decision; the worker connects only via loopback.
 
 ## Measurements to fill in after the owner runs setup (`-Benchmark`)
 
