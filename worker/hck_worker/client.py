@@ -11,13 +11,14 @@ environment and is never logged, journaled or included in errors.
 from __future__ import annotations
 
 import json
+import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Optional
 from urllib.parse import quote, urlparse
 
-from .netguard import is_loopback_host, loopback_only
+from .netguard import is_loopback_host, loopback_only, normalize_ip
 
 
 class ClientError(Exception):
@@ -28,6 +29,36 @@ class ClientError(Exception):
 
 class AuthError(ClientError):
     pass
+
+
+class RedirectRefused(ClientError):
+    """The server answered with a redirect. Never followed; non-retryable."""
+
+    def __init__(self, status: int):
+        super().__init__(status, "redirect refused")
+
+
+class ResolveError(OSError):
+    """The configured server host could not be resolved at startup."""
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect so the bearer token is never forwarded elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+
+def resolve_host(host: str, port: int) -> frozenset:
+    """Resolve a host once and return its canonical IP addresses."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ResolveError(f"cannot resolve the configured server host ({exc.__class__.__name__})") from None
+    ips = frozenset(normalize_ip(info[4][0]) for info in infos)
+    if not ips:
+        raise ResolveError("configured server host resolved to no addresses")
+    return ips
 
 
 @dataclass
@@ -53,12 +84,16 @@ class JobClient:
             raise ValueError("worker token missing (set HCK_WORKER_TOKEN)")
         self.base = base_url.rstrip("/")
         self.host = p.hostname
+        self.port = p.port or (443 if p.scheme == "https" else 80)
+        # Pin the server's addresses once at startup (#41). Loopback hosts stay
+        # covered by the loopback rule; named hosts are allowed only at these IPs.
+        self.pinned_ips = frozenset() if is_loopback_host(self.host) else resolve_host(self.host, self.port)
         self._token = token
         self.timeout = timeout
         self.max_source_bytes = max_source_bytes
         self.max_result_bytes = max_result_bytes
         # No proxies: the worker talks directly to the configured server only.
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
 
     def __repr__(self) -> str:
         return f"JobClient({self.base!r}, token=<redacted>)"
@@ -72,7 +107,7 @@ class JobClient:
             req.add_header("Content-Type", "application/json")
         for k, v in (headers or {}).items():
             req.add_header(k, v)
-        with loopback_only(extra_hosts=(self.host,)):
+        with loopback_only(extra_hosts=(self.host,), extra_ips=self.pinned_ips):
             try:
                 with self._opener.open(req, timeout=self.timeout) as r:
                     payload = r.read((limit + 1) if limit else -1)
@@ -80,7 +115,11 @@ class JobClient:
                         raise ClientError(413, "source exceeds limit")
                     return Response(r.status, payload, dict(r.headers))
             except urllib.error.HTTPError as e:
+                if 300 <= e.code < 400:
+                    e.close()
+                    raise RedirectRefused(e.code) from None
                 if e.code in (401, 403):
+                    e.close()
                     raise AuthError(e.code, "worker token rejected") from None
                 return Response(e.code, e.read(4096), dict(e.headers or {}))
 
