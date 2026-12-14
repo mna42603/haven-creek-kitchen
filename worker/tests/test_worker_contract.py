@@ -1,5 +1,6 @@
 """Worker against a loopback mock of the proposed #21 contract."""
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -33,6 +34,11 @@ def attempt_dirs():
     return set(Path(tempfile.gettempdir()).glob("hck-attempt-*"))
 
 
+@pytest.mark.xfail(
+    sys.platform == "win32",
+    strict=True,
+    reason="Windows leaves read-only originals in the attempt temp dir (#43)",
+)
 def test_happy_path_posts_one_result_with_evidence(tmp_path):
     before = attempt_dirs()
     with server() as srv:
