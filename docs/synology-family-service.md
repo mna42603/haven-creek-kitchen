@@ -84,19 +84,20 @@ Confirm delivery to that one mailbox before adding anyone else. Adding a person 
 
 ## Backup
 
-Stop the service before a backup. `docker compose -f family/compose.yaml stop` ends leasing and closes SQLite. `node family/backup.js backup` then refuses to run if that database, its wal file, or its shm file is still open, if a recognition lease is still active, or if process information cannot be read. The open-file check compares device and inode, so a container path such as `/data/kitchen.sqlite` is still detected from the host. A one-off container cannot see another container's processes; stop the service first. Pass `--service-stopped` only after that stop has finished. Unknown flags are rejected. The command checkpoints and copies that closed database. The archive includes the database, originals, manifests, the capture directory (including partial uploads), and the private config. The format is `HCKB`, version 1, scrypt (N=16384, r=8, p=1) and AES-256-GCM. A wrong passphrase fails authentication and does not write into the destination.
+Stop the service before a backup. `docker compose -f family/compose.yaml stop` ends leasing and closes SQLite. Run the backup as root with `sudo`. The live check compares device and inode of open descriptors with the database, its wal file, and its shm file, so a container path such as `/data/kitchen.sqlite` is still detected from the host. A process is a possible holder when its real or effective uid is 0, or when its uids and gids could open the file under its owner, group, and mode. Root processes always exist here and can open the file, and their descriptor directories are not readable by other users. A non-root operator, including the database owner, cannot finish the check, and the command exits non-zero and tells them to run as root. It also prints how many processes were skipped because they cannot open the file. Pass `--service-stopped` only on `backup`, and only after that stop has finished; other commands reject the flag. It records the operator's assertion and does not inspect descriptors. A one-off container cannot see another container's processes. Stop the service on the host and run this check as root there. Unknown flags are rejected. The command checkpoints and copies that closed database. The archive includes the database, originals, manifests, the capture directory (including partial uploads), and the private config. The format is `HCKB`, version 1, scrypt (N=16384, r=8, p=1) and AES-256-GCM. A wrong passphrase fails authentication and does not write into the destination.
 
 Take a backup before every upgrade. Choose a new file name each time. Do not reuse a name. The command refuses to overwrite.
 
 ```sh
 export KITCHEN_BACKUP_PASSPHRASE
-node family/backup.js backup \
+sudo --preserve-env=KITCHEN_BACKUP_PASSPHRASE node family/backup.js backup \
   --data /volume1/<share>/kitchen-data \
   --originals /volume1/<share>/kitchen-originals \
   --manifests /volume1/<share>/kitchen-manifests \
   --captures /volume1/<share>/kitchen-captures \
   --config /volume1/<share>/kitchen-private \
   --out /volume1/<share>/kitchen-backups/kitchen-YYYYMMDDTHHMMSSZ.hckb
+sudo chown "$(id -u):$(id -g)" /volume1/<share>/kitchen-backups/kitchen-YYYYMMDDTHHMMSSZ.hckb
 node family/backup.js inventory \
   --data /volume1/<share>/kitchen-data \
   --originals /volume1/<share>/kitchen-originals \

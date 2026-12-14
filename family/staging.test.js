@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn, spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url'
 import {once} from 'node:events'
 import {DatabaseSync} from 'node:sqlite'
 import {kitchen} from './server.js'
-import {assertEmpty, createBackup, inventory, restoreBackup} from './backup.js'
+import {assertEmpty, createBackup, databaseHolders, inventory, restoreBackup} from './backup.js'
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..')
 const node=process.execPath
@@ -285,6 +285,58 @@ test('backup rejects unknown flags',()=>{
   assert.notEqual(result.status,0)
   assert.match(result.stderr,/Unknown flag --servcie-stopped/)
   assert.match(result.stderr,/Usage:/)
+  const inventory=spawnSync(process.execPath,['family/backup.js','inventory','--service-stopped'],{cwd:root,encoding:'utf8'})
+  assert.notEqual(inventory.status,0)
+  assert.match(inventory.stderr,/Unknown flag --service-stopped/)
+  const restore=spawnSync(process.execPath,['family/backup.js','restore','--service-stopped'],{cwd:root,encoding:'utf8'})
+  assert.notEqual(restore.status,0)
+  assert.match(restore.stderr,/Unknown flag --service-stopped/)
+})
+
+function volumeArgs(dirs,extra){
+  return ['--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,...extra]
+}
+
+test('non-root backup against the real process list refuses, and root completes the live check',()=>{
+  assert.notEqual(process.getuid(),0)
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-root-check-'))
+  try{
+    const source=sampleVolume(join(dir,'source'))
+    const dbPath=join(source.data,'kitchen.sqlite')
+    chmodSync(dbPath,0o600)
+    const env={...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase}
+    const archive=join(dir,'kitchen.hckb')
+    const denied=spawnSync(process.execPath,['family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
+    assert.notEqual(denied.status,0)
+    assert.match(denied.stderr,/Run as root \(sudo\)/)
+    assert.match(denied.stderr,/Skipped \d+ processes that cannot open the database/)
+    assert.match(denied.stderr,/--service-stopped/)
+    assert.equal(existsSync(archive),false)
+    const allowed=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
+    assert.equal(allowed.status,0,allowed.stderr)
+    assert.match(allowed.stdout,/\{"ok":true/)
+    assert.equal(existsSync(archive),true)
+    const proc=join(dir,'proc')
+    const blocked=join(proc,'8')
+    mkdirSync(join(blocked,'fd'),{recursive:true})
+    writeFileSync(join(blocked,'status'),'Uid:\t65534\t65534\t65534\t65534\nGid:\t65534\t65534\t65534\t65534\nGroups:\t\n')
+    chmodSync(join(blocked,'fd'),0)
+    const skipped=databaseHolders(dbPath,proc)
+    assert.equal(skipped.unknown,false)
+    assert.equal(skipped.skipped,1)
+    assert.deepEqual(skipped.holders,[])
+    const rootPid=join(proc,'1')
+    mkdirSync(join(rootPid,'fd'),{recursive:true})
+    writeFileSync(join(rootPid,'status'),'Uid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nGroups:\t\n')
+    chmodSync(join(rootPid,'fd'),0)
+    const unseen=databaseHolders(dbPath,proc)
+    assert.equal(unseen.unknown,true)
+    assert.equal(unseen.skipped,1)
+  }finally{
+    try{chmodSync(join(dir,'proc','8','fd'),0o755)}catch{}
+    try{chmodSync(join(dir,'proc','1','fd'),0o755)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
 })
 
 test('restore names the chown command and rejects a different owner',()=>{
