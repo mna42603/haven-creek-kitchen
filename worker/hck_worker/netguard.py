@@ -27,6 +27,17 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
+def normalize_ip(host: str) -> str:
+    """Canonical IP text so pinned addresses compare equal (::ffff:127.0.0.1 == 127.0.0.1)."""
+    try:
+        ip = ipaddress.ip_address(host.strip("[]").split("%", 1)[0])
+    except ValueError:
+        return host
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return str(ip)
+
+
 def _addr_host(address) -> str | None:
     if isinstance(address, tuple) and address:
         return str(address[0])
@@ -34,8 +45,14 @@ def _addr_host(address) -> str | None:
 
 
 @contextlib.contextmanager
-def loopback_only(extra_hosts: tuple[str, ...] = ()):
+def loopback_only(extra_hosts: tuple[str, ...] = (), extra_ips: frozenset | set = frozenset()):
+    """Allow loopback, host names in extra_hosts, and pinned IP addresses in extra_ips.
+
+    connect() receives resolved IP addresses, so a DNS name in extra_hosts never
+    matches; callers that allow a named server pass its resolved IPs in extra_ips.
+    """
     allowed = set(extra_hosts)
+    allowed_ips = {normalize_ip(ip) for ip in extra_ips}
     with _lock:
         original_connect = socket.socket.connect
         original_connect_ex = socket.socket.connect_ex
@@ -44,7 +61,7 @@ def loopback_only(extra_hosts: tuple[str, ...] = ()):
             host = _addr_host(address)
             if host is None:
                 return
-            if is_loopback_host(host) or host in allowed:
+            if is_loopback_host(host) or host in allowed or normalize_ip(host) in allowed_ips:
                 return
             raise NetworkBlocked(f"blocked outbound connection to {host}")
 
