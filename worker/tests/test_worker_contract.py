@@ -1,6 +1,5 @@
 """Worker against a loopback mock of the proposed #21 contract."""
 import json
-import sys
 import tempfile
 from pathlib import Path
 
@@ -30,17 +29,23 @@ def make_worker(srv, state, **kw):
     return Worker(JobClient(srv.url, TOKEN), state, region_engines=[engine], clock=srv.clock, **kw)
 
 
-def attempt_dirs():
-    return set(Path(tempfile.gettempdir()).glob("hck-attempt-*"))
+@pytest.fixture
+def attempt_tmp(tmp_path, monkeypatch):
+    """Give this test its own temp root so concurrent suites cannot interfere (#43)."""
+    root = tmp_path / "attempts"
+    root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    for var in ("TMPDIR", "TEMP", "TMP"):
+        monkeypatch.setenv(var, str(root))
+    return root
 
 
-@pytest.mark.xfail(
-    sys.platform == "win32",
-    strict=True,
-    reason="Windows leaves read-only originals in the attempt temp dir (#43)",
-)
-def test_happy_path_posts_one_result_with_evidence(tmp_path):
-    before = attempt_dirs()
+def attempt_dirs(root):
+    return set(Path(root).glob("hck-attempt-*"))
+
+
+def test_happy_path_posts_one_result_with_evidence(tmp_path, attempt_tmp):
+    before = attempt_dirs(attempt_tmp)
     with server() as srv:
         w = make_worker(srv, tmp_path)
         assert w.run_once() == "result:200"
@@ -52,7 +57,7 @@ def test_happy_path_posts_one_result_with_evidence(tmp_path):
         assert [e["raw"] for e in lines][1] == "2 cups all-purpose flour"
         assert all(len(e["box"]) == 4 and all(0 <= v <= 1 for v in e["box"]) for e in body["evidence"])
         assert w.run_once() == "idle"
-    assert attempt_dirs() == before  # temp originals/crops cleared
+    assert attempt_dirs(attempt_tmp) == before  # temp originals/crops cleared
     assert not list((tmp_path / "journal").glob("*.json"))
 
 
