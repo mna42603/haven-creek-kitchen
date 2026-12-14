@@ -1,0 +1,2 @@
+# Keeps this directory in the image before the capture modules are merged.
+# Original bytes belong on the /captures volume, not in this directory.

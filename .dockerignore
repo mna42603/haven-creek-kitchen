@@ -1,0 +1,10 @@
+.git
+**/.git
+**/node_modules
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/.env
+**/*.pem
+**/*.hckb
+**/*.partial
