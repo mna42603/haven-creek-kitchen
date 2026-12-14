@@ -229,6 +229,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(path==='/plan'){
         if(space.id!==b.space)return reply(403)
         if(!Number.isSafeInteger(b.rev)||b.rev<0||!validPlan(b.data))return reply(400)
+        if(publications && !publications.validPlan(b.data))return reply(409)
         const data=JSON.stringify(b.data)
         const result=b.rev===0?
           sql('INSERT OR IGNORE INTO plans VALUES (?,1,?)').run(b.space,data):
