@@ -1,0 +1,588 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn, spawnSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {createServer} from 'node:net'
+import {tmpdir} from 'node:os'
+import {dirname, join} from 'node:path'
+import {request} from 'node:http'
+import {fileURLToPath} from 'node:url'
+import {once} from 'node:events'
+import {DatabaseSync} from 'node:sqlite'
+import {kitchen} from './server.js'
+import {assertEmpty, createBackup, inventory, restoreBackup} from './backup.js'
+
+const root=join(dirname(fileURLToPath(import.meta.url)),'..')
+const node=process.execPath
+const users=[
+  {id:'a',name:'Member A',email:'a@example.invalid',admin:true},
+  {id:'b',name:'Member B',email:'b@example.invalid'},
+  {id:'e',name:'Member E',email:'e@example.invalid'}
+]
+const groups=[
+  {id:'house1',name:'Household 1',members:['a','b']},
+  {id:'house2',name:'Household 2',members:['e']}
+]
+const passphrase='synthetic-backup-passphrase'
+
+async function fixture(t,database=':memory:'){
+  let time=0
+  const inbox=new Map()
+  const host='https://kitchen.example.invalid'
+  const app=kitchen({origin:host,users,groups,database,now:()=>time,send:(email,code)=>inbox.set(email,code)})
+  app.listen(0,'127.0.0.1')
+  await once(app,'listening')
+  t.after(()=>{if(app.listening) app.close()})
+  function call(path,body,cookie=''){
+    return new Promise((resolve,reject)=>{
+      const req=request({hostname:'127.0.0.1',port:app.address().port,path,method:body?'POST':'GET',headers:{
+        Host:new URL(host).host,Cookie:cookie,Origin:host,'Content-Type':'application/json'
+      }},res=>{
+        let data=''
+        res.setEncoding('utf8')
+        res.on('data',chunk=>data+=chunk)
+        res.on('end',()=>resolve({status:res.statusCode,data,cookie:res.headers['set-cookie']?.[0]||''}))
+      })
+      req.on('error',reject)
+      req.end(body?JSON.stringify(body):undefined)
+    })
+  }
+  async function login(id){
+    const email=id+'@example.invalid'
+    await call('/pin',{email})
+    const response=await call('/verify',{email,code:inbox.get(email)})
+    const cookie=response.cookie.split(';')[0]
+    const boot=JSON.parse((await call('/',null,cookie)).data.match(/<script id="family-data" type="application\/json">(.+?)<\/script>/)[1])
+    return {boot,cookie,post:(path,data={})=>call(path,{guard:boot.guard,...data},cookie),get:path=>call(path,null,cookie)}
+  }
+  return {app,call,login,inbox,tick:ms=>{time+=ms}}
+}
+
+function freePort(){
+  return new Promise((resolve,reject)=>{
+    const server=createServer()
+    server.on('error',reject)
+    server.listen(0,'127.0.0.1',()=>{const {port}=server.address();server.close(()=>resolve(port))})
+  })
+}
+
+function layout(dir){
+  const dirs={data:join(dir,'data'),originals:join(dir,'originals'),manifests:join(dir,'manifests'),captures:join(dir,'captures'),config:join(dir,'config')}
+  for(const path of Object.values(dirs)) mkdirSync(path,{recursive:true,mode:0o700})
+  return dirs
+}
+
+function sampleVolume(dir){
+  const dirs=layout(dir)
+  const db=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+  db.exec(`CREATE TABLE plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT);
+    CREATE TABLE credits(recipe TEXT PRIMARY KEY, person TEXT);
+    CREATE TABLE drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT);
+    CREATE TABLE members(id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, home TEXT NOT NULL, label TEXT NOT NULL, owner INTEGER NOT NULL, active INTEGER DEFAULT 1)`)
+  db.prepare('INSERT INTO members(id,email,name,home,label,owner) VALUES(?,?,?,?,?,?)').run('a','a@example.invalid','Member A','group-house1','Household 1',1)
+  db.prepare('INSERT INTO plans(space,revision,data) VALUES(?,?,?)').run('group-house1',1,JSON.stringify({pantry:'synthetic-oats'}))
+  db.close()
+  mkdirSync(join(dirs.originals,'h1'),{recursive:true,mode:0o700})
+  writeFileSync(join(dirs.originals,'h1','s1.txt'),'synthetic card front\n1/2 cup oats\n',{mode:0o600})
+  writeFileSync(join(dirs.manifests,'h1.json'),'{"source":"s1"}\n',{mode:0o600})
+  writeFileSync(join(dirs.config,'kitchen.json'),'{"origin":"https://kitchen.example.invalid"}\n',{mode:0o600})
+  const committed='synthetic capture\n1/2 cup oats\n'
+  const id='11111111-1111-4111-8111-111111111111'
+  writeFileSync(join(dirs.captures,id),committed,{mode:0o600})
+  writeFileSync(join(dirs.captures,id+'.part'),'synthetic partial upload\n',{mode:0o600})
+  return dirs
+}
+
+test('PIN expires after ten minutes',async t=>{
+  const {call,inbox,tick}=await fixture(t)
+  const email='a@example.invalid'
+  await call('/pin',{email})
+  const code=inbox.get(email)
+  tick(599999)
+  assert.equal((await call('/verify',{email,code})).status,200)
+  tick(61000)
+  await call('/pin',{email})
+  const next=inbox.get(email)
+  assert.notEqual(next,code)
+  tick(600000)
+  assert.equal((await call('/verify',{email,code:next})).status,401)
+})
+
+test('PIN revocation ends the session and rejects the outstanding code',async t=>{
+  const {call,login,inbox,tick}=await fixture(t)
+  const owner=await login('a')
+  const member=await login('b')
+  const plan={plan:[],weeks:{},pantry:'synthetic-oats',bought:{}}
+  assert.equal((await owner.post('/plan',{space:'group-house1',rev:0,data:plan})).status,200)
+  tick(61000)
+  await call('/pin',{email:'b@example.invalid'})
+  const code=inbox.get('b@example.invalid')
+  assert.match(code,/^\d{6}$/)
+  assert.equal((await owner.post('/members/remove',{id:'b'})).status,200)
+  assert.equal((await member.post('/check')).status,401)
+  assert.equal((await call('/verify',{email:'b@example.invalid',code})).status,401)
+  const again=await login('a')
+  assert.equal(again.boot.initial.pantry,'synthetic-oats')
+})
+
+test("one household cannot read another household's plan",async t=>{
+  const {login}=await fixture(t)
+  const owner=await login('a')
+  const other=await login('e')
+  const plan={plan:[],weeks:{},pantry:'synthetic-oats',bought:{oats:'1/2 cup'}}
+  assert.equal((await owner.post('/plan',{space:'group-house1',rev:0,data:plan})).status,200)
+  assert.equal((await other.post('/plan',{space:'group-house1',rev:1,data:plan})).status,403)
+  const hidden=await other.get('/')
+  assert.equal(hidden.status,200)
+  assert.equal(hidden.data.includes('synthetic-oats'),false)
+  const own={plan:[],weeks:{},pantry:'synthetic-barley',bought:{}}
+  assert.equal((await other.post('/plan',{space:'group-house2',rev:0,data:own})).status,200)
+  const ownerPage=await owner.get('/')
+  assert.equal(ownerPage.data.includes('synthetic-barley'),false)
+  assert.equal((await other.get('/originals/h1/s1.txt')).status,404)
+})
+
+test('restart persistence keeps household data',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-restart-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const database=join(dir,'kitchen.sqlite')
+  const first=await fixture(t,database)
+  const owner=await first.login('a')
+  const plan={plan:[],weeks:{},pantry:'synthetic-oats',bought:{oats:'1/2 cup'}}
+  assert.equal((await owner.post('/plan',{space:'group-house1',rev:0,data:plan})).status,200)
+  assert.equal((await owner.post('/members/remove',{id:'b'})).status,200)
+  await new Promise(resolve=>first.app.close(resolve))
+  const second=await fixture(t,database)
+  const again=await second.login('a')
+  assert.equal(again.boot.initial.pantry,'synthetic-oats')
+  assert.deepEqual(again.boot.initial.bought,{oats:'1/2 cup'})
+  await second.call('/pin',{email:'b@example.invalid'})
+  assert.equal(second.inbox.has('b@example.invalid'),false)
+  const other=await second.login('e')
+  assert.equal((await other.post('/plan',{space:'group-house1',rev:1,data:plan})).status,403)
+})
+
+test('encrypted backup refuses a non-empty volume and a wrong passphrase',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-backup-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const archive=join(dir,'kitchen.hckb')
+  const before=inventory(source)
+  const backed=createBackup({dirs:source,dest:archive,passphrase})
+  assert.deepEqual(backed,before)
+  const empty=layout(join(dir,'empty'))
+  writeFileSync(join(empty.data,'leftover.txt'),'keep',{mode:0o600})
+  assert.throws(()=>restoreBackup({archive,dirs:empty,passphrase}),/data volume is not empty/)
+  assert.equal(readFileSync(join(empty.data,'leftover.txt'),'utf8'),'keep')
+  rmSync(join(empty.data,'leftover.txt'))
+  assert.throws(()=>restoreBackup({archive,dirs:empty,passphrase:'wrong-passphrase-value'}),/authenticate|Passphrase|bad decrypt|Unsupported/)
+  assert.equal(readFileSync(join(dir,'kitchen.hckb')).length>16,true)
+  const bytes=readFileSync(archive)
+  bytes[Math.floor(bytes.length/2)]^=0xff
+  writeFileSync(archive,bytes)
+  assertEmpty(empty)
+  assert.throws(()=>restoreBackup({archive,dirs:empty,passphrase}),/authenticate|Truncated|hash|not usable|Unrecognized/)
+  for(const path of Object.values(empty)) assert.deepEqual(readdirSync(path),[])
+})
+
+test('encrypted backup round trip keeps counts and hashes',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-round-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const archive=join(dir,'kitchen.hckb')
+  const before=createBackup({dirs:source,dest:archive,passphrase})
+  const empty=layout(join(dir,'empty'))
+  const after=restoreBackup({archive,dirs:empty,passphrase,uid:process.getuid(),gid:process.getgid()})
+  assert.equal(after.chown.startsWith('chown -R '+process.getuid()+':'+process.getgid()),true)
+  for(const key of ['data','originals','manifests','captures','config']) assert.equal(after.chown.includes(empty[key]),true)
+  assert.deepEqual(after.counts,before.counts)
+  assert.deepEqual(after.hashes,before.hashes)
+  assert.equal(after.counts.members,1)
+  assert.equal(after.counts.plans,1)
+  assert.equal(after.counts.files,6)
+  assert.equal(after.hashes.files['captures/11111111-1111-4111-8111-111111111111'],createHash('sha256').update('synthetic capture\n1/2 cup oats\n').digest('hex'))
+  assert.equal(after.hashes.files['originals/h1/s1.txt'],createHash('sha256').update('synthetic card front\n1/2 cup oats\n').digest('hex'))
+})
+
+test('backup refuses an open database or a live lease unless the operator stopped the service',async ()=>{
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-quiet-'))
+  const source=sampleVolume(join(dir,'source'))
+  const archive=join(dir,'kitchen.hckb')
+  const child=spawn(process.execPath,['-e',"const fs=require('node:fs'); const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]); db.exec('select 1'); fs.writeSync(1,'open\\n'); setInterval(()=>{},1000)",join(source.data,'kitchen.sqlite')],{stdio:['ignore','pipe','pipe']})
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('holder did not open')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('open')){clearTimeout(timer);resolve()}})
+      child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
+    })
+    assert.throws(()=>createBackup({dirs:source,dest:archive,passphrase}),/still has the database open/)
+    assert.equal(createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true}).counts.files>0,true)
+  }finally{
+    child.kill('SIGKILL')
+    rmSync(dir,{recursive:true,force:true})
+  }
+  const leased=mkdtempSync(join(tmpdir(),'kitchen-lease-'))
+  try{
+    const dirs=sampleVolume(join(leased,'source'))
+    const db=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    db.exec(`CREATE TABLE capture_jobs(
+      id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
+      state TEXT, attempt INTEGER, available INTEGER, lease TEXT, expires INTEGER,
+      receipt TEXT, result TEXT)`)
+    db.prepare('INSERT INTO capture_jobs(id,capture,version,pipeline,pages,state,attempt,available,lease,expires) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run('j1','c1',1,'v1','[]','leased',1,0,'opaque',Date.now()+60000)
+    db.close()
+    assert.throws(()=>createBackup({dirs,dest:join(leased,'live.hckb'),passphrase}),/lease is still active/)
+    const again=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    again.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()-1000)
+    again.close()
+    assert.equal(createBackup({dirs,dest:join(leased,'expired.hckb'),passphrase}).counts.members,1)
+    const live=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    live.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()+60000)
+    live.close()
+    assert.equal(createBackup({dirs,dest:join(leased,'forced.hckb'),passphrase,serviceStopped:true}).counts.members,1)
+  }finally{rmSync(leased,{recursive:true,force:true})}
+})
+
+test('restore names the chown command and rejects a different owner',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-owner-'))
+  try{
+    const source=sampleVolume(join(dir,'source'))
+    const archive=join(dir,'kitchen.hckb')
+    createBackup({dirs:source,dest:archive,passphrase})
+    const empty=layout(join(dir,'empty'))
+    assert.throws(()=>restoreBackup({archive,dirs:empty,passphrase,uid:process.getuid()+1,gid:process.getgid()}),/chown -R/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('container definition stays off host networking, privileged mode, and common ports',()=>{
+  const compose=readFileSync(join(root,'family/compose.yaml'),'utf8')
+  const docker=readFileSync(join(root,'family/Dockerfile'),'utf8')
+  assert.equal(compose.includes('network_mode'),false)
+  assert.match(compose,/driver:\s*bridge/)
+  assert.match(compose,/privileged:\s*false/)
+  assert.doesNotMatch(compose,/privileged:\s*true/)
+  assert.match(compose,/restart:\s*unless-stopped/)
+  assert.match(compose,/mem_limit:\s*512m/)
+  assert.match(compose,/cpus:\s*"1\.0"/)
+  assert.match(compose,/KITCHEN_PUBLISH:-127\.0\.0\.1:3080/)
+  assert.equal(/["'](?:80|443|5000|5001):/.test(compose),false)
+  assert.match(docker,/FROM node:24-bookworm-slim@sha256:[a-f0-9]{64}/)
+  assert.match(docker,/^USER node$/m)
+  assert.match(docker,/^HEALTHCHECK /m)
+  assert.doesNotMatch(docker,/^USER root$/m)
+  assert.match(docker,/COPY family\/captures\/ \.\/captures\//)
+  assert.match(compose,/KITCHEN_CAPTURE_VOLUME:-kitchen_captures\}:\/captures/)
+  assert.equal(compose.includes('workerToken'),false)
+  assert.equal(docker.includes('workerToken'),false)
+})
+
+function startEntrypoint(configPath,rev){
+  const child=spawn(node,['family/start.js'],{
+    cwd:root,
+    env:{...process.env,KITCHEN_CONFIG:configPath,KITCHEN_BIND:'127.0.0.1',KITCHEN_IMAGE_REV:rev,NODE_ENV:'test'},
+    stdio:['ignore','pipe','pipe']
+  })
+  child.logs=''
+  const keep=buf=>{child.logs=(child.logs+buf.toString()).slice(-4000)}
+  child.stdout.on('data',keep)
+  child.stderr.on('data',keep)
+  return child
+}
+
+function waitFor(child,text){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('Timed out waiting for '+text+'\n'+(child.logs||''))),15000)
+    const check=()=>{
+      if((child.logs||'').includes(text)){clearTimeout(timer);resolve()}
+      else if(child.exitCode!=null){clearTimeout(timer);reject(Error('Server exited\n'+(child.logs||'')))}
+    }
+    child.stdout.on('data',check)
+    child.stderr.on('data',check)
+    child.on('exit',check)
+    check()
+  })
+}
+
+function stopChild(child){
+  return new Promise(resolve=>{
+    if(!child || child.exitCode!=null) return resolve()
+    const timer=setTimeout(()=>{if(child.exitCode==null) child.kill('SIGKILL')},3000)
+    child.once('exit',()=>{clearTimeout(timer);resolve()})
+    child.kill('SIGTERM')
+  })
+}
+
+function http(port,path,body,cookie=''){
+  return new Promise((resolve,reject)=>{
+    const req=request({hostname:'127.0.0.1',port,path,method:body?'POST':'GET',headers:{
+      Host:'kitchen.example.invalid',Cookie:cookie,Origin:'https://kitchen.example.invalid','Content-Type':'application/json'
+    }},res=>{
+      let data=''
+      res.setEncoding('utf8')
+      res.on('data',chunk=>data+=chunk)
+      res.on('end',()=>resolve({status:res.statusCode,data,cookie:res.headers['set-cookie']?.[0]||''}))
+    })
+    req.on('error',reject)
+    req.end(body?JSON.stringify(body):undefined)
+  })
+}
+
+async function pinFrom(mail,email,start){
+  const {existsSync}=await import('node:fs')
+  for(let i=0;i<50;i++){
+    if(existsSync(mail)){
+      const rows=readFileSync(mail,'utf8').split('\n').filter(Boolean).map(line=>JSON.parse(line))
+      const code=rows.slice(start).reverse().find(row=>row.to===email)?.text?.match(/PIN is (\d{6})/)?.[1]
+      if(code) return code
+    }
+    await new Promise(resolve=>setTimeout(resolve,20))
+  }
+  throw Error('PIN was not written to the local mail log')
+}
+
+async function entryLogin(port,mail,id){
+  const email=id+'@example.invalid'
+  const {existsSync}=await import('node:fs')
+  const start=existsSync(mail)?readFileSync(mail,'utf8').split('\n').filter(Boolean).length:0
+  assert.equal((await http(port,'/pin',{email})).status,202)
+  const code=await pinFrom(mail,email,start)
+  const verified=await http(port,'/verify',{email,code})
+  assert.equal(verified.status,200)
+  const cookie=verified.cookie.split(';')[0]
+  const home=await http(port,'/',null,cookie)
+  const boot=JSON.parse(home.data.match(/<script id="family-data" type="application\/json">(.+?)<\/script>/)[1])
+  return {boot,post:(path,data)=>http(port,path,{guard:boot.guard,...data},cookie)}
+}
+
+function writeServiceConfig(dirs,port,mail){
+  writeFileSync(join(dirs.config,'kitchen.json'),JSON.stringify({
+    origin:'https://kitchen.example.invalid',
+    database:join(dirs.data,'kitchen.sqlite'),
+    port,from:'Farm Kitchen <kitchen@example.invalid>',replyTo:'owner@example.invalid',
+    smtp:{transport:'log',file:mail},users,groups
+  }),{mode:0o600})
+}
+
+test('healthcheck accepts the sign-in page only while the server is listening',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-health-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const dirs=layout(dir)
+  const port=await freePort()
+  const mail=join(dir,'mail.log')
+  writeServiceConfig(dirs,port,mail)
+  const configPath=join(dirs.config,'kitchen.json')
+  const child=startEntrypoint(configPath,'2')
+  t.after(()=>stopChild(child))
+  await waitFor(child,'kitchen-listening')
+  assert.match(child.logs,/kitchen-mail log/)
+  assert.match(child.logs,/kitchen-captures off/)
+  assert.match(child.logs,/kitchen-worker off/)
+  assert.equal(child.logs.includes('kitchen-mail smtp'),false)
+  const up=spawnSync(node,['family/healthcheck.js'],{cwd:root,env:{...process.env,KITCHEN_CONFIG:configPath}})
+  assert.equal(up.status,0)
+  await stopChild(child)
+  const down=spawnSync(node,['family/healthcheck.js'],{cwd:root,env:{...process.env,KITCHEN_CONFIG:configPath}})
+  assert.equal(down.status,1)
+})
+
+test('rollback to the previous image leaves household data intact',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-rollback-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const dirs=layout(dir)
+  const port=await freePort()
+  const mail=join(dir,'mail.log')
+  writeServiceConfig(dirs,port,mail)
+  const configPath=join(dirs.config,'kitchen.json')
+  const current=startEntrypoint(configPath,'2')
+  t.after(()=>stopChild(current))
+  await waitFor(current,'kitchen-image-rev 2')
+  await waitFor(current,'kitchen-listening')
+  const owner=await entryLogin(port,mail,'a')
+  const plan={plan:[],weeks:{},pantry:'synthetic-oats',bought:{oats:'1/2 cup'}}
+  assert.equal((await owner.post('/plan',{space:'group-house1',rev:0,data:plan})).status,200)
+  mkdirSync(join(dirs.originals,'h1'),{recursive:true,mode:0o700})
+  writeFileSync(join(dirs.originals,'h1','s1.txt'),'synthetic card front\n1/2 cup oats\n',{mode:0o600})
+  const captureId='11111111-1111-4111-8111-111111111111'
+  const captureBody='synthetic capture\n1/2 cup oats\n'
+  writeFileSync(join(dirs.captures,captureId),captureBody,{mode:0o600})
+  writeFileSync(join(dirs.captures,captureId+'.part'),'synthetic partial upload\n',{mode:0o600})
+  await stopChild(current)
+  const before=inventory(dirs)
+  const previous=startEntrypoint(configPath,'1')
+  t.after(()=>stopChild(previous))
+  await waitFor(previous,'kitchen-image-rev 1')
+  await waitFor(previous,'kitchen-listening')
+  const ownerAgain=await entryLogin(port,mail,'a')
+  assert.equal(ownerAgain.boot.initial.pantry,'synthetic-oats')
+  const other=await entryLogin(port,mail,'e')
+  assert.equal((await other.post('/plan',{space:'group-house1',rev:1,data:plan})).status,403)
+  await stopChild(previous)
+  const after=inventory(dirs)
+  assert.deepEqual(after.counts,before.counts)
+  assert.deepEqual(after.hashes.tables,before.hashes.tables)
+  assert.equal(after.hashes.schema,before.hashes.schema)
+  assert.equal(after.hashes.files['originals/h1/s1.txt'],before.hashes.files['originals/h1/s1.txt'])
+  assert.equal(after.hashes.files['captures/'+captureId],createHash('sha256').update(captureBody).digest('hex'))
+  assert.equal(after.hashes.files['captures/'+captureId+'.part'],before.hashes.files['captures/'+captureId+'.part'])
+  assert.equal(after.hashes.files['data/kitchen.sqlite'],before.hashes.files['data/kitchen.sqlite'])
+  assert.equal(after.hashes.files['config/kitchen.json'],before.hashes.files['config/kitchen.json'])
+  console.log('rollback-mode process '+JSON.stringify({counts:after.counts,hashes:after.hashes}))
+})
+
+function containerBin(){
+  for(const bin of ['docker','podman']) if(spawnSync(bin,['info'],{encoding:'utf8'}).status===0) return bin
+  return ''
+}
+
+function runtimeText(bin,args){
+  const result=spawnSync(bin,args,{encoding:'utf8',cwd:root,maxBuffer:32*1024*1024})
+  if(result.status!==0) throw Error((result.stderr||result.stdout||bin+' failed').slice(-2000))
+  return result.stdout
+}
+
+async function waitContainer(bin,name,text){
+  const deadline=Date.now()+30000
+  let logs=''
+  while(Date.now()<deadline){
+    const result=spawnSync(bin,['logs',name],{encoding:'utf8'})
+    logs=(result.stdout||'')+(result.stderr||'')
+    if(logs.includes(text)) return logs
+    const state=spawnSync(bin,['inspect','-f','{{.State.Status}}',name],{encoding:'utf8'}).stdout.trim()
+    if(state==='exited') throw Error('container exited\n'+logs.slice(-2000))
+    await new Promise(resolve=>setTimeout(resolve,200))
+  }
+  throw Error('container timed out\n'+logs.slice(-2000))
+}
+
+function imageInventory(bin,tag,dirs){
+  const args=['run','--rm']
+  if(bin==='podman') args.push('--userns=keep-id')
+  args.push(
+    '-v',dirs.data+':/data:ro','-v',dirs.originals+':/originals:ro','-v',dirs.manifests+':/manifests:ro',
+    '-v',dirs.captures+':/captures:ro','-v',dirs.config+':/config:ro',
+    tag,'node','family/backup.js','inventory','--data','/data','--originals','/originals',
+    '--manifests','/manifests','--captures','/captures','--config','/config'
+  )
+  return JSON.parse(runtimeText(bin,args))
+}
+
+const containerRuntime=containerBin()
+test('container image tag rollback leaves capture data intact',{timeout:900000,skip:containerRuntime?false:'no container runtime'},async t=>{
+  const bin=containerRuntime
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-image-'))
+  const names=[]
+  const remove=()=>{for(const name of names) spawnSync(bin,['rm','-f',name],{encoding:'utf8'})}
+  t.after(()=>{remove();rmSync(dir,{recursive:true,force:true})})
+  for(const rev of ['1','2']){
+    const buildArgs=['build']
+    if(bin==='podman') buildArgs.push('--format','docker')
+    buildArgs.push('-f','family/Dockerfile','--build-arg','IMAGE_REV='+rev,'-t','haven-creek-kitchen:'+(rev==='1'?'previous':'current'),'.')
+    const built=spawnSync(bin,buildArgs,{cwd:root,stdio:'inherit'})
+    if(built.status!==0) throw Error('image build '+rev+' failed')
+  }
+  const dirs=layout(dir)
+  const mailDir=join(dir,'mail')
+  mkdirSync(mailDir,{recursive:true})
+  // The image runs as uid 1000. On a rootful daemon that is not the host user, so the mounts must be writable by that uid.
+  const mode=spawnSync('chmod',['0777',mailDir,...Object.values(dirs)],{encoding:'utf8'})
+  if(mode.status!==0) throw Error(mode.stderr||'chmod failed')
+  const configPath=join(dirs.config,'kitchen.json')
+  writeFileSync(configPath,JSON.stringify({
+    origin:'https://kitchen.example.invalid',database:'/data/kitchen.sqlite',port:3080,
+    from:'Farm Kitchen <kitchen@example.invalid>',replyTo:'owner@example.invalid',
+    smtp:{transport:'log',file:'/maillog/mail.log'},users,groups
+  }),{mode:0o644})
+  const mounts=[
+    dirs.data+':/data',dirs.originals+':/originals',dirs.manifests+':/manifests',dirs.captures+':/captures',
+    configPath+':/run/secrets/kitchen.json:ro',mailDir+':/maillog'
+  ]
+  function start(tag,name){
+    const args=['run','-d','--name',name,'--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','512m','--pids-limit','256','-p','127.0.0.1::3080','-e','KITCHEN_BIND=0.0.0.0','--tmpfs','/tmp:mode=1777,size=67108864']
+    if(bin==='podman') args.push('--userns=keep-id')
+    for(const mount of mounts) args.push('-v',mount)
+    args.push(tag)
+    names.push(name)
+    runtimeText(bin,args)
+  }
+  const currentName='kitchen-current-'+process.pid
+  start('haven-creek-kitchen:current',currentName)
+  const currentLogs=await waitContainer(bin,currentName,'kitchen-listening')
+  assert.match(currentLogs,/kitchen-image-rev 2/)
+  assert.match(currentLogs,/kitchen-captures off/)
+  assert.match(currentLogs,/kitchen-worker off/)
+  const writer=runtimeText(bin,['exec',currentName,'node','-e',"process.stdout.write(String(require('node:fs').statSync('/data/kitchen.sqlite').uid))"]).trim()
+  assert.equal(writer,'1000')
+  const volume='kitchen-cap-'+process.pid
+  t.after(()=>spawnSync(bin,['volume','rm','-f',volume],{encoding:'utf8'}))
+  runtimeText(bin,['volume','create',volume])
+  const probeArgs=['run','--rm']
+  if(bin==='podman') probeArgs.push('--userns=keep-id')
+  probeArgs.push('-v',volume+':/captures','haven-creek-kitchen:current','node','-e',"const fs=require('node:fs'); const st=fs.statSync('/captures'); fs.writeFileSync('/captures/probe.txt','synthetic'); if(st.uid!==1000) process.exit(2); process.stdout.write(String(st.uid))")
+  assert.equal(runtimeText(bin,probeArgs).trim(),'1000')
+  const port=Number(runtimeText(bin,['port',currentName,'3080']).trim().split(':').pop())
+  async function pinVia(name,email,start){
+    for(let i=0;i<50;i++){
+      const result=spawnSync(bin,['exec',name,'cat','/maillog/mail.log'],{encoding:'utf8'})
+      if(result.status===0){
+        const rows=result.stdout.split('\n').filter(Boolean).map(line=>JSON.parse(line))
+        const code=rows.slice(start).reverse().find(row=>row.to===email)?.text?.match(/PIN is (\d{6})/)?.[1]
+        if(code) return code
+      }
+      await new Promise(resolve=>setTimeout(resolve,40))
+    }
+    throw Error('PIN was not in the container mail log')
+  }
+  async function signIn(name,hostPort,id){
+    const email=id+'@example.invalid'
+    const before=spawnSync(bin,['exec',name,'cat','/maillog/mail.log'],{encoding:'utf8'})
+    const startAt=before.status===0?before.stdout.split('\n').filter(Boolean).length:0
+    assert.equal((await http(hostPort,'/pin',{email})).status,202)
+    const code=await pinVia(name,email,startAt)
+    const verified=await http(hostPort,'/verify',{email,code})
+    assert.equal(verified.status,200)
+    const cookie=verified.cookie.split(';')[0]
+    const home=await http(hostPort,'/',null,cookie)
+    const boot=JSON.parse(home.data.match(/<script id="family-data" type="application\/json">(.+?)<\/script>/)[1])
+    return {boot,post:(path,data)=>http(hostPort,path,{guard:boot.guard,...data},cookie)}
+  }
+  const owner=await signIn(currentName,port,'a')
+  const plan={plan:[],weeks:{},pantry:'synthetic-oats',bought:{oats:'1/2 cup'}}
+  assert.equal((await owner.post('/plan',{space:'group-house1',rev:0,data:plan})).status,200)
+  const captureId='11111111-1111-4111-8111-111111111111'
+  const captureBody='synthetic capture\n1/2 cup oats\n'
+  writeFileSync(join(dirs.captures,captureId),captureBody,{mode:0o644})
+  writeFileSync(join(dirs.captures,captureId+'.part'),'synthetic partial upload\n',{mode:0o644})
+  spawnSync(bin,['stop','-t','8',currentName],{encoding:'utf8'})
+  const before=imageInventory(bin,'haven-creek-kitchen:current',dirs)
+  const previousName='kitchen-previous-'+process.pid
+  start('haven-creek-kitchen:previous',previousName)
+  const previousLogs=await waitContainer(bin,previousName,'kitchen-listening')
+  assert.match(previousLogs,/kitchen-image-rev 1/)
+  assert.match(previousLogs,/kitchen-worker off/)
+  const previousPort=Number(runtimeText(bin,['port',previousName,'3080']).trim().split(':').pop())
+  const again=await signIn(previousName,previousPort,'a')
+  assert.equal(again.boot.initial.pantry,'synthetic-oats')
+  spawnSync(bin,['stop','-t','8',previousName],{encoding:'utf8'})
+  const after=imageInventory(bin,'haven-creek-kitchen:previous',dirs)
+  assert.deepEqual(after.counts,before.counts)
+  assert.deepEqual(after.hashes,before.hashes)
+  assert.equal(after.hashes.files['captures/'+captureId],createHash('sha256').update(captureBody).digest('hex'))
+  console.log('rollback-mode '+bin+' '+JSON.stringify({counts:after.counts,hashes:after.hashes}))
+})
+
+test('isolated rebuild restores an encrypted backup into an empty volume',{timeout:180000},async ()=>{
+  const {proveRestore}=await import('./prove-restore.js')
+  const result=await proveRestore({passphrase})
+  assert.equal(result.ok,true)
+  assert.equal(result.counts.members,3)
+  assert.equal(result.counts.plans,2)
+  assert.equal(result.counts.drafts,1)
+  assert.equal(result.counts.credits,0)
+  assert.equal(result.counts.files,6)
+  assert.equal(result.hashes.files['captures/11111111-1111-4111-8111-111111111111'],createHash('sha256').update('synthetic capture\n1/2 cup oats\n').digest('hex'))
+  assert.equal(result.mode,'clean-checkout')
+  console.log('restore-proof '+JSON.stringify(result))
+})
