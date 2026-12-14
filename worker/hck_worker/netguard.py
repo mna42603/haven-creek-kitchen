@@ -19,7 +19,8 @@ class NetworkBlocked(ConnectionError):
 
 
 def is_loopback_host(host: str) -> bool:
-    if host in ("localhost",):
+    host = host.rstrip(".")  # "localhost." is the same name as "localhost" (#58 N2)
+    if host.lower() == "localhost":
         return True
     try:
         return ipaddress.ip_address(host.strip("[]")).is_loopback
@@ -38,6 +39,20 @@ def normalize_ip(host: str) -> str:
     return str(ip)
 
 
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]").split("%", 1)[0])
+        return True
+    except ValueError:
+        return False
+
+
+def _addr_port(address) -> int | None:
+    if isinstance(address, tuple) and len(address) >= 2 and isinstance(address[1], int):
+        return address[1]
+    return None
+
+
 def _addr_host(address) -> str | None:
     if isinstance(address, tuple) and address:
         return str(address[0])
@@ -45,14 +60,19 @@ def _addr_host(address) -> str | None:
 
 
 @contextlib.contextmanager
-def loopback_only(extra_hosts: tuple[str, ...] = (), extra_ips: frozenset | set = frozenset()):
-    """Allow loopback, host names in extra_hosts, and pinned IP addresses in extra_ips.
+def loopback_only(extra_hosts: tuple[str, ...] = (), extra_ips: frozenset | set = frozenset(),
+                  extra_endpoints: frozenset | set | None = None):
+    """Allow loopback, pinned IP addresses in extra_ips, and pinned (ip, port) pairs in extra_endpoints.
 
-    connect() receives resolved IP addresses, so a DNS name in extra_hosts never
-    matches; callers that allow a named server pass its resolved IPs in extra_ips.
+    Only IP addresses are ever allowed by name-independent checks: a connect() target
+    that is not an IP literal (a host name) is refused, because the C layer would
+    resolve it after this check and skip the pin (#58 N1). AF_UNIX paths are local.
+    extra_hosts is kept for call compatibility but names in it are not allowed.
+    When extra_endpoints is given, a pinned address is allowed only on those ports (#58 N3).
     """
-    allowed = set(extra_hosts)
     allowed_ips = {normalize_ip(ip) for ip in extra_ips}
+    allowed_endpoints = None if extra_endpoints is None else {
+        (normalize_ip(ip), int(port)) for ip, port in extra_endpoints}
     with _lock:
         original_connect = socket.socket.connect
         original_connect_ex = socket.socket.connect_ex
@@ -61,7 +81,15 @@ def loopback_only(extra_hosts: tuple[str, ...] = (), extra_ips: frozenset | set 
             host = _addr_host(address)
             if host is None:
                 return
-            if is_loopback_host(host) or host in allowed or normalize_ip(host) in allowed_ips:
+            if not _is_ip_literal(host):
+                raise NetworkBlocked("blocked outbound connection to a non-IP address")
+            if is_loopback_host(host):
+                return
+            ip = normalize_ip(host)
+            if allowed_endpoints is not None:
+                if (ip, _addr_port(address)) in allowed_endpoints:
+                    return
+            elif ip in allowed_ips:
                 return
             raise NetworkBlocked(f"blocked outbound connection to {host}")
 

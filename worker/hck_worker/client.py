@@ -87,7 +87,9 @@ class JobClient:
         self.port = p.port or (443 if p.scheme == "https" else 80)
         # Pin the server's addresses once at startup (#41). Loopback hosts stay
         # covered by the loopback rule; named hosts are allowed only at these IPs.
-        self.pinned_ips = frozenset() if is_loopback_host(self.host) else resolve_host(self.host, self.port)
+        self.pinned_ips = frozenset() if is_loopback_host(self.host) else resolve_host(self.host.rstrip("."), self.port)
+        # Pinned (ip, port) pairs: only the configured server port is allowed (#58 N3).
+        self.pinned_endpoints = frozenset((ip, self.port) for ip in self.pinned_ips)
         self._token = token
         self.timeout = timeout
         self.max_source_bytes = max_source_bytes
@@ -107,7 +109,7 @@ class JobClient:
             req.add_header("Content-Type", "application/json")
         for k, v in (headers or {}).items():
             req.add_header(k, v)
-        with loopback_only(extra_hosts=(self.host,), extra_ips=self.pinned_ips):
+        with loopback_only(extra_endpoints=self.pinned_endpoints):
             try:
                 with self._opener.open(req, timeout=self.timeout) as r:
                     payload = r.read((limit + 1) if limit else -1)
