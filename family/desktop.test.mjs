@@ -13,7 +13,7 @@ test('desktop pilot uses isolated local data and console delivery, never product
   const origin='http://127.0.0.1:43810'
   async function session(save,reader=false){
     const child=spawn(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'--pilot',...(reader?['--reader','--native-pdf']:[])],{
-      env:{...process.env,HOME:dir,LOCALAPPDATA:dir,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid'}
+      env:{...process.env,HOME:dir,LOCALAPPDATA:dir,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',KITCHEN_PILOT_ORIGIN:''}
     })
     const exit=once(child,'exit')
     let output=''
@@ -31,10 +31,15 @@ test('desktop pilot uses isolated local data and console delivery, never product
       const email='owner@example.invalid'
       let cookie=''
       const post=(path,body)=>fetch(origin+path,{method:'POST',headers:{origin,cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+      // A Serve proxy left on the pilot port: empty Host arrives as loopback, with forwarded headers (#86 review).
+      const proxied=await fetch(origin+'/pin',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Forwarded-For':'100.64.0.2','X-Forwarded-Host':''},body:JSON.stringify({email})})
+      assert.equal(proxied.status,403)
       assert.equal((await post('/pin',{email})).status,202)
       const code=(await wait(/PIN (\d{6})/))[1]
+      assert.equal(output.match(/PIN \d{6}/g).length,1)
       const res=await post('/verify',{email,code})
       assert.equal(res.status,200)
+      assert.match(res.headers.get('set-cookie'),/^kitchen=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200$/)
       cookie=res.headers.get('set-cookie').split(';')[0]
       const html=await (await fetch(origin+'/',{headers:{cookie}})).text()
       const boot=JSON.parse(html.match(/id="family-data" type="application\/json">(.+?)<\/script>/)[1])
@@ -76,3 +81,209 @@ test('desktop pilot uses isolated local data and console delivery, never product
   await session(false)
   if(process.env.KITCHEN_TEST_PYTHON==='1')await session(false,true)
 })
+
+
+// Phone origin (tailnet proxy) end to end through desktop.mjs. A Node test double stands in
+// for python so CI-free Linux runs check argv, logs and one-at-a-time leasing.
+const phone='https://pilot.example.invalid:8449'
+const fakeWorker=process.platform==='linux'?false:'needs a POSIX shell and /proc for the python test double'
+async function pilot(t,args,{env={},python=true}={}){
+  const {writeFile,mkdir,chmod,readFile}=await import('node:fs/promises')
+  const dir=await mkdtemp(join(tmpdir(),'kitchen-phone-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const log=join(dir,'runs')
+  await mkdir(join(dir,'bin'))
+  await mkdir(log)
+  if(python){
+    const script='#!/bin/sh\nexec "'+process.execPath+'" "'+fileURLToPath(new URL('./fixtures/fake-worker.mjs',import.meta.url))+'" "$@"\n'
+    await writeFile(join(dir,'bin','python3'),script)
+    await chmod(join(dir,'bin','python3'),0o700)
+  }
+  const base={...process.env}
+  delete base.KITCHEN_PILOT_ORIGIN
+  const child=spawn(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),...args],{
+    env:{...base,HOME:dir,LOCALAPPDATA:dir,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',
+      PATH:join(dir,'bin')+':'+process.env.PATH,FAKE_WORKER_LOG:log,...env}
+  })
+  const exit=once(child,'exit')
+  let output=''
+  child.stdout.on('data',s=>output+=s)
+  child.stderr.on('data',s=>output+=s)
+  t.after(async()=>{if(child.exitCode===null){child.kill();await exit}})
+  async function wait(re,tries=400){
+    for(let i=0;i<tries&&child.exitCode===null;i++){
+      const match=output.match(re)
+      if(match)return match
+      await new Promise(ok=>setTimeout(ok,35))
+    }
+    throw Error('Pilot did not respond: '+output.replace(/PIN \d+/g,'PIN ******'))
+  }
+  const runs=async()=>{
+    try{return (await readFile(join(log,'runs.jsonl'),'utf8')).trim().split('\n').filter(Boolean).map(l=>JSON.parse(l))}
+    catch{return []}
+  }
+  return {child,dir,exit,wait,runs,output:()=>output,write:s=>child.stdin.write(s)}
+}
+async function http(path,{method='GET',host,from,cookie='',body,type='application/json',extra={}}){
+  const {request}=await import('node:http')
+  return new Promise((resolve,reject)=>{
+    const req=request({agent:false,hostname:'127.0.0.1',port:43810,path,method,
+      headers:{Host:host,Origin:from,Cookie:cookie,'Content-Type':type,...extra}},res=>{
+      const parts=[]
+      res.on('data',c=>parts.push(c))
+      res.on('end',()=>resolve({status:res.statusCode,data:Buffer.concat(parts).toString(),cookie:res.headers['set-cookie']?.[0]}))
+    })
+    req.on('error',reject)
+    req.end(body===undefined?undefined:Buffer.isBuffer(body)?body:JSON.stringify(body))
+  })
+}
+// Sign in as a phone behind the proxy would: Host and Origin are the phone origin.
+async function phoneSession(p,origin=phone){
+  const host=new URL(origin).host
+  const email='owner@example.invalid'
+  const call=(path,opts={})=>http(path,{host,from:origin,...opts})
+  await p.wait(/Ctrl\+C/)
+  assert.equal((await call('/pin',{method:'POST',body:{email}})).status,202)
+  const code=(await p.wait(/PIN (\d{6})/))[1]
+  const res=await call('/verify',{method:'POST',body:{email,code}})
+  assert.equal(res.status,200)
+  assert.match(res.cookie,/^__Host-kitchen=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure$/)
+  const cookie=res.cookie.split(';')[0]
+  const page=await call('/',{cookie})
+  assert.equal(page.status,200)
+  const boot=JSON.parse(page.data.match(/id="family-data" type="application\/json">(.+?)<\/script>/)[1])
+  const api=async(path,method='GET',data,type='application/json')=>{
+    const r=await call('/api/captures'+path,{method,cookie,type,body:data,extra:{'X-Kitchen-Guard':boot.guard}})
+    assert.equal(r.status,200,r.data)
+    return JSON.parse(r.data)
+  }
+  // Rebinding and wrong-origin requests stay refused in this mode.
+  for(const bad of ['attacker.example.invalid:8449','127.0.0.1:43810','localhost:43810'])
+    assert.equal((await http('/',{host:bad,from:origin,cookie})).status,403,bad)
+  assert.equal((await http('/check',{method:'POST',host,from:'http://127.0.0.1:43810',cookie,body:{guard:boot.guard}})).status,403)
+  assert.equal((await http('/check',{method:'POST',host,from:'https://attacker.example.invalid:8449',cookie,body:{guard:boot.guard}})).status,403)
+  assert.equal((await call('/check',{method:'POST',cookie,body:{guard:boot.guard}})).status,200)
+  async function queue(){
+    const {readFile}=await import('node:fs/promises')
+    const image=await readFile(new URL('../worker/fixtures/clean_print.jpg',import.meta.url))
+    const c=await api('','POST',{}),path='/'+c.id
+    const front=await api(path+'/sources/front','PUT',image,'image/jpeg')
+    const saved=await api(path,'PATCH',{version:c.version,text:'Manual copy',pages:[{id:'p1',sourceId:front.id}]})
+    await api(path+'/submit','POST',{version:saved.version})
+    return path
+  }
+  return {api,queue,boot}
+}
+function tokenChecks(runs,output){
+  assert.ok(runs.length>0)
+  for(const r of runs){
+    assert.deepEqual(r.argv,['-E','-s','-m','hck_worker','once'])
+    assert.equal(r.url,'http://127.0.0.1:43810')
+    assert.equal(r.tokenLength,64)
+    assert.equal(r.tokenInArgv,false)
+    assert.equal(r.tokenInParentArgv,false)
+    assert.equal(r.overlap,false)
+  }
+  assert.doesNotMatch(output,/[a-f0-9]{64}/)
+}
+
+test('phone origin with the manual reader: exact Host and Origin, loopback worker, token kept out of argv and logs',{timeout:30000,skip:fakeWorker},async t=>{
+  const p=await pilot(t,['--pilot','--reader','--origin',phone])
+  await p.wait(/Ctrl\+C/)
+  assert.match(p.output(),/^https:\/\/pilot\.example\.invalid:8449$/m)
+  assert.match(p.output(),/Phone mode/)
+  const s=await phoneSession(p)
+  const path=await s.queue()
+  p.write('\n')
+  await p.wait(/Worker replied/)
+  const result=await s.api(path)
+  assert.equal(result.job.state,'done')
+  assert.equal(result.job.result.evidence.length,7)
+  assert.equal(result.text,'Manual copy')
+  const runs=await p.runs()
+  assert.deepEqual(runs.map(r=>r.outcome),['result:200'])
+  tokenChecks(runs,p.output())
+})
+
+test('phone origin with the auto reader: polls, one job at a time, token kept out of argv and logs',{timeout:40000,skip:fakeWorker},async t=>{
+  const p=await pilot(t,['--pilot','--reader','--auto-read','--read-interval=1'],{env:{KITCHEN_PILOT_ORIGIN:phone}})
+  await p.wait(/every 1 seconds/)
+  const s=await phoneSession(p)
+  const paths=[await s.queue(),await s.queue(),await s.queue()]
+  for(let i=0;i<300;i++){
+    const states=await Promise.all(paths.map(async path=>(await s.api(path)).job.state))
+    if(states.every(x=>x==='done'))break
+    await new Promise(ok=>setTimeout(ok,50))
+  }
+  for(const path of paths)assert.equal((await s.api(path)).job.state,'done')
+  // Idle polling keeps going quietly.
+  const before=(await p.runs()).length
+  await new Promise(ok=>setTimeout(ok,2500))
+  const runs=await p.runs()
+  assert.ok(runs.length>before)
+  assert.equal(runs.filter(r=>r.outcome==='result:200').length,3)
+  assert.ok(runs.every(r=>['idle','result:200'].includes(r.outcome)))
+  tokenChecks(runs,p.output())
+  assert.doesNotMatch(p.output(),/No queued request|Checking for one request|did not finish/)
+  // Clean shutdown on Ctrl+C or SIGTERM.
+  p.child.kill('SIGTERM')
+  const [code,signal]=await p.exit
+  assert.equal(code,0)
+  assert.equal(signal,null)
+})
+
+test('phone origin from the local profile file, and the auto reader backs off when the worker fails',{timeout:30000,skip:fakeWorker},async t=>{
+  const {mkdir,writeFile}=await import('node:fs/promises')
+  const p0=await mkdtemp(join(tmpdir(),'kitchen-phone-file-'))
+  t.after(()=>rm(p0,{recursive:true,force:true}))
+  // The broken worker double exits non-zero without contacting the server.
+  const p=await pilot(t,['--pilot','--reader','--auto-read','--read-interval=1','--origin-file'],{python:false,env:{HOME:p0,PATH:'/nonexistent'}})
+  await p.exit
+  assert.match(p.output(),/Put the phone origin in public-origin\.txt/)
+  const folder=join(p0,'.local','share','FarmKitchen','DesktopPilot-v2')
+  await mkdir(folder,{recursive:true})
+  await writeFile(join(folder,'public-origin.txt'),'\uFEFF'+phone+'\r\n')
+  const q=await pilot(t,['--pilot','--reader','--auto-read','--read-interval=1','--origin-file'],{python:false,env:{HOME:p0,PATH:'/nonexistent'}})
+  await q.wait(/Ctrl\+C/)
+  assert.match(q.output(),/^https:\/\/pilot\.example\.invalid:8449$/m)
+  await phoneSession(q)
+  // No python on PATH: each attempt fails and the next waits longer (1 s, 2 s, 4 s ...).
+  await q.wait(/Retrying later[\s\S]*Retrying later/,200)
+  await new Promise(ok=>setTimeout(ok,2500))
+  const failures=q.output().match(/Retrying later/g).length
+  assert.ok(failures>=2&&failures<=3,String(failures))
+  assert.doesNotMatch(q.output(),/[a-f0-9]{64}/)
+})
+
+test('desktop pilot refuses unsafe or ambiguous phone settings without echoing them',async()=>{
+  const {spawnSync}=await import('node:child_process')
+  const dir=await mkdtemp(join(tmpdir(),'kitchen-args-'))
+  try{
+    const run=(args,env={})=>{
+      const base={...process.env}
+      delete base.KITCHEN_PILOT_ORIGIN
+      return spawnSync(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),...args],
+        {env:{...base,HOME:dir,LOCALAPPDATA:dir,...env},encoding:'utf8',timeout:10000})
+    }
+    for(const [args,env,message] of [
+      [['--pilot','--origin','http://secret-host.example.invalid:8449'],{},/must use https/],
+      [['--pilot','--origin=https://secret-host.example.invalid:8449/scan.html'],{},/no path/],
+      [['--pilot','--origin','https://*.example.invalid'],{},/DNS name/],
+      [['--pilot','--origin'],{},/needs a URL/],
+      [['--pilot','--origin',phone,'--origin',phone],{},/once/],
+      [['--pilot','--origin',phone],{KITCHEN_PILOT_ORIGIN:phone},/Choose one origin/],
+      [['--pilot','--auto-read'],{},/needs --reader/],
+      [['--pilot','--reader','--read-interval=5'],{},/--read-interval needs --auto-read/],
+      [['--pilot','--reader','--auto-read','--read-interval=0'],{},/whole seconds/],
+      [['--pilot','--reader','--auto-read','--read-interval=301'],{},/whole seconds/],
+      [['--reader','--origin',phone],{},/--pilot only/],
+      [['--pilot','--bind=0.0.0.0'],{},/--pilot only/]
+    ]){
+      const r=run(args,env)
+      assert.notEqual(r.status,0,args.join(' '))
+      assert.match(r.stderr,message,args.join(' '))
+      assert.doesNotMatch(r.stderr,/secret-host/)
+    }
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
+

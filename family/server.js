@@ -29,11 +29,16 @@ function validPlan(data){
     /^\d{4}-\d{2}-\d{2}$/.test(key)&&week(w)
   )&&typeof data.pantry==='string'
 }
+const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false}) {
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
+  // workerOrigin (desktop pilot only): the browser uses the HTTPS origin above through a
+  // local TLS proxy, while the worker reaches the same process over loopback. Only the
+  // token-authenticated /internal/jobs/ routes accept this Host, and never via a proxy.
+  if(workerOrigin!==undefined && (!secure || !/^http:\/\/127\.0\.0\.1:\d+$/.test(workerOrigin))) throw Error('Worker origin must be loopback HTTP beside an HTTPS origin')
   const byId = new Map(users.map(u=>[u.id,u]))
   const byMail = new Map(users.map(u=>[u.email.trim().toLowerCase(),u]))
   const households=new Map()
@@ -146,7 +151,14 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }
       return reply(status)
     }
-    if(req.headers.host!==new URL(origin).host)return worker?rejectWorker(403):reply(403)
+    if(req.headers.host!==new URL(worker && workerOrigin || origin).host)return worker?rejectWorker(403):reply(403)
+    // Tailscale Serve always sets X-Forwarded-Host, and Tailscale-Funnel-Request on a public
+    // Funnel request. These headers are only ever reasons to refuse, never trusted as identity.
+    // Desktop pilot (pilot:true, both modes): never serve Funnel. Without a phone origin no proxy
+    // is expected at all, so any forwarded request is refused on every route: a proxied request
+    // with an empty Host arrives as Host 127.0.0.1:43810 (#86 review). With a phone origin only
+    // the worker routes refuse them. Production start.js sets neither option.
+    if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?rejectWorker(403):reply(403)
     if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
