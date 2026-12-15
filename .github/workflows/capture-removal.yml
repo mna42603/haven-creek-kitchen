@@ -1,0 +1,26 @@
+name: Private capture removal
+on:
+  pull_request:
+    paths:
+      - 'family/captures/**'
+      - 'family/server.js'
+      - 'family/test.js'
+      - '.github/workflows/capture-removal.yml'
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-name-pattern="only the active owner|failed unlink" family/test.js

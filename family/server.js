@@ -150,7 +150,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
-    if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
+    if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH','DELETE'].includes(req.method))) return reply(405)
     for(const map of [limits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()) map.delete(k)
     let b={}
     if(capture || worker || revision){

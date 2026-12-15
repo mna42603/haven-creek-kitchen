@@ -20,6 +20,7 @@ async function fixture(t,database=':memory:',captureDirectory,workerToken){
   const {request}=await import('node:http')
   function call(path,body,cookie='',origin=host,method=body?'POST':'GET',headers={}){
     return new Promise((resolve,reject)=>{
+      if(method==='DELETE'&&body)headers={...headers,'Content-Length':Buffer.byteLength(JSON.stringify(body))}
       const req=request({agent:false,hostname:'127.0.0.1',port:app.address().port,path,method,
         headers:{Host:new URL(host).host,Cookie:cookie,Origin:origin,'Content-Type':'application/json',...headers}},res=>{
         let data=''
@@ -291,7 +292,7 @@ async function jobFixture(t){
     {Authorization:'Bearer '+workerToken,...headers})
   const lease=()=>worker('lease',{pipelines:['v1']})
   const restart=async()=>{await stop();f=await start();return f}
-  return {...f,ok,worker,lease,restart}
+  return {...f,ok,worker,lease,restart,root}
 }
 
 test('worker rejection drains the request before sending 401 or 403',async t=>{
@@ -422,4 +423,58 @@ test('heartbeat, expiry, bounded retry, manual restart and stale recognition',as
   assert.equal((await source(stale.lease)).status,409)
   assert.equal((await result(stale,{evidence:[]})).status,409)
   assert.equal((await read()).text,'human correction')
+})
+
+test('only the active owner can delete a versioned capture and its pending job',async t=>{
+  const {login,call,ok,worker,lease,root}=await jobFixture(t)
+  const {existsSync}=await import('node:fs')
+  const a=await login('one'),b=await login('two'),other=await login('three')
+  const path='/api/captures/'+ok(await a.api('POST','/api/captures',{})).id
+  const file=ok(await a.api('PUT',path+'/sources/front',Buffer.from('sample'),'text/plain'))
+  ok(await a.api('PATCH',path,{version:1,pages:[{id:'p',sourceId:file.id}]}))
+  ok(await a.api('POST',path+'/grants',{reviewer:'two',expires:5000}))
+  ok(await a.api('POST',path+'/submit',{version:2}))
+  const job=ok(await lease())
+  const remove=(person,version=2)=>person.api('DELETE',path,{version})
+  assert.equal((await b.get(path)).status,200)
+  for(const person of [b,other])assert.equal((await remove(person)).status,404)
+  assert.equal((await call(path,{version:2},a.cookie,undefined,'DELETE')).status,403)
+  assert.equal((await remove(a,1)).status,409)
+  assert.equal((await a.api('DELETE',path+'/sources/'+file.id,{version:2})).status,405)
+  const original=root+'/originals/'+file.id
+  assert.ok(existsSync(original))
+  assert.deepEqual(ok(await remove(a)),{deleted:true,cleanupPending:false})
+  assert.equal(existsSync(original),false)
+  assert.equal((await remove(a)).status,404)
+  assert.equal((await b.get(path+'/sources/'+file.id)).status,404)
+  assert.equal((await worker(job.id+'/sources/'+file.id,null,{'X-Lease':job.lease})).status,409)
+  assert.equal((await worker(job.id+'/heartbeat',{lease:job.lease})).status,409)
+  assert.equal((await worker(job.id+'/result',{lease:job.lease,version:2,hashes:[file.sha256],evidence:[]})).status,409)
+  assert.equal((await lease()).status,204)
+})
+
+test('failed unlink retries after restart and never guesses which files belong to the store',async t=>{
+  const {login,ok,root,restart}=await jobFixture(t)
+  const {writeFileSync,readFileSync,existsSync}=await import('node:fs')
+  const {api}=await login('one')
+  async function add(){
+    const path='/api/captures/'+ok(await api('POST','/api/captures',{})).id
+    const id=ok(await api('PUT',path+'/sources/front',Buffer.from('same'),'text/plain')).id
+    return {path,file:root+'/originals/'+id}
+  }
+  const a=await add(),b=await add()
+  const unknown=root+'/originals/'+crypto.randomUUID()
+  writeFileSync(unknown,'same',{mode:0o600})
+  writeFileSync(a.file,'unexpected')
+  const pending=await api('DELETE',a.path,{version:1})
+  assert.equal(pending.status,202)
+  assert.equal(JSON.parse(pending.data).cleanupPending,true)
+  assert.equal(readFileSync(a.file,'utf8'),'unexpected')
+  assert.equal((await api('GET',a.path)).status,404)
+  writeFileSync(a.file,'same')
+  const reopened=await restart()
+  assert.equal(existsSync(a.file),false)
+  assert.equal(readFileSync(b.file,'utf8'),'same')
+  assert.equal(readFileSync(unknown,'utf8'),'same')
+  assert.equal((await (await reopened.login('one')).get(b.path)).status,200)
 })

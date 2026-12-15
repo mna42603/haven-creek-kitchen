@@ -33,6 +33,7 @@ window.FamilyKitchen.captureAPI=(()=>{
     list:()=>call('/api/captures'),
     create:clientId=>call('/api/captures','POST',{clientId}),
     read:id=>call(path(id)),
+    remove:(id,version)=>call(path(id),'DELETE',{version}),
     save:(id,changes)=>call(path(id),'PATCH',changes),
     submit:(id,version,retry=false)=>call(path(id)+'/submit','POST',{version,retry}),
     async upload(id,key,file) {
@@ -47,3 +48,34 @@ window.FamilyKitchen.captureAPI=(()=>{
     }
   }
 })()
+
+// The private scanner supplies the saved-scan picker. Leave other pages alone.
+document.addEventListener('DOMContentLoaded',()=>{
+  const archive=document.getElementById('archive'),picker=document.getElementById('drafts')
+  if(!archive||!picker)return
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent='Delete saved scan'
+  archive.append(button)
+  button.onclick=async()=>{
+    const id=picker.value
+    if(!id||button.disabled)return
+    button.disabled=true
+    const api=FamilyKitchen.captureAPI
+    try{
+      const draft=await api.read(id)
+      if(!confirm('Delete “'+(draft.fields.title||'Untitled scan')+'” and its private originals and reviews? Published recipes stay in the cookbook. This reloads the scanner and cannot be undone.'))return
+      const result=await api.remove(id,draft.version)
+      for(const option of [...picker.options])if(option.value===id)option.remove()
+      archive.hidden=!picker.options.length
+      if(result.cleanupPending)alert('Scan removed. Local file cleanup is pending. Restart the service to retry.')
+      try{
+        const copy=await RecipeSources.storage('capture-in-progress')
+        if(copy?.draft?.id===id)await RecipeSources.storage('capture-in-progress',null)
+      }catch{alert('Scan removed. Sign out to clear your local copy.')}
+      location.reload()
+    }catch(err){
+      alert(err.status===409?'This scan changed. Reopen it before deleting.':'Could not confirm deletion. Refresh your saved scans.')
+    }finally{button.disabled=false}
+  }
+})

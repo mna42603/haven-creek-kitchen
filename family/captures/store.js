@@ -2,6 +2,7 @@ import {createHash, randomUUID} from 'node:crypto'
 import {mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync} from 'node:fs'
 import {isAbsolute, join, relative, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {captureCleanup} from './cleanup.js'
 import {jobQueue} from './jobs.js'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -112,6 +113,7 @@ export function captureStore(db, directory, now=Date.now) {
     return {id:row.id,type,size:row.size,sha256}
   }
   const jobs=jobQueue(db,now,checked)
+  const remove=captureCleanup(db,root)
   function request(user,home,method,path,body,headers,reply) {
     const [, , ,id,action,item,...extra]=path.split('/')
     if (extra.length) fail(404)
@@ -131,6 +133,11 @@ export function captureStore(db, directory, now=Date.now) {
     if (!c) fail(404)
     const owner=c.owner===user && c.home===home
     if (!owner && (method!=='GET' || !sql('SELECT 1 FROM capture_grants WHERE capture=? AND reviewer=? AND expires>?').get(id,user,now()))) fail(404)
+    if (method==='DELETE') {
+      if (action!==undefined) fail(405)
+      if (!Number.isSafeInteger(body.version)) fail(400)
+      return remove(c,user,home,body.version,reply)
+    }
     if (action==='sources' && key(item)) {
       if (method==='PUT') {
         let name
