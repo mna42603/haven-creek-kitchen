@@ -2,6 +2,20 @@ window.FamilyKitchen=(()=>{
   const user=JSON.parse(document.getElementById('family-data').textContent)
   const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''})
   const status=el('span')
+  // Desktop pilot: show which build this phone is on (#96). textContent only, no inline styles.
+  function showBuild(){
+    const b=user.build
+    if(!b||typeof b.sha!=='string')return
+    const text='Build '+b.sha+(b.pr?' · PR #'+b.pr:b.branch?' · '+b.branch:'')
+    for(const host of document.querySelectorAll('.nav-more-panel, footer')){
+      const tag=el('small',text)
+      tag.className='build-tag'
+      tag.dataset.build=b.sha
+      host.append(tag)
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',showBuild,{once:true})
+  else showBuild()
   let rev=user.rev,last=JSON.stringify(user.initial),pending,running,failed=false
   const key=k=>k+'-'+user.id
   let signedOut=false

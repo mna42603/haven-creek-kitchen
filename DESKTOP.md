@@ -22,6 +22,26 @@ Instead of the file, you can pass `--origin https://<machine>.<tailnet-name>:844
 
 While phone mode is on, every browser must use the phone address, including the desktop's. `http://127.0.0.1:43810` then answers only the reader's token-protected job routes. In both modes the pilot refuses Funnel requests. Without a phone address it also refuses any request that came through a proxy, so a Serve proxy left pointing at the pilot can't be used to request PINs. Sign-in cookies become `__Host-kitchen` with `Secure`. Without these options, the pilot behaves exactly as before.
 
+## Live pilot: follow the branch without downloads (opt-in)
+
+The live launcher keeps a git checkout of this repository up to date and restarts phone mode for you. It runs the same `family\desktop.mjs --pilot --reader --auto-read --origin-file` as **Start-Farm-Kitchen-Phones.cmd**, so every check is the same: 127.0.0.1 bind, exact Host and Origin, Funnel and proxy refusals, the reader token only in the reader's environment, and owner-only capture storage. Set up phone mode (above) first. Git for Windows, Node.js 24 and the reader venv must already be installed; the launcher installs nothing and creates no scheduled tasks.
+
+1. One-time setup, in PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -File Setup-Farm-Kitchen-Live.ps1`. It clones the public repository into `%USERPROFILE%\hck\live` (change it with `-Path`) on `intake/38-loopback-pilot` (change it with `-Branch`). No token is needed. Running it again on that folder updates it, fast-forward only.
+2. Double-click **Start-Farm-Kitchen-Live.cmd** in that folder. About every 60 seconds it fetches the branch. When there is a new commit it fast-forwards, waits for a reader job in progress (up to 3 minutes), stops the pilot and its reader, checks that port 43810 is free, starts the new build in the same window, and prints the new short commit and `git log --oneline old..new`. It never merges, rebases or resets: if a tracked file was edited, or the branch history was rewritten, it says so, changes nothing and keeps running the current build. If a build fails to start, it prints the error, keeps watching and retries every 5 minutes. If the launcher's own files change, it asks you to close and restart the window. Ctrl+C or closing the window stops everything.
+3. The running build shows as **Build <short commit>** in the More menu and footer, plus the PR number in PR mode.
+
+### Testing a pull request or another branch
+
+`Start-Farm-Kitchen-Live.cmd -PR <number>` or `-Branch <name>` runs that code in a separate folder next to the checkout (`<checkout>-review`), so the checkout stays on its branch. Stopping removes that folder. For `-PR`, the launcher first asks the public GitHub API (no sign-in) about the PR and refuses it unless both the PR's branch and its target are in `mna42603/haven-creek-kitchen` itself. It refuses forks, closed PRs, and any fetched commit that differs from the one GitHub reports; it prints that commit.
+
+**Risk:** this runs unreviewed code on your desktop with your user account, and it can read what your account can read. Only use `-PR` or `-Branch` for work from this team. Anyone with write access to the repository could push to a branch while it is running, and the launcher would run that too. The launcher itself always runs from the checkout's branch, not from the PR.
+
+### Status and sign-ins
+
+The launcher writes `%LOCALAPPDATA%\FarmKitchen\DesktopPilot-v3\live-status.json` (read it with `Get-Content`). It holds the commit, mode, server and reader state, the last reader job's timing and engines, whether the vision reader took part, and the last update check and its result. It never holds tokens, PINs, emails, addresses or recipe text.
+
+Phone sign-ins now survive restarts of the desktop pilot. The pilot database in that owner-only profile keeps a SHA-256 of each sign-in cookie (never the cookie or a PIN) with its original 12-hour end. Signing out, removing a member, and expiry still end a sign-in, across restarts too. A build that changes the session version signs every phone out. To sign every phone out yourself, stop the pilot and delete `pilot.sqlite` in that profile folder; that also clears the pilot's synthetic data.
+
 ## Checks
 
 From the repository root, `node --test family/desktop.test.mjs` tests console delivery, manual mode and restart with disposable data. On Linux it also runs phone mode with a stand-in worker. It checks exact Host and Origin, Secure cookies, manual and auto reading and backoff, and that the worker token never appears in argv or console output. On Linux with Python 3.12 and the worker development lock installed, set `KITCHEN_TEST_PYTHON=1` to add a local worker round trip with a synthetic native-text PDF. That check bypasses image recognition. The Windows JPEG run is still required. The production launcher does not import or enable this test mode.

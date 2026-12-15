@@ -6,7 +6,7 @@ import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
-import {autoReader,loopbackOrigin,publicOrigin} from './pilot.js'
+import {autoReader,buildLabel,loopbackOrigin,pilotBase,publicOrigin,sessionVersion} from './pilot.js'
 
 // This entry point is separate from start.js, the service image and private config.
 const usage='Use --pilot only for synthetic local tests.'
@@ -31,11 +31,16 @@ if(auto&&!reader)throw Error('--auto-read needs --reader.')
 if(intervalFlag!==undefined&&(!auto||!/^[1-9]\d{0,2}$/.test(intervalFlag)||+intervalFlag>300))
   throw Error('--read-interval needs --auto-read and whole seconds from 1 to 300.')
 const interval=(+intervalFlag||5)*1000
+const build=buildLabel(process.env.KITCHEN_LIVE_BUILD)
+// Started by the live launcher (family/live.mjs): report state over IPC and stop when asked
+// or when the launcher goes away, so a restart never leaves this process or the reader behind.
+const supervised=typeof process.send==='function'
+const report=message=>{if(supervised&&process.connected)try{process.send(message)}catch{}}
 const workerToken=reader?randomBytes(32).toString('hex'):undefined
 const host='127.0.0.1'
 const port=43810
 const windows=process.platform==='win32'
-const base=windows?process.env.LOCALAPPDATA:join(homedir(),'.local','share')
+const base=pilotBase({home:homedir()})
 if(!base||!isAbsolute(base)||base.startsWith('\\\\'))throw Error('Local profile directory required')
 const repo=realpathSync(fileURLToPath(new URL('../',import.meta.url)))
 process.umask(0o077)
@@ -79,7 +84,8 @@ const users=['owner','reviewer','neighbor'].map(id=>({
 }))
 // Never load production config, SMTP credentials, or a remote worker token.
 const app=kitchen({
-  origin,workerOrigin:phone?loopbackOrigin:undefined,pilot:true,users,workerToken,groups:[
+  origin,workerOrigin:phone?loopbackOrigin:undefined,pilot:true,persistSessions:sessionVersion,build,
+  onJobResult:summary=>report({type:'job',...summary}),users,workerToken,groups:[
     {id:'demo',name:'Test Kitchen',members:['owner','reviewer']},
     {id:'second',name:'Second Kitchen',members:['neighbor']}
   ],
@@ -98,11 +104,13 @@ function readOne(){
   return new Promise(resolve=>{
     if(stopping||child)return resolve('busy')
     if(!auto)console.log('Checking for one request...')
+    report({type:'worker',state:'busy'})
     let output='',done=false
     const finish=outcome=>{
       if(done)return
       done=true
       child=null
+      report({type:'worker',state:'idle',outcome})
       if(stopping)return resolve('idle')
       if(outcome==='result')console.log('Worker replied. Reopen the saved scan to check its status.')
       else if(outcome==='idle'&&!auto)console.log('No queued request. Submit a scan first.')
@@ -129,6 +137,7 @@ app.listen(port,host,()=>{
   if(phone)console.log('Phone mode: browsers must use the address above. '+loopbackOrigin+' only serves the local reader.')
   console.log('Sign in as owner@example.invalid and read the PIN here.')
   console.log('Keep this window open. Ctrl+C stops the pilot.')
+  report({type:'ready',reader,auto})
   if(reader){
     input=createInterface({input:process.stdin})
     input.on('SIGINT',stop)
@@ -156,5 +165,12 @@ function stop(){
   child?.kill()
   app.close()
   app.closeAllConnections()
+  if(supervised&&process.connected)process.disconnect()
+  // Never linger after a stop request; the port must be free for the next build.
+  setTimeout(()=>process.exit(0),5000).unref()
+}
+if(supervised){
+  process.on('message',message=>{if(message&&message.type==='stop')stop()})
+  process.once('disconnect',stop)
 }
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,stop)

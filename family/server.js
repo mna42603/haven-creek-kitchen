@@ -32,7 +32,7 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult}) {
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   // workerOrigin (desktop pilot only): the browser uses the HTTPS origin above through a
@@ -89,7 +89,26 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
   }
   refresh()
-  const captures=captureDirectory && captureStore(db,captureDirectory,now)
+  // Desktop pilot only (persistSessions: a version number): keep sign-ins across restarts.
+  // Rows hold the SHA-256 of the cookie, never the cookie or a PIN, and keep their original
+  // 12-hour end. A different version, an expired row or an inactive member is dropped.
+  const persist=Number.isSafeInteger(persistSessions)&&persistSessions>0
+  if(persistSessions!==undefined&&!persist)throw Error('Session version must be a positive integer')
+  if(persist&&!pilot)throw Error('Persisted sessions are for the desktop pilot only')
+  if(persist){
+    db.exec('CREATE TABLE IF NOT EXISTS pilot_sessions(key TEXT PRIMARY KEY, user TEXT NOT NULL, guard TEXT NOT NULL, until INTEGER NOT NULL, version INTEGER NOT NULL)')
+    sql('DELETE FROM pilot_sessions WHERE version<>? OR until<=?').run(persistSessions,now())
+    for(const row of sql('SELECT * FROM pilot_sessions').all()){
+      if(byId.has(row.user)&&households.has(row.user))sessions.set(row.key,{user:byId.get(row.user),guard:row.guard,until:row.until})
+      else sql('DELETE FROM pilot_sessions WHERE key=?').run(row.key)
+    }
+  }
+  const saved=(key,s)=>{if(persist)sql('INSERT OR REPLACE INTO pilot_sessions VALUES(?,?,?,?,?)').run(key,s.user.id,s.guard,s.until,persistSessions)}
+  const dropped=key=>{if(persist)sql('DELETE FROM pilot_sessions WHERE key=?').run(key)}
+  // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
+  if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
+    (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))))throw Error('Check the build label')
+  const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult)
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
   const publications=reviews && publicationFactory && publicationFactory(db,now,reviews)
@@ -102,7 +121,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(!target||target.owner||byId.get(target.id).admin)return reply(403)
       sql('UPDATE members SET active=0 WHERE id=?').run(target.id)
       pins.delete(target.email)
-      for(const [key,s] of sessions)if(s.user.id===target.id)sessions.delete(key)
+      for(const [key,s] of sessions)if(s.user.id===target.id){sessions.delete(key);dropped(key)}
       refresh()
     }else if(create||path==='/members/add'){
       const clean=x=>typeof x==='string'&&x.length<=80?x.trim():''
@@ -163,7 +182,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
-    for(const map of [limits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()) map.delete(k)
+    for(const map of [limits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){map.delete(k);if(map===sessions)dropped(k)}
     let b={}
     if(capture || worker || revision){
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -228,7 +247,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(typeof b.code!=='string'||!/^\d{6}$/.test(b.code)||!timingSafeEqual(Buffer.from(pin.code),Buffer.from(b.code)))return reply(401)
       pins.delete(email)
       const raw=token()
-      sessions.set(hash(raw),{user:person,guard:token(),until:now()+12*60*minute})
+      const fresh={user:person,guard:token(),until:now()+12*60*minute}
+      sessions.set(hash(raw),fresh)
+      saved(hash(raw),fresh)
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
       return reply(200)
     }
@@ -246,6 +267,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(['/members','/members/add','/members/remove','/households'].includes(path))return manage(path,user,space,b,reply)
       if(path==='/logout'){
         sessions.delete(key)
+        dropped(key)
         res.setHeader('Set-Cookie',cookie+'=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
         return reply(200)
       }
@@ -287,7 +309,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(captures && path==='/family/captures/client.js')return reply(200,read('family/captures/client.js'),types['.js'])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name}))}
+      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch}}:{})}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       const captureScript=captures && path==='/scan.html'?'<script src="/family/captures/client.js"></script>':''

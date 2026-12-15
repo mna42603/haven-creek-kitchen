@@ -39,7 +39,7 @@ function validate(pages,sources) {
   })
 }
 
-export function captureStore(db, directory, now=Date.now) {
+export function captureStore(db, directory, now=Date.now, onResult) {
   if (!isAbsolute(directory)) throw Error('Absolute private volume required')
   privateRoot(directory)
   const root=realpathSync(directory)
@@ -112,7 +112,7 @@ export function captureStore(db, directory, now=Date.now) {
     }
     return {id:row.id,type,size:row.size,sha256}
   }
-  const jobs=jobQueue(db,now,checked)
+  const jobs=jobQueue(db,now,checked,onResult)
   function request(user,home,method,path,body,headers,reply) {
     const [, , ,id,action,item,...extra]=path.split('/')
     if (extra.length) fail(404)
