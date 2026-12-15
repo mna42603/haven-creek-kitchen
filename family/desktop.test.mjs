@@ -240,7 +240,7 @@ test('phone origin from the local profile file, and the auto reader backs off wh
   const p=await pilot(t,['--pilot','--reader','--auto-read','--read-interval=1','--origin-file'],{python:false,env:{HOME:p0,PATH:'/nonexistent'}})
   await p.exit
   assert.match(p.output(),/Put the phone origin in public-origin\.txt/)
-  const folder=join(p0,'.local','share','FarmKitchen','DesktopPilot-v2')
+  const folder=join(p0,'.local','share','FarmKitchen','DesktopPilot-v3')
   await mkdir(folder,{recursive:true})
   await writeFile(join(folder,'public-origin.txt'),'\uFEFF'+phone+'\r\n')
   const q=await pilot(t,['--pilot','--reader','--auto-read','--read-interval=1','--origin-file'],{python:false,env:{HOME:p0,PATH:'/nonexistent'}})
@@ -253,6 +253,50 @@ test('phone origin from the local profile file, and the auto reader backs off wh
   const failures=q.output().match(/Retrying later/g).length
   assert.ok(failures>=2&&failures<=3,String(failures))
   assert.doesNotMatch(q.output(),/[a-f0-9]{64}/)
+})
+
+test('the phone address carries over once from DesktopPilot-v2 into DesktopPilot-v3, leaving v2 unchanged',{timeout:30000,skip:fakeWorker},async t=>{
+  const {mkdir,writeFile,readFile,stat,symlink,rm:remove}=await import('node:fs/promises')
+  const home=await mkdtemp(join(tmpdir(),'kitchen-carry-'))
+  t.after(()=>rm(home,{recursive:true,force:true}))
+  const share=join(home,'.local','share','FarmKitchen')
+  const v2=join(share,'DesktopPilot-v2'),v3=join(share,'DesktopPilot-v3')
+  await mkdir(v2,{recursive:true})
+  const old=join(v2,'public-origin.txt'),next=join(v3,'public-origin.txt')
+  const text='\uFEFF'+phone+'\r\n'
+  await writeFile(old,text)
+  const before=await stat(old)
+  const start=async(args,expectExit=false)=>{
+    const p=await pilot(t,['--pilot',...args],{python:false,env:{HOME:home}})
+    if(expectExit)await p.exit
+    else{await p.wait(/Ctrl\+C/);p.child.kill();await p.exit}
+    return p.output()
+  }
+  // Without --origin-file nothing is copied.
+  assert.doesNotMatch(await start([]),/Copied/)
+  assert.equal((await stat(next).catch(()=>null)),null)
+  // First phone start copies the file once, privately, and uses it.
+  let out=await start(['--origin-file'])
+  assert.match(out,/Copied public-origin\.txt from DesktopPilot-v2/)
+  assert.match(out,/^https:\/\/pilot\.example\.invalid:8449$/m)
+  assert.equal(await readFile(next,'utf8'),text)
+  assert.equal((await stat(next)).mode&0o777,0o600)
+  const after=await stat(old)
+  assert.equal(await readFile(old,'utf8'),text)
+  assert.equal(after.mtimeMs,before.mtimeMs)
+  // Later starts use the v3 file, which wins over v2.
+  await writeFile(next,'https://other.example.invalid:8449\n')
+  out=await start(['--origin-file'])
+  assert.doesNotMatch(out,/Copied/)
+  assert.match(out,/^https:\/\/other\.example\.invalid:8449$/m)
+  // A linked legacy file is refused, and nothing is created.
+  await remove(next)
+  await remove(old)
+  await symlink(join(home,'elsewhere.txt'),old)
+  await writeFile(join(home,'elsewhere.txt'),phone)
+  out=await start(['--origin-file'],true)
+  assert.match(out,/not a small plain file/)
+  assert.equal((await stat(next).catch(()=>null)),null)
 })
 
 test('desktop pilot refuses unsafe or ambiguous phone settings without echoing them',async()=>{

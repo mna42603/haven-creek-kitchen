@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto'
 import {createInterface} from 'node:readline'
 import {spawn} from 'node:child_process'
-import {existsSync,mkdirSync,readFileSync,realpathSync} from 'node:fs'
+import {existsSync,lstatSync,mkdirSync,readFileSync,realpathSync,writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -39,7 +39,8 @@ const base=windows?process.env.LOCALAPPDATA:join(homedir(),'.local','share')
 if(!base||!isAbsolute(base)||base.startsWith('\\\\'))throw Error('Local profile directory required')
 const repo=realpathSync(fileURLToPath(new URL('../',import.meta.url)))
 process.umask(0o077)
-const directory=join(base,'FarmKitchen','DesktopPilot-v2')
+// v3: owner-only capture storage (#70) refuses the older DesktopPilot-v2 captures folder.
+const directory=join(base,'FarmKitchen','DesktopPilot-v3')
 mkdirSync(directory,{recursive:true,mode:0o700})
 const folder=realpathSync(directory)
 const python=windows?join(base,'HavenCreekWorker','venv','Scripts','python.exe'):'python3'
@@ -50,7 +51,18 @@ if(folder.startsWith('\\\\')||(!isAbsolute(rel)&&!rel.startsWith('..'+sep)))thro
 // Keep the private hostname out of the repository: pass it here, in the environment,
 // or in public-origin.txt inside the local profile folder above.
 const originFile=join(folder,'public-origin.txt')
+// One-time carry-over of the phone address from DesktopPilot-v2. The old folder is only read.
+const legacyOriginFile=join(base,'FarmKitchen','DesktopPilot-v2','public-origin.txt')
+function carryOver(){
+  if(lstatSync(originFile,{throwIfNoEntry:false}))return
+  const old=lstatSync(legacyOriginFile,{throwIfNoEntry:false})
+  if(!old)return
+  if(!old.isFile()||old.size>1024)throw Error('The DesktopPilot-v2 public-origin.txt is not a small plain file. Put the phone origin in public-origin.txt in the local profile folder first.')
+  writeFileSync(originFile,readFileSync(legacyOriginFile),{flag:'wx',mode:0o600})
+  console.log('Copied public-origin.txt from DesktopPilot-v2. That folder is left unchanged.')
+}
 function originFromFile(){
+  carryOver()
   try{return readFileSync(originFile,'utf8').replace(/^\uFEFF/,'').trim()}
   catch{throw Error('Put the phone origin in public-origin.txt in the local profile folder first.')}
 }
