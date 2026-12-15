@@ -1,8 +1,10 @@
 """Deterministic regression tests for the Windows WinError 10053 abort on a 401 (#54).
 
-If a server answers and closes while the request body is still unread, Windows resets
-the connection, and the client's status read fails with ConnectionAbortedError instead
+If a server closes while the request body is still unread, Windows resets the
+connection, and the client's status read fails with ConnectionAbortedError instead
 of returning 401. A large body makes the same reset happen on Linux and macOS too.
+The undrained raw server sends no response before resetting, so the client cannot
+read a 401 before the reset arrives (#78).
 """
 import socket
 import struct
@@ -18,7 +20,11 @@ BIG = "w" + "x" * 2_000_000  # request body too large to fit in socket buffers
 
 
 class RawServer:
-    """Answers 401 and closes. drain=False closes with the request body unread."""
+    """drain=True reads the whole body, answers 401 and closes.
+
+    drain=False reads only the headers, sends no response, and resets the connection
+    with SO_LINGER 0 while the request body is still unread.
+    """
 
     def __init__(self, drain: bool, rst: bool):
         self.drain, self.rst = drain, rst
@@ -55,7 +61,7 @@ class RawServer:
                         break
                     got += len(chunk)
             self.read = (n, got)
-            if self.drain or got >= n:
+            if self.drain:
                 conn.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             # drain=False with the body still unread: send no response and reset below.
             # Sending the 401 first is a race: the client reports AuthError if it reads
@@ -85,10 +91,9 @@ def _lease_outcome(url, worker_id):
         return "transport:" + type(exc).__name__
 
 
-@pytest.mark.parametrize("rst", [False, True])
-def test_undrained_request_body_aborts_the_client_read_and_is_not_auth(rst):
-    """The Windows condition, reproduced anywhere: 401 sent, body not drained, connection closed."""
-    srv = RawServer(drain=False, rst=rst)
+def test_undrained_request_body_aborts_the_client_read_and_is_not_auth():
+    """The Windows condition, reproduced anywhere: body not drained, connection reset, no response."""
+    srv = RawServer(drain=False, rst=False)
     try:
         outcome = _lease_outcome(srv.url, BIG)
     finally:
@@ -141,3 +146,63 @@ def test_mock_drains_body_on_authenticated_paths_too():
 
         assert JobClient(srv.url, TOKEN).lease("t", ["v1"])["id"] == "j1"
         assert [e[2] for e in srv.log] == [200]
+
+
+class ReadThenResetServer:
+    """Reads the whole small request, then resets (SO_LINGER 0) without sending a response."""
+
+    def __init__(self):
+        self.read = None
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.url = "http://127.0.0.1:%d" % self.sock.getsockname()[1]
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        conn, _ = self.sock.accept()
+        conn.settimeout(10)
+        buf = b""
+        try:
+            while b"\r\n\r\n" not in buf:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+            head, _, rest = buf.partition(b"\r\n\r\n")
+            n = 0
+            for line in head.split(b"\r\n"):
+                if line.lower().startswith(b"content-length:"):
+                    n = int(line.split(b":", 1)[1])
+            got = len(rest)
+            while got < n:
+                chunk = conn.recv(min(65536, n - got))
+                if not chunk:
+                    break
+                got += len(chunk)
+            self.read = (n, got)
+        except OSError:
+            pass
+        finally:
+            conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            conn.close()
+
+    def close(self):
+        self.thread.join(10)
+        self.sock.close()
+
+
+def test_reset_during_response_read_is_a_transport_error_not_auth():
+    """F1: a reset while the client waits for the response is a retryable transport error.
+
+    It must never be AuthError (which stops polling) and never a successful lease.
+    """
+    srv = ReadThenResetServer()
+    try:
+        outcome = _lease_outcome(srv.url, "t")
+    finally:
+        srv.close()
+    assert srv.read == (srv.read[0], srv.read[0]), srv.read  # the whole request was read
+    assert outcome.startswith("transport:"), outcome
+    assert outcome != "AuthError" and outcome != "success"
