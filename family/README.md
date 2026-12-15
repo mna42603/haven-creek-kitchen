@@ -1,5 +1,7 @@
 # Family Kitchen pilot
 
+> **Deferred for the desktop pilot.** [Owner decision and priorities](https://github.com/mna42603/haven-creek-kitchen/issues/19). Do not provision, change or deploy NAS, LAN, Tailscale, SMTP or wedding services. There is no automatic restart date. Use the [desktop handoff](https://github.com/mna42603/haven-creek-kitchen/issues/38) instead.
+
 Run a single Node 24 process on a private server behind an HTTPS reverse proxy. The static GitHub Pages edition remains a separate, browser-only planner. Changes here neither publish family details to Pages nor migrate any previous local plan.
 
 ## Setup
