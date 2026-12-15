@@ -77,9 +77,11 @@ def test_cleanup_never_chmods_or_deletes_through_a_junction(tmp_path):
         assert _snapshot(outside) == before
 
         # _remove_file on the junction: must not chmod the target.
+        # os.unlink removes a junction itself on Windows. Any OSError other than the
+        # junction already being gone is unexpected and fails the test (#81 P2-1).
         try:
             storage._remove_file(junction)
-        except OSError:
+        except FileNotFoundError:
             pass
         assert _snapshot(outside) == before
 
@@ -109,3 +111,76 @@ def test_cleanup_refuses_a_path_reported_as_a_junction(tmp_path, monkeypatch):
     assert calls == []
     assert stat.S_IMODE(os.lstat(outside).st_mode) == before
     outside.chmod(stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+
+
+# ------------------------------------------------------------ #81 follow-ups
+def test_remove_file_refuses_a_junction_and_never_chmods(tmp_path, monkeypatch):
+    """Cross-platform P2-1: _remove_file on a path reported as a junction re-raises and does not chmod."""
+    target = tmp_path / "junction-stand-in"
+    target.mkdir()
+    target.chmod(stat.S_IREAD | stat.S_IEXEC)
+    before = stat.S_IMODE(os.lstat(target).st_mode)
+    monkeypatch.setattr(os.path, "isjunction", lambda p: os.fspath(p) == str(target), raising=False)
+
+    def denied(path, *a, **kw):
+        raise PermissionError(13, "denied", str(path))
+
+    monkeypatch.setattr(os, "unlink", denied)
+    chmods = []
+    real_chmod = os.chmod
+    monkeypatch.setattr(os, "chmod", lambda p, m, *a, **kw: chmods.append(os.fspath(p)))
+    try:
+        with pytest.raises(PermissionError):
+            storage._remove_file(target)
+    finally:
+        monkeypatch.setattr(os, "chmod", real_chmod)
+    assert chmods == []
+    assert stat.S_IMODE(os.lstat(target).st_mode) == before
+    target.chmod(stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+
+
+def test_isjunction_error_fails_closed(tmp_path, monkeypatch):
+    """P2-2: if os.path.isjunction raises, the path is treated as a link."""
+    d = tmp_path / "plain"
+    d.mkdir()
+
+    def broken(path):
+        raise OSError(5, "cannot read reparse data")
+
+    monkeypatch.setattr(os.path, "isjunction", broken, raising=False)
+    assert storage._is_link_or_junction(d) is True
+
+
+def test_windows_directory_reparse_point_is_treated_as_a_link(tmp_path, monkeypatch):
+    """P2-3: on Windows a directory reparse point that isjunction does not report is still a link."""
+    d = tmp_path / "reparse-stand-in"
+    d.mkdir()
+    monkeypatch.setattr(os.path, "isjunction", lambda p: False, raising=False)
+    monkeypatch.setattr(os, "name", "nt")
+    real_lstat = os.lstat
+
+    class FakeStat:
+        def __init__(self, st):
+            self.st_mode = st.st_mode
+            self.st_file_attributes = 0x400
+
+    monkeypatch.setattr(os, "lstat", lambda p, *a, **kw: FakeStat(real_lstat(p)) if os.fspath(p) == str(d) else real_lstat(p))
+    assert storage._is_link_or_junction(d) is True
+
+
+def test_derived_put_replaces_a_hardlink_instead_of_writing_through_it(tmp_path):
+    """P2-4: a hardlink in the derived dir to an outside file must not overwrite that file."""
+    from hck_worker.storage import DerivedStore, OriginalStore
+
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"synthetic outside content")
+    originals = OriginalStore(tmp_path / "originals")
+    derived = DerivedStore(tmp_path / "derived", originals)
+    link = derived.root / "p1-r0.png"
+    os.link(outside, link)
+    assert os.lstat(outside).st_nlink == 2
+    derived.put("p1-r0.png", b"derived crop bytes")
+    assert outside.read_bytes() == b"synthetic outside content"
+    assert link.read_bytes() == b"derived crop bytes"
+    assert os.lstat(link).st_nlink == 1
+    assert sorted(p.name for p in derived.root.iterdir()) == ["p1-r0.png"]
