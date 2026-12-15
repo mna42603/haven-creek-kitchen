@@ -2,7 +2,7 @@
 
 Part of the [family recipe intake pilot](../docs/recipe-intake.md) ([tracker #19](https://github.com/mna42603/haven-creek-kitchen/issues/19)). The worker runs on the family desktop, pulls leased page images from the private family service over an authenticated outbound connection, and returns **region-level suggestions with explicit abstentions**. It never approves, edits, or publishes a recipe. Manual capture and transcription never wait on it.
 
-Status: **offline and mock-only.** The job interface is the *proposed* #21 contract ([Codex's examples](https://github.com/mna42603/haven-creek-kitchen/issues/21#issuecomment-7712815391) plus the #23 additions under review on #21). Nothing here has run on the target desktop yet. Box measurements are in [EVALUATION.md](EVALUATION.md).
+**Desktop pilot.** See [#19](https://github.com/mna42603/haven-creek-kitchen/issues/19) and [the synthetic Windows results](https://github.com/mna42603/haven-creek-kitchen/issues/23). Verify the real loopback job flow separately under [#38](https://github.com/mna42603/haven-creek-kitchen/issues/38). Keep recognition off by default. Enable it only for an explicit local test using a dedicated, revocable worker token. Use a single job at a time. Keep original files and telemetry private. No real family photos until #62 is independently verified and private testing is cleared.
 
 ## Layout
 
@@ -36,7 +36,7 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 
 | Variable | Meaning |
 |---|---|
-| `HCK_SERVER_URL` | `https://` URL of the private family service. Plain `http` is accepted only for loopback mocks. No credentials or query strings. Keep the real URL out of this repository. |
+| `HCK_SERVER_URL` | For the desktop pilot use `http://127.0.0.1:43810` on the same PC. Keep the address configurable. Never use a remote endpoint in this pilot. No credentials or query strings. |
 | `HCK_WORKER_TOKEN` | Dedicated, revocable worker bearer token from #21. Never commit, log, or journal it. |
 | `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
 | `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |

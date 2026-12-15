@@ -1,5 +1,7 @@
 # Private family service on Synology
 
+> **Deferred for the desktop pilot.** [Owner decision and priorities](https://github.com/mna42603/haven-creek-kitchen/issues/19). Do not provision, change or deploy NAS, LAN, Tailscale, SMTP or wedding services. There is no automatic restart date. Use the [desktop handoff](https://github.com/mna42603/haven-creek-kitchen/issues/38) instead.
+
 Offline runbook for the Haven Creek family service on a Synology NAS on DSM 7.2 with Container Manager. Tested resource caps are 1 CPU and 512 MB. The public cookbook on GitHub Pages stays separate. This document does not install or change a NAS.
 
 Do not install or change the NAS before Friday 18 Dec 2026. Another event uses the same NAS on Thursday 17 Dec 2026. After that date, any NAS change needs the owner's approval. No production cutover is authorized by this runbook.
