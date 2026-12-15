@@ -41,6 +41,7 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 | `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
 | `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
 | `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
+| `HCK_OLLAMA_KEEP_ALIVE` | How long Ollama keeps the vision model loaded after a request: whole minutes, or `30m` / `1h`. Default `30m`. `-1` keeps it loaded. Invalid values use the default. |
 | `HCK_STATE_DIR` | Journal folder (default `%LOCALAPPDATA%\HavenCreekWorker\worker-state` on Windows, `~/.local/state/HavenCreekWorker/worker-state` elsewhere; git-ignored). |
 | `HCK_ALLOW_PUBLIC_SERVER` | Set to `1` to allow a named server that resolves to a public address. By default the worker refuses to start if the configured server resolves outside loopback, private and link-local ranges (#58 N4). |
 | `HCK_FAILURE_WARN_AFTER` | Consecutive server failures before an extra warning is logged. Default `5`. Invalid values use the default. |
