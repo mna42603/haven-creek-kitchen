@@ -99,17 +99,58 @@ class DerivedStore:
         # (a drive-relative name such as "C:x" escapes the root on Windows).
         if not _is_within(target, self.root) or target.resolve().parent != self.root.resolve():
             raise ValueError("invalid derived name")
-        target.write_bytes(data)
+        # Write a fresh temp file and rename it over the name. os.replace swaps the
+        # directory entry, so a hardlink planted at the name is replaced instead of
+        # writing through it into the outside file it shares (#81 P2-4).
+        fd, tmp = tempfile.mkstemp(dir=self.root, prefix=".derived-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp, target)
+        finally:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
         return target
+
+
+def _is_link_or_junction(path) -> bool:
+    """True for symlinks and, on Windows, directory junctions.
+
+    os.path.islink() is False for NTFS junctions, but os.chmod follows a junction and
+    would change the target directory outside the temp tree (#62 N2). os.path.isjunction
+    exists on Python 3.12+ and detects mount-point junctions. On Windows, any directory
+    with the reparse-point attribute is also treated as a link, so other reparse tags
+    fail closed too: cleanup leaves them instead of chmod (#81 P2-3). If a check errors,
+    the path is treated as a link.
+    """
+    if os.path.islink(path):
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction is not None:
+        try:
+            if isjunction(path):
+                return True
+        except (OSError, ValueError):
+            return True
+    if os.name != "nt":
+        return False
+    # On Windows also treat any other directory reparse point (not only mount-point
+    # junctions) as a link, so cleanup fails closed for every reparse tag (#81 P2-3).
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return True
+    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(getattr(st, "st_file_attributes", 0) & reparse) and stat.S_ISDIR(st.st_mode)
 
 
 def _clear_readonly_and_retry(func, path, exc) -> None:
     """rmtree callback: Windows refuses to delete read-only files; clear the bit and retry."""
     if not isinstance(exc, PermissionError):
         raise exc
-    if os.path.islink(path):
-        # Never chmod through a symlink: os.chmod follows it and could change a file
-        # outside the temp tree (#56).
+    if _is_link_or_junction(path):
+        # Never chmod through a symlink or junction: os.chmod follows it and could
+        # change a file or directory outside the temp tree (#56, #62 N2).
         raise exc
     # Add only the write bit; keep the rest of the mode.
     os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
@@ -120,7 +161,7 @@ def _remove_file(path) -> None:
     try:
         os.unlink(path)
     except PermissionError:
-        if os.path.islink(path):
+        if _is_link_or_junction(path):
             raise
         os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
         os.unlink(path)

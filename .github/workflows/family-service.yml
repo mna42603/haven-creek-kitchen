@@ -39,3 +39,5 @@ jobs:
             node --test capture-browser.test.cjs capture-documents.test.cjs capture-quality.test.cjs
           fi
           if test -f publication.test.cjs; then node --test publication.test.cjs; fi
+      - name: Desktop tests
+        run: if test -f family/desktop.test.mjs; then node --test --test-concurrency=1 family/desktop.test.mjs; else echo 'desktop.test.mjs not present; skipping'; fi

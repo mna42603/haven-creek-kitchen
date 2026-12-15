@@ -23,7 +23,10 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import PIPELINE_VERSION, WORKER_VERSION
+import urllib.error
+
 from .client import AuthError, ClientError, JobClient, RedirectRefused
+from .netguard import NetworkBlocked
 from .engines.base import label
 from .preprocess import InputRejected, decode_image
 from .pipeline import process_image, process_native_pdf_page
@@ -31,6 +34,35 @@ from .storage import (DerivedStore, IntegrityError, OriginalStore, attempt_works
                        valid_page_id)
 
 log = logging.getLogger("hck_worker")
+
+DEFAULT_FAILURE_WARN_AFTER = 5
+
+
+def failure_warn_after(environ=None) -> int:
+    """Consecutive transport failures before a stronger warning. HCK_FAILURE_WARN_AFTER, default 5.
+
+    Invalid values and values below 1 fall back to the default.
+    """
+    env = os.environ if environ is None else environ
+    raw = env.get("HCK_FAILURE_WARN_AFTER", "").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_FAILURE_WARN_AFTER
+    return value if value >= 1 else DEFAULT_FAILURE_WARN_AFTER
+
+
+def error_label(exc: BaseException) -> str:
+    """Exception class name, plus the wrapped reason class for URLError (#64 follow-up).
+
+    Only class names are logged, never messages, URLs or headers.
+    """
+    name = type(exc).__name__
+    reason = getattr(exc, "reason", None)
+    if isinstance(exc, urllib.error.URLError) and isinstance(reason, BaseException):
+        return f"{name}/{type(reason).__name__}"
+    return name
+
 
 RETRYABLE = {"timeout": True, "engine_unavailable": True, "hash_mismatch": True, "decode_failed": False, "too_large": False, "bad_crop": False, "bad_rotation": False, "unsupported_type": False,
             "bad_page_id": False}
@@ -85,7 +117,7 @@ class Backoff:
 class Worker:
     def __init__(self, client: JobClient, state_dir: os.PathLike | str, page_engines=(), region_engines=(),
                  worker_id: str = "desktop-1", clock: Callable[[], float] = time.time, safety_ms: int = 30_000,
-                 hooks: Optional[dict] = None):
+                 hooks: Optional[dict] = None, warn_after: Optional[int] = None):
         self.client = client
         self.state = Path(state_dir)
         self.journal = Journal(self.state / "journal")
@@ -96,6 +128,8 @@ class Worker:
         self.safety_ms = safety_ms
         self.hooks = hooks or {}
         self.backoff = Backoff()
+        self.warn_after = failure_warn_after() if warn_after is None else warn_after
+        self.consecutive_failures = 0
 
     # -- recovery -----------------------------------------------------------
     def recover(self) -> list[tuple[str, int]]:
@@ -179,7 +213,7 @@ class Worker:
         except (ClientError, OSError) as exc:
             if isinstance(exc, AuthError):
                 raise
-            log.warning("job %s: source unavailable (%s); letting the lease expire", job["id"], type(exc).__name__)
+            log.warning("job %s: source unavailable (%s); letting the lease expire", job["id"], error_label(exc))
             return None
         expires = int(job.get("expires", 0))
         if "ttlMs" in job and not expires:
@@ -216,9 +250,19 @@ class Worker:
                 log.error("server answered with a redirect (HTTP %s); redirects are never followed, stopping", exc.status)
                 return
             except (ClientError, OSError) as exc:
-                log.warning("server unavailable (%s)", type(exc).__name__)
+                self.consecutive_failures += 1
+                if isinstance(exc, NetworkBlocked):
+                    # The pinned addresses are fixed at startup (#58 N7).
+                    log.warning("server unavailable (NetworkBlocked): the connection was not to the pinned server "
+                                "address; if the server address changed, restart the worker to pin it again")
+                else:
+                    log.warning("server unavailable (%s)", error_label(exc))
+                if self.warn_after >= 1 and self.consecutive_failures % self.warn_after == 0:
+                    log.warning("server still unavailable after %s consecutive failures; check that the server "
+                                "is running, its address, and the worker token", self.consecutive_failures)
                 sleep(self.backoff.next())
                 continue
+            self.consecutive_failures = 0
             if outcome == "idle":
                 sleep(self.backoff.next())
             else:
