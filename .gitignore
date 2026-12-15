@@ -4,3 +4,7 @@ family/node_modules/
 *.sqlite-shm
 *.hckb
 *.partial
+.env
+.env.*
+*.private.json
+**/kitchen.json

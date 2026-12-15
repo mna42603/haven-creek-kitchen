@@ -1,0 +1,6 @@
+# Core worker (preprocessing, evidence, job client). Python 3.11-3.13.
+numpy>=1.26,<3
+pillow>=10,<14
+opencv-python-headless>=4.9,<6
+pymupdf>=1.24,<3
+psutil>=5.9,<8
