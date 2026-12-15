@@ -10,7 +10,10 @@ environment and is never logged, journaled or included in errors.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import logging
+import os
 import socket
 import urllib.error
 import urllib.request
@@ -42,6 +45,24 @@ class ResolveError(OSError):
     """The configured server host could not be resolved at startup."""
 
 
+class ServerAddressRefused(ValueError):
+    """The configured server resolved to an address outside loopback, private and link-local ranges."""
+
+
+log = logging.getLogger("hck_worker")
+
+
+def allow_public_server(environ=None) -> bool:
+    env = os.environ if environ is None else environ
+    return env.get("HCK_ALLOW_PUBLIC_SERVER", "").strip() == "1"
+
+
+def is_local_address(ip: str) -> bool:
+    """Loopback, private (RFC 1918, ULA) or link-local. Documentation ranges count as private."""
+    addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    return addr.is_loopback or addr.is_private or addr.is_link_local
+
+
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect so the bearer token is never forwarded elsewhere."""
 
@@ -53,9 +74,10 @@ def resolve_host(host: str, port: int) -> frozenset:
     """Resolve a host once and return its canonical IP addresses."""
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
+    except (OSError, UnicodeError) as exc:  # gaierror, timeouts, IDNA errors (#58 N5)
         raise ResolveError(f"cannot resolve the configured server host ({exc.__class__.__name__})") from None
-    ips = frozenset(normalize_ip(info[4][0]) for info in infos)
+    ips = frozenset(
+        normalize_ip(info[4][0], info[4][3] if len(info[4]) > 3 else None) for info in infos)
     if not ips:
         raise ResolveError("configured server host resolved to no addresses")
     return ips
@@ -90,6 +112,14 @@ class JobClient:
         self.pinned_ips = frozenset() if is_loopback_host(self.host) else resolve_host(self.host.rstrip("."), self.port)
         # Pinned (ip, port) pairs: only the configured server port is allowed (#58 N3).
         self.pinned_endpoints = frozenset((ip, self.port) for ip in self.pinned_ips)
+        if self.pinned_ips:
+            # Startup DNS answers are pinned as given. Refuse public addresses unless
+            # the operator opts in, so a wrong or poisoned answer is not trusted (#58 N4).
+            outside = sorted(ip for ip in self.pinned_ips if not is_local_address(ip))
+            if outside and not allow_public_server():
+                raise ServerAddressRefused(
+                    "configured server resolved to a public address; set HCK_ALLOW_PUBLIC_SERVER=1 to allow it")
+            log.info("pinned server addresses for port %s: %s", self.port, ", ".join(sorted(self.pinned_ips)))
         self._token = token
         self.timeout = timeout
         self.max_source_bytes = max_source_bytes
