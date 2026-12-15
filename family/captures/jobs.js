@@ -1,18 +1,19 @@
+import {workerResult} from './result.js'
 import {randomUUID, randomBytes, createHash} from 'node:crypto'
 
-const ttlMs=300000
+const ttlMs=300000, maxAgeMs=30*60*1000
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
-function region(box) {
-  return Array.isArray(box) && box.length===4 && box.every(x=>Number.isFinite(x)&&x>=0) &&
-    box[2]>0 && box[3]>0 && box[0]+box[2]<=1 && box[1]+box[3]<=1
-}
-
 export function jobQueue(db,now,checked) {
   const sql=q=>db.prepare(q)
   db.exec(`CREATE TABLE IF NOT EXISTS capture_jobs(
     id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
     state TEXT, attempt INTEGER, available INTEGER, lease TEXT, expires INTEGER,
     receipt TEXT, result TEXT, UNIQUE(capture,version,pipeline));
+    CREATE TABLE IF NOT EXISTS lease_deadlines(job TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS forget_expired_deadline AFTER UPDATE OF state ON capture_jobs
+      WHEN NEW.state<>'leased' BEGIN DELETE FROM lease_deadlines WHERE job=NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS forget_deleted_deadline AFTER DELETE ON capture_jobs
+      BEGIN DELETE FROM lease_deadlines WHERE job=OLD.id; END;
     CREATE TRIGGER IF NOT EXISTS revoke_capture_jobs AFTER UPDATE OF active ON members
       WHEN NEW.active=0 BEGIN
         UPDATE capture_jobs SET state='manual',lease=NULL,expires=NULL
@@ -45,15 +46,28 @@ export function jobQueue(db,now,checked) {
     const time=now()
     if (path==='/internal/jobs/lease' && method==='POST') {
       if (b.pipelines && (!Array.isArray(b.pipelines)||!b.pipelines.includes('v1'))) return reply(204)
-      for (const job of sql("SELECT * FROM capture_jobs WHERE state='leased' AND expires<=?").all(time)) retry(job,job.expires)
-      const job=sql(`SELECT j.* FROM capture_jobs j JOIN captures c ON c.id=j.capture AND c.version=j.version
-        JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
-        WHERE j.state='queued' AND j.available<=? ORDER BY j.available,j.rowid LIMIT 1`).get(time)
-      if (!job) return reply(204)
-      const lease=randomBytes(32).toString('hex'), expires=time+ttlMs
-      sql("UPDATE capture_jobs SET state='leased',attempt=attempt+1,lease=?,expires=? WHERE id=?").run(hash(lease),expires,job.id)
-      return reply(200,{id:job.id,pipeline:job.pipeline,version:job.version,lease,expires,ttlMs,
-        attempt:job.attempt+1,pages:JSON.parse(job.pages)})
+      db.exec('BEGIN IMMEDIATE')
+      let claimed
+      try{
+        const start=now()
+        for(const expired of sql("SELECT * FROM capture_jobs WHERE state='leased' AND expires<=?").all(start))
+          retry(expired,expired.expires)
+        const job=sql(`SELECT j.* FROM capture_jobs j JOIN captures c ON c.id=j.capture AND c.version=j.version
+          JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
+          WHERE j.state='queued' AND j.available<=? ORDER BY j.available,j.rowid LIMIT 1`).get(start)
+        if(job){
+          const lease=randomBytes(32).toString('hex'),expires=start+ttlMs
+          const update=sql(`UPDATE capture_jobs SET state='leased',attempt=attempt+1,lease=?,expires=?
+            WHERE id=? AND state='queued' AND available<=?`).run(hash(lease),expires,job.id,start)
+          if(update.changes===1){
+            sql('INSERT OR REPLACE INTO lease_deadlines VALUES(?,?)').run(job.id,start+maxAgeMs)
+            claimed={id:job.id,pipeline:job.pipeline,version:job.version,lease,expires,ttlMs,
+              attempt:job.attempt+1,pages:JSON.parse(job.pages)}
+          }
+        }
+        db.exec('COMMIT')
+      }catch(err){db.exec('ROLLBACK');throw err}
+      return claimed?reply(200,claimed):reply(204)
     }
     const match=/^\/internal\/jobs\/([\w-]+)\/(sources\/[\w-]+|heartbeat|result)$/.exec(path)
     if (!match) return reply(404)
@@ -74,8 +88,13 @@ export function jobQueue(db,now,checked) {
       return reply(200,checked({...page,id:page.sourceId}),page.type)
     }
     if (action==='heartbeat') {
-      sql('UPDATE capture_jobs SET expires=? WHERE id=?').run(time+ttlMs,id)
-      return reply(200,{expires:time+ttlMs,ttlMs})
+      // Leases issued by an older server keep their existing expiry only.
+      const deadline=sql('SELECT deadline FROM lease_deadlines WHERE job=?').get(id)?.deadline??job.expires
+      const expires=Math.min(time+ttlMs,deadline)
+      const update=sql("UPDATE capture_jobs SET expires=? WHERE id=? AND state='leased' AND lease=? AND expires>?")
+        .run(expires,id,job.lease,time)
+      if(update.changes!==1)return reply(409)
+      return reply(200,{expires,ttlMs:expires-time})
     }
     if (b.version!==job.version || (b.pipeline!==undefined && b.pipeline!==job.pipeline) ||
         JSON.stringify(b.hashes)!==JSON.stringify(pages.map(p=>p.sha256))) return reply(409)
@@ -84,13 +103,8 @@ export function jobQueue(db,now,checked) {
       sql('UPDATE capture_jobs SET receipt=? WHERE id=?').run(hash(b),id)
       return reply(200)
     }
-    const known=new Set(pages.map(p=>p.id))
-    if (!Array.isArray(b.evidence) || !b.evidence.every(e=>e && known.has(e.pageId) && region(e.box) &&
-      typeof e.engine==='string' && typeof e.uncertain==='boolean' &&
-      (typeof e.reason==='string' || (!e.uncertain && e.reason==null)) &&
-      Array.isArray(e.alternatives) && e.alternatives.every(a=>typeof a==='string') &&
-      (e.abstain===true ? e.raw===null && e.uncertain : typeof e.raw==='string'))) return reply(400)
-    const {lease:unused,...result}=b
+    const result=workerResult(b,pages)
+    if(!result)return reply(400)
     sql("UPDATE capture_jobs SET state='done',receipt=?,result=? WHERE id=?").run(hash(b),JSON.stringify(result),id)
     return reply(200)
   }

@@ -15,7 +15,7 @@ async function households(t){
   const users=['cook','guest','other'].map(id=>({id,name:id.toUpperCase(),email:id+'@example.invalid'}))
   const groups=[{id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}]
   const inbox=new Map()
-  const app=kitchen({origin,users,groups,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
+  const app=kitchen({enableReviews:true,enablePublication:true,origin,users,groups,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
     send:(email,code)=>inbox.set(email,code)})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
