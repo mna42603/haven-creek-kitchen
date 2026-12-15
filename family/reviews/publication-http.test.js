@@ -48,7 +48,7 @@ async function households(t){
       call,space:boot.space,
       edit:(r,verb,changes={},status)=>call('/api/revisions/'+r.id+'/'+verb,{version:r.version,...changes},status),
       catalog:async()=> (await call('/recipes-preview.json')).filter(r=>r.familyRevision),
-      plan:(data,space=boot.space,status)=>call('/plan',{guard,space,rev:0,data},status)
+      plan:(data,space=boot.space,status,rev=0)=>call('/plan',{guard,space,rev,data},status)
     }
   }
   return Promise.all(users.map(login))
@@ -120,6 +120,11 @@ test('publication requires approval and the owner, then preserves two independen
   assert.ok(!child.approved&&child.openEssential>0)
   assert.equal(child.published,false)
   await cook.edit(child,'publish',{},409)
+  // A previously published parent must not make the corrected child plannable.
+  const next={...pending,plan:[{...pending.plan[0],id:'family-'+child.id}]}
+  await cook.plan(next,cook.space,409,1)
+  await cook.plan({...first,weeks:{[weekStart]:next}},cook.space,409,1)
+  await cook.edit(current,'publish',{},409)
   assert.deepEqual(await other.catalog(),catalog)
   assert.deepEqual((await cook.call('/')).initial,first)
   assert.deepEqual((await other.call('/')).initial,second)
