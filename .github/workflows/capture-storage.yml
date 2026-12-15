@@ -1,0 +1,24 @@
+name: Private capture storage
+on:
+  pull_request:
+    paths:
+      - 'family/captures/**'
+      - '.github/workflows/capture-storage.yml'
+permissions:
+  contents: read
+jobs:
+  access:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test family/captures/access.test.js
