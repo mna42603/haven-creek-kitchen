@@ -1,0 +1,4 @@
+# PaddleOCR engine (CPU build). Versions measured on the box on 2026-12-14.
+# A GPU build of paddlepaddle is a separate decision after the desktop facts are known.
+paddlepaddle==3.3.1
+paddleocr==3.8.0

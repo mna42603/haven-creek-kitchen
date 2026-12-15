@@ -1,6 +1,6 @@
 ## Family Kitchen development
 
-Start with [the work tracker](https://github.com/mna42603/haven-creek-kitchen/issues/19), [contributor instructions](AGENTS.md) and [the Synology pilot plan](docs/recipe-intake.md). See [family service setup](family/README.md) for the current private application. Pilot features require separate verification.
+Start with [the work tracker](https://github.com/mna42603/haven-creek-kitchen/issues/19), [contributor instructions](AGENTS.md) and [the desktop pilot plan](docs/recipe-intake.md). Use [the desktop handoff](https://github.com/mna42603/haven-creek-kitchen/issues/38). NAS deployment is deferred until separately authorized. Pilot features require separate verification.
 
 ## Public cookbook
 
