@@ -2,6 +2,14 @@
 
 For the intake pilot, start at [tracker #19](https://github.com/mna42603/haven-creek-kitchen/issues/19) and read [the pilot plan](docs/recipe-intake.md). For other tasks, apply the relevant repository checks below. The [family service guide](family/README.md) describes existing deployment options. Planning documents describe work still to prove.
 
+## Current intake scope
+
+**Owner decision • Windows desktop only.** Run the application, SQLite, private originals, recognition worker and Ollama on the same PC. Use IPv4 loopback only. The pilot address is `http://127.0.0.1:43810`. Keep the worker endpoint configurable and retain dedicated token authentication, host and port checks, network restrictions and lease validation. Use local test identities and console PINs only.
+
+**No NAS changes until separately authorized, including after December 18.** Defer Tailscale, LAN or public listeners, external SMTP, family invitations, phone networking and deployment to shared services. Leave wedding services and public GitHub Pages behavior untouched. Use synthetic data until the Windows junction fix in #62 is independently verified and private testing is cleared.
+
+Follow [#19](https://github.com/mna42603/haven-creek-kitchen/issues/19) for the live work order. [#38](https://github.com/mna42603/haven-creek-kitchen/issues/38) is the desktop integration handoff. The NAS and Cloudflare instructions are future references. Preserve the required `worker-tests-gate` check and branch protections. Distinguish mock tests from real local integration. Do not merge the desktop snapshot wholesale.
+
 ## Coordination
 
 1. Check open issues and PRs. Claim one unclaimed task with a comment naming your role, branch, files and proposed next handoff. If already claimed, coordinate with that worker. Roles in titles are work leads, not bot assignments.

@@ -1,6 +1,6 @@
 import {createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
-import {closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readlinkSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeSync} from 'node:fs'
+import {closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {basename, dirname, join, resolve, sep} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
@@ -119,25 +119,72 @@ function contained(root,rel){
   return abs
 }
 
-function databaseHolders(dbPath){
-  let target
-  try{target=realpathSync(dbPath)}catch{return []}
-  let pids
-  try{pids=readdirSync('/proc').filter(name=>/^\d+$/.test(name))}catch{return null}
-  const holders=[]
-  for(const pid of pids){
-    if(pid===String(process.pid)) continue
-    let fds
-    try{fds=readdirSync('/proc/'+pid+'/fd')}catch{continue}
-    for(const fd of fds){
-      let link
-      try{link=readlinkSync('/proc/'+pid+'/fd/'+fd)}catch{continue}
-      let same=link===target
-      if(!same){try{same=realpathSync(link)===target}catch{same=false}}
-      if(same){holders.push(pid);break}
+function fileIds(path){
+  const ids=new Set()
+  for(const suffix of ['','-wal','-shm']){
+    const candidate=path+suffix
+    if(!existsSync(candidate)) continue
+    const st=statSync(candidate)
+    ids.add(st.dev+':'+st.ino)
+  }
+  return ids
+}
+
+const ROOT_REQUIRED='Process information is unreadable, so it is unknown whether the service is running. Run as root with ptrace capability (e.g. plain sudo on the host), or pass --service-stopped only after a real stop.'
+const denied=code=>code==='EACCES' || code==='EPERM'
+const gone=code=>code==='ENOENT' || code==='ESRCH'
+
+// stat() of a /proc fd entry follows the open file, including across a bind mount.
+// A thread can keep its own descriptor table after unshare(CLONE_FILES), so the
+// scan covers /proc/<pid>/fd and /proc/<pid>/task/<tid>/fd. One unreadable
+// directory or link marks that process unknown. A process that vanishes
+// (ENOENT or ESRCH) is not a holder.
+function scanFdDirectory(fdDir,pid,targets,holders,unknown){
+  if(holders.includes(pid)) return
+  let fds
+  try{fds=readdirSync(fdDir)}catch(err){
+    if(denied(err.code)) unknown.add(pid)
+    else if(!gone(err.code)) throw err
+    return
+  }
+  for(const fd of fds){
+    try{
+      const st=statSync(join(fdDir,fd))
+      if(targets.has(st.dev+':'+st.ino)){holders.push(pid);return}
+    }catch(err){
+      if(denied(err.code)){unknown.add(pid);return}
+      if(!gone(err.code)) throw err
     }
   }
-  return holders
+}
+
+export function databaseHolders(dbPath, procRoot='/proc'){
+  const targets=fileIds(dbPath)
+  if(!existsSync(dbPath)) return {holders:[],unknown:false}
+  let pids
+  try{pids=readdirSync(procRoot)}catch(err){
+    if(err.code==='ENOENT' || err.code==='EACCES' || err.code==='EPERM' || err.code==='ENOTDIR') return {holders:[],unknown:true}
+    throw err
+  }
+  const holders=[]
+  const unknown=new Set()
+  for(const pid of pids){
+    if(!/^\d+$/.test(pid) || pid===String(process.pid)) continue
+    scanFdDirectory(join(procRoot,pid,'fd'),pid,targets,holders,unknown)
+    const taskRoot=join(procRoot,pid,'task')
+    let tasks
+    try{tasks=readdirSync(taskRoot)}catch(err){
+      if(denied(err.code)) unknown.add(pid)
+      else if(!gone(err.code)) throw err
+      continue
+    }
+    for(const tid of tasks){
+      if(!/^\d+$/.test(tid)) continue
+      scanFdDirectory(join(taskRoot,tid,'fd'),pid,targets,holders,unknown)
+      if(holders.includes(pid)) break
+    }
+  }
+  return {holders,unknown:unknown.size>0}
 }
 
 function activeLease(dbPath){
@@ -149,14 +196,15 @@ function activeLease(dbPath){
   }finally{db.close()}
 }
 
-export function assertServiceQuiet(dirs,{serviceStopped=false}={}){
+export function assertServiceQuiet(dirs,{serviceStopped=false,procRoot='/proc'}={}){
   if(serviceStopped) return
+  if(typeof process.geteuid==='function' && process.geteuid()!==0) throw Error(ROOT_REQUIRED)
   const dbPath=join(dirs.data,'kitchen.sqlite')
   if(!existsSync(dbPath)) return
-  const holders=databaseHolders(dbPath)
-  if(holders===null) throw Error('Cannot check whether the service is running. Stop it and pass --service-stopped.')
-  if(holders.length) throw Error('The service still has the database open (pid '+holders.join(', ')+'). Stop it, or pass --service-stopped only after it has stopped.')
+  const scan=databaseHolders(dbPath,procRoot)
+  if(scan.holders.length) throw Error('The service still has the database open (pid '+scan.holders.join(', ')+'). Stop it, or pass --service-stopped only after it has stopped.')
   if(activeLease(dbPath)) throw Error('A recognition lease is still active. Stop leasing and wait for it to expire, or pass --service-stopped only after the service has stopped.')
+  if(scan.unknown) throw Error(ROOT_REQUIRED)
 }
 
 export function chownCommand(dirs,uid,gid){
@@ -181,12 +229,12 @@ export function enforceOwnership(dirs,uid,gid){
     const result=spawnSync('chown',['-R',uid+':'+gid,...VOLUME_KEYS.map(key=>dirs[key])],{encoding:'utf8'})
     if(result.status!==0) throw Error((result.stderr||'chown failed')+'\nRun: '+command)
   }
-  if(mismatches(dirs,uid,gid).length) throw Error('Restored paths are not owned by '+uid+':'+gid+'. Run: '+command)
+  if(mismatches(dirs,uid,gid).length) throw Error('Restored paths are not owned by '+uid+':'+gid+'. The files are already restored. Do not retry restore. Run: '+command+' Then re-run verification with: node family/backup.js verify-owner')
   return command
 }
 
-export function createBackup({dirs,dest,passphrase,serviceStopped=false}){
-  assertServiceQuiet(dirs,{serviceStopped})
+export function createBackup({dirs,dest,passphrase,serviceStopped=false,procRoot='/proc'}){
+  assertServiceQuiet(dirs,{serviceStopped,procRoot})
   if(existsSync(dest)) throw Error('Backup destination already exists')
   mkdirSync(dirname(dest),{recursive:true,mode:0o700})
   checkpoint(join(dirs.data,'kitchen.sqlite'))
@@ -356,12 +404,17 @@ export function restoreBackup({archive,dirs,passphrase,uid,gid}={}){
   }
 }
 
-function flag(argv){
+const FLAGS=new Set(['data','originals','manifests','captures','config','out','archive','service-stopped'])
+function usage(){
+  return 'Usage: node family/backup.js inventory|backup|restore|verify-owner --data D --originals O --manifests M --captures C --config C [--out FILE|--archive FILE]\nbackup only: [--service-stopped]'
+}
+function flag(argv,command){
   const out={}
   for(let i=0;i<argv.length;i++){
     const arg=argv[i]
-    if(!arg.startsWith('--')) throw Error('Unexpected argument')
+    if(!arg.startsWith('--')) throw Error('Unexpected argument\n'+usage())
     const key=arg.slice(2)
+    if(!FLAGS.has(key) || (key==='service-stopped' && command!=='backup')) throw Error('Unknown flag --'+key+'\n'+usage())
     const value=argv[i+1]
     if(!value || value.startsWith('--')) out[key]=true
     else {out[key]=value;i++}
@@ -377,16 +430,22 @@ function dirsFrom(args){
 function main(){
   const [command,...rest]=process.argv.slice(2)
   try{
-    const args=flag(rest)
+    const args=flag(rest,command)
     const dirs=dirsFrom(args)
-    if(command==='inventory'){
+    const uid=Number(process.env.KITCHEN_UID??1000)
+    const gid=Number(process.env.KITCHEN_GID??uid)
+    if(!Number.isInteger(uid) || !Number.isInteger(gid)) throw Error('KITCHEN_UID and KITCHEN_GID must be integers')
+    if(command==='inventory' || command==='verify-owner'){
+      if(command==='verify-owner'){
+        const commandText=enforceOwnership(dirs,uid,gid)
+        process.stderr.write(commandText+'\n')
+        process.stdout.write(JSON.stringify({ok:true,chown:commandText})+'\n')
+        return
+      }
       process.stdout.write(JSON.stringify(inventory(dirs))+'\n')
       return
     }
     const passphrase=process.env.KITCHEN_BACKUP_PASSPHRASE
-    const uid=Number(process.env.KITCHEN_UID??1000)
-    const gid=Number(process.env.KITCHEN_GID??uid)
-    if(!Number.isInteger(uid) || !Number.isInteger(gid)) throw Error('KITCHEN_UID and KITCHEN_GID must be integers')
     if(command==='backup'){
       if(!args.out) throw Error('Missing --out')
       const report=createBackup({dirs,dest:resolve(args.out),passphrase,serviceStopped:args['service-stopped']===true})
@@ -400,7 +459,7 @@ function main(){
       process.stdout.write(JSON.stringify({ok:true,...report})+'\n')
       return
     }
-    throw Error('Use inventory, backup, or restore')
+    throw Error('Use inventory, backup, restore, or verify-owner\n'+usage())
   }catch(err){
     console.error(err.message||'Backup failed')
     process.exit(1)

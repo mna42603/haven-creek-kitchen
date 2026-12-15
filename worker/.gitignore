@@ -1,0 +1,6 @@
+worker-state/
+__pycache__/
+*.pyc
+.venv/
+venv/
+eval-*.json
