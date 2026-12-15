@@ -275,11 +275,14 @@ function privateReviews(family){
  async function source(record,q,root){
   if(!record.pages.length){root.append(N('p',record.text||'Typed recipe. No scan attached.'));return;}
   const select=N('select'),label=N('label','Original page'),view=N('div');
+  if(!q.pageId&&q.kind==='ingredient'&&record.pages.length>1)
+   select.add(new Option('Choose the page with this ingredient',''));
   record.pages.forEach((p,i)=>select.add(new Option('Page '+(i+1)+(p.id===q.pageId?' (source)':''),p.id)));
   if(record.pages.some(p=>p.id===q.pageId))select.value=q.pageId;
   label.append(select);root.append(label,view);
   async function draw(whole=false){
    const page=record.pages.find(p=>p.id===select.value);
+   if(!page){view.replaceChildren(N('p','Choose the original page before confirming this ingredient.'));return;}
    const box=whole?[0,0,1,1]:page.id===q.pageId&&q.box?q.box:page.crop||[0,0,1,1];
    const pending=N('p','Loading the original...');
    view.replaceChildren(pending);
@@ -379,6 +382,11 @@ function privateReviews(family){
     e.preventDefault();
     if(!choice)return;
     const payload={field:q.field,outcome:choice,memory:memory.value.trim()};
+    if(line&&record.pages.length>1){
+     const page=evidence.querySelector('select');
+     if(!page.value&&choice!=='unsure'){announce('Choose the page with this ingredient.');page.focus();return;}
+     if(page.value)payload.pageId=page.value;
+    }
     if(choice==='correct'){
      payload.value=value.value.trim();
      if(!payload.value||payload.value===q.value){

@@ -77,3 +77,21 @@ test('a read grant cannot write, reassignment revokes and capture changes invali
   assert.throws(()=>call('c',path),{status:404})
   assert.throws(()=>call('a',path),{status:409})
 })
+
+test('a multipage ingredient uses the selected original and server crop across revisions',t=>{
+  const {db,start,post}=fixture(t)
+  const pages=[{id:'front',sourceId:'s',crop:[0,0,1,1]},{id:'back',sourceId:'s',crop:[0,.5,1,.5]}]
+  db.prepare('UPDATE captures SET pages=?').run(JSON.stringify(pages))
+  const r=start(),field='ingredient.0'
+  const item=record=>record.questions.find(q=>q.field===field)
+  assert.equal(item(r).pageId,undefined)
+  const yes={field,outcome:'yes',line:{kind:'exact',name:'oats',quantity:'1/2',unit:'cup'}}
+  for(const pageId of [undefined,'missing'])
+    assert.throws(()=>post(r,'decisions',{...yes,pageId}),{status:400})
+  const saved=post(r,'decisions',{...yes,pageId:'back',box:[0,0,1,1]})
+  assert.equal(item(saved).pageId,'back')
+  assert.deepEqual(saved.history.at(-1).box,pages[1].crop)
+  const next=post(saved,'decisions',{field,outcome:'correct',value:'1 cup oats'})
+  assert.equal(item(next).pageId,'back')
+  assert.equal(item(next).outcome,null)
+})

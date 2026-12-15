@@ -1,3 +1,4 @@
+import {agrees} from './measurement.js'
 // Decisions belong to one immutable content snapshot. Never import a client's
 // approval flags, reviewer identity, evidence coordinates or normalized totals.
 export function reject(status=400) {
@@ -28,8 +29,10 @@ export function questions(snapshot,answers) {
   const list=[]
   function add(field,label,value,kind='text',index=null) {
     const e=evidence[index]
-    const p=pages.find(p=>p.id===e?.pageId) || pages[0]
     const answer=answers.get(field)
+    // A field is not evidence for page one simply because it came first.
+    const pageId=e?.pageId ?? answer?.pageId ?? snapshot.pageLinks?.[field]
+    const p=pages.find(p=>p.id===pageId) || (pages.length===1?pages[0]:undefined)
     list.push({field,label,value:value||'',kind,pageId:p?.id,box:e?.box||p?.crop,index,
       alternatives:e?.alternatives,reason:e?.reason,outcome:answer?.outcome||null,line:answer?.line})
   }
@@ -54,9 +57,19 @@ export function decision(q,body,snapshot) {
   const {outcome,value,memory=''}=body
   if (!q || !['yes','correct','unsure'].includes(outcome) || typeof memory!=='string' || memory.length>4000) reject()
   const event={field:q.field,outcome,previous:q.value,memory:memory.trim(),pageId:q.pageId,box:q.box,index:q.index}
+  if (q.kind==='ingredient' && snapshot.pages?.length>1) {
+    const page=snapshot.pages.find(p=>p.id===(body.pageId??q.pageId))
+    if (!page && (outcome!=='unsure' || body.pageId!==undefined)) reject()
+    if (page) {
+      event.pageId=page.id
+      event.box=page.crop
+      if (outcome==='correct') (snapshot.pageLinks??={})[q.field]=page.id
+    }
+  }
   if (outcome==='yes') {
     if (!q.value.trim() || /\[check\b/i.test(q.value)) reject()
     if (q.kind==='ingredient') event.line=ingredient(body.line)
+    if (event.line?.kind==='exact' && !agrees(q.value,event.line)) reject()
   }
   if (outcome==='correct') {
     if (q.kind==='complete' || !valid(value,100000) || value.trim()===q.value) reject()

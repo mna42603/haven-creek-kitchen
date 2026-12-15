@@ -52,3 +52,31 @@ test('review a crop on desktop, correct on phone, resume by keyboard and approve
   await fits(other)
   assert.equal(await other.evaluate(async()=>(await (await fetch('/recipes-preview.json')).json()).some(r=>r.title==='Oat bowl')),false)
 })
+
+test('reviewers choose a real ingredient page and recipe markup stays text',{skip},async t=>{
+  const {login,origin}=await browsers(t)
+  const page=await login('cook',1280,800)
+  const saved=await seed(page)
+  await page.evaluate(async c=>{
+    await FamilyKitchen.captureAPI.save(c.id,{version:c.version,
+      fields:{...c.fields,ingredients:'1 cup <i>oats</i>'},
+      pages:[c.pages[0],{...c.pages[0],id:'back',side:'back'}]})
+  },saved)
+  await page.goto(origin+'/review.html')
+  const work=page.locator('#private-work')
+  const press=label=>work.getByRole('button',{name:label,exact:true}).click()
+  await work.getByText(/Start review/).click()
+  await press('Next')
+  await press('Next')
+  await work.locator('form').getByText('1 cup <i>oats</i>',{exact:true}).waitFor()
+  assert.equal(await work.locator('i').count(),0)
+  const select=work.getByLabel('Original page')
+  assert.equal(await select.inputValue(),'')
+  await select.selectOption('back')
+  await press('Yes')
+  await work.getByLabel(/How should we shop/).selectOption('manual')
+  await press('Save answer')
+  await work.getByText('Question 4 of 5').waitFor()
+  await press('Previous')
+  assert.equal(await work.getByLabel('Original page').inputValue(),'back')
+})
