@@ -424,8 +424,32 @@ function boxLabel(box){
  const pct=v=>Math.round(v*1000)/10;
  return 'box '+pct(box[0])+'%, '+pct(box[1])+'% (width '+pct(box[2])+'%, height '+pct(box[3])+'%)';
 }
+// Say when the private vision reader did not take part, so it does not look like a failure (#92).
+function visionReaderNote(job){
+ const result=job&&job.state==='done'?job.result:null;
+ if(!result||typeof result!=='object'||!Array.isArray(result.engines))return '';
+ const names=result.engines.map(e=>e&&typeof e==='object'?e.name:null);
+ if(!names.includes('paddleocr')||names.includes('ollama'))return '';
+ return 'The private vision reader did not take part in this read. Only the text reader ran, for example because Ollama or the vision model is not available on the desktop.';
+}
+function showVisionNote(job){
+ const root=$('reader-suggestions');
+ if(!root)return;
+ let note=$('reader-vision-note');
+ const text=visionReaderNote(job);
+ if(!note){
+  if(!text)return;
+  note=element('p','');
+  note.id='reader-vision-note';
+  note.className='reader-vision-note';
+  root.insertBefore(note,root.children[1]||null);
+ }
+ note.textContent=text;
+ note.hidden=!text;
+}
 function hideReaderSuggestions(){
  readerSuggestions=null;
+ if($('reader-vision-note'))$('reader-vision-note').hidden=true;
  const root=$('reader-suggestions');
  if(root){
   root.hidden=true;$('reader-suggestions-list').replaceChildren();
@@ -519,6 +543,7 @@ function showReaderSuggestions(job){
  const lines=readerLines(job);
  if(!lines){hideReaderSuggestions();return;}
  readerSuggestions=lines;
+ showVisionNote(job);
  showReaderProgress(null);
  const found=retakePages(job);
  const details=$('reader-lines-details'),retakeBox=$('reader-retake');

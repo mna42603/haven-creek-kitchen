@@ -110,10 +110,10 @@ function readOne(){
       resolve(outcome)
     }
     child=spawn(python,['-E','-s','-m','hck_worker','once'],{
-      cwd:join(repo,'worker'),stdio:['ignore','pipe','ignore'],
+      cwd:join(repo,'worker'),stdio:['ignore','pipe','inherit'],
       env:{...process.env,HCK_SERVER_URL:loopbackOrigin,HCK_WORKER_TOKEN:workerToken,
         HCK_STATE_DIR:join(folder,'worker-state'),PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK:'True',
-        HCK_ENGINES:flags.has('--native-pdf')?'':'paddle'}
+        HCK_ENGINES:flags.has('--native-pdf')?'':'paddle,ollama'}
     })
     child.stdout.on('data',s=>{output=(output+s).slice(-256)})
     child.on('error',()=>{console.error('Could not start the local Python worker.');finish('error')})

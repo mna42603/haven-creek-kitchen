@@ -40,9 +40,17 @@ def build_engines():
 
             page.append(PaddleEngine())
         elif n == "ollama":
-            from .engines.ollama_vision import OllamaVisionEngine
+            from .engines.ollama_vision import OllamaVisionEngine, vision_model_status
 
-            region.append(OllamaVisionEngine(os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct")))
+            model = os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct")
+            status = vision_model_status(model)
+            if status == "ready":
+                region.append(OllamaVisionEngine(model))
+            else:
+                # Fall back to the other engines instead of failing the job (#92).
+                why = ("Ollama is not running on this PC" if status == "not_running"
+                       else f"the vision model {model} is not installed in Ollama")
+                print(f"Private reader skipped: {why}. Reading with the text reader only.", file=sys.stderr, flush=True)
         else:
             raise SystemExit(f"unknown engine {n!r}")
     return page, region
