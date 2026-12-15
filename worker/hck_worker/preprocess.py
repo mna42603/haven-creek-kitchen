@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 MAX_PIXELS = 40_000_000
 MAX_BYTES = 12 * 1024 * 1024
@@ -31,6 +31,10 @@ def decode_image(data: bytes, max_pixels: int = MAX_PIXELS) -> np.ndarray:
             w, h = im.size
             if w * h > max_pixels:
                 raise InputRejected("too_large")
+            # Phone photos often store pixels sideways with an EXIF orientation tag.
+            # Browsers show the oriented image, and crops are normalized to what the
+            # user saw, so orient the pixels the same way before anything else (#92).
+            im = ImageOps.exif_transpose(im)
             im = im.convert("RGB")
             return np.array(im)
     except InputRejected:
@@ -259,3 +263,22 @@ def detect_smudges(gray: np.ndarray, line_h: float) -> list[tuple[int, int, int,
             continue
         out.append((int(x), int(y), int(bw), int(bh)))
     return out
+
+
+OCR_LONG_EDGE = 2000
+
+
+def downscale_for_ocr(img: np.ndarray, t: Transform, long_edge: int = OCR_LONG_EDGE) -> tuple[np.ndarray, Transform]:
+    """Shrink a large page so its long edge is at most long_edge, and record the scale (#92).
+
+    Smaller images are left unchanged. The returned transform still maps working
+    pixels back to the original, so evidence boxes stay in original coordinates.
+    """
+    h, w = img.shape[:2]
+    if long_edge <= 0 or max(h, w) <= long_edge:
+        return img, t
+    scale = long_edge / float(max(h, w))
+    nw, nh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
+    small = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_AREA)
+    back = np.array([[w / nw, 0, 0], [0, h / nh, 0], [0, 0, 1]], dtype=float)
+    return np.ascontiguousarray(small), t.then(back)

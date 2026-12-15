@@ -195,3 +195,111 @@ def test_pipeline_reports_progress_per_region():
     result = process_image(rgb, "p1", region_engines=[GoodRegion()], on_progress=lambda: seen.append(1))
     lines = [e for e in result.evidence if e.kind == "line"]
     assert len(seen) == len(lines) > 0
+
+
+class RawServer:
+    """Loopback server answering /api/tags with a fixed raw body, or hanging."""
+
+    def __init__(self, body=b"", hang=0.0):
+        self.body, self.hang = body, hang
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if outer.hang:
+                    time.sleep(outer.hang)
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(outer.body)))
+                    self.end_headers()
+                    self.wfile.write(outer.body)
+                except OSError:
+                    pass
+
+            def log_message(self, *a):
+                pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.httpd.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+import time
+
+
+@pytest.mark.parametrize("body", [
+    b'{"models": [{"name": "qwen3-vl:2b-instruct"',  # truncated JSON
+    b'<html>not json</html>',
+    b'\xff\xfe\x00',
+    b'{"models": 5}',
+    b'{"models": {"name": "qwen3-vl:2b-instruct"}}',
+    b'["qwen3-vl:2b-instruct"]',
+    b'null',
+])
+def test_status_unexpected_reply_falls_back(body):
+    srv = RawServer(body)
+    try:
+        assert vision_model_status("qwen3-vl:2b-instruct", srv.url) == "not_running"
+    finally:
+        srv.close()
+
+
+def test_status_timeout_falls_back():
+    srv = RawServer(b'{"models": []}', hang=2.0)
+    try:
+        t0 = time.monotonic()
+        assert vision_model_status("qwen3-vl:2b-instruct", srv.url, timeout=0.3) == "not_running"
+        assert time.monotonic() - t0 < 1.8
+    finally:
+        srv.close()
+
+
+def test_unexpected_reply_prints_private_reader_skipped(monkeypatch, capsys):
+    monkeypatch.setenv("HCK_ENGINES", "paddle,ollama")
+    import hck_worker.engines.ollama_vision as ov
+    import hck_worker.engines.paddle as pd
+
+    srv = RawServer(b'not json')
+    monkeypatch.setattr(ov, "vision_model_status",
+                        lambda model: vision_model_status(model, srv.url))
+
+    class FakePaddle:
+        name, version = "paddleocr", "test"
+
+    monkeypatch.setattr(pd, "PaddleEngine", FakePaddle)
+    try:
+        page, region = main_mod.build_engines()
+    finally:
+        srv.close()
+    assert [e.name for e in page] == ["paddleocr"] and region == []
+    assert "Private reader skipped: Ollama is not running on this PC" in capsys.readouterr().err
+
+
+def test_failed_vision_engine_is_marked_in_result_engines(tmp_path):
+    from hck_worker.worker import Worker
+
+    class Page:
+        name, version = "paddleocr", "test"
+
+        def read_page(self, rgb):
+            return []
+
+    w = Worker(None, tmp_path, page_engines=[Page()], region_engines=[FailingRegion()])
+    rgb = decode_image((FIXTURES / "clean_print.jpg").read_bytes())
+    result = process_image(rgb, "p1", page_engines=[Page()], region_engines=w.region_engines)
+    assert result.failed_engines == ["ollama"]
+    w._failed_engines = set(result.failed_engines)
+    engines = w._engines()
+    assert {"name": "ollama", "version": "test", "failed": True} in engines
+    assert {"name": "paddleocr", "version": "test"} in engines
+
+
+def test_working_vision_engine_is_not_marked_failed():
+    rgb = decode_image((FIXTURES / "clean_print.jpg").read_bytes())
+    result = process_image(rgb, "p1", region_engines=[GoodRegion()])
+    assert result.failed_engines == []

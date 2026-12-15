@@ -429,6 +429,8 @@ function visionReaderNote(job){
  const result=job&&job.state==='done'?job.result:null;
  if(!result||typeof result!=='object'||!Array.isArray(result.engines))return '';
  const names=result.engines.map(e=>e&&typeof e==='object'?e.name:null);
+ const visionFailed=result.engines.some(e=>e&&typeof e==='object'&&e.name==='ollama'&&e.failed===true);
+ if(visionFailed)return 'The private vision reader stopped during this read, so some lines were read by the text reader only. Check every line against the original.';
  if(!names.includes('paddleocr')||names.includes('ollama'))return '';
  return 'The private vision reader did not take part in this read. Only the text reader ran, for example because Ollama or the vision model is not available on the desktop.';
 }
@@ -466,14 +468,17 @@ const RETAKE_REASONS={
 function retakePages(job){
  const result=job&&job.state==='done'?job.result:null;
  if(!result||typeof result!=='object'||!Array.isArray(result.pages))return [];
- return result.pages.map((p,index)=>({p,index})).filter(({p})=>p&&typeof p==='object'&&p.status==='retake');
+ return result.pages.map((p,index)=>{
+  const at=p&&typeof p==='object'?pages.findIndex(pg=>pg.id===p.pageId):-1;
+  return {p,index:at>=0?at:index,found:at>=0};
+ }).filter(({p})=>p&&typeof p==='object'&&p.status==='retake');
 }
 function retakeMessage(found,total){
  return found.map(({p,index})=>{
   const codes=typeof p.reason==='string'?p.reason.split(',').map(r=>r.trim()).filter(Boolean):[];
   const words=[...new Set(codes.map(c=>RETAKE_REASONS[c]||'the photo was hard to read'))];
   const why=words.length?words.join(', and '):'the reader could not read it well enough';
-  return (total>1?'Page '+(index+1)+' needs':'This photo needs')+' a retake: '+why+'.';
+  return (pages.length>1||total>1?'Page '+(index+1)+' needs':'This photo needs')+' a retake: '+why+'.';
  }).join(' ')+' Take the photo again in even light, with the page flat and the writing in focus.';
 }
 let retakeTarget=0;
@@ -489,7 +494,12 @@ const READER_PROGRESS={
  queued:'Queued for the reader. This page updates by itself when reading starts.',
  leased:'Reading now. This page updates by itself when the reader is done.'
 };
-let readerPoll=null,readerPollId=null;
+let readerPoll=null,readerPollId=null,readerPollTick=null;
+if(document.addEventListener)document.addEventListener('visibilitychange',()=>{
+ if(document.hidden||!readerPoll||!readerPollTick)return;
+ clearTimeout(readerPoll);readerPoll=null;
+ readerPollTick();
+});
 function stopReaderPoll(){
  if(readerPoll)clearTimeout(readerPoll);
  readerPoll=null;readerPollId=null;
@@ -518,6 +528,8 @@ function watchReader(id,job){
  const tick=async()=>{
   readerPoll=null;
   if(readerPollId!==id||draft.id!==id)return;
+  // Pause while the tab is hidden; visibilitychange checks again when it is shown.
+  if(document.hidden){if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,3000);return;}
   let current;
   try{current=await api.read(id);}catch{current=null;}
   if(readerPollId!==id||draft.id!==id)return;
@@ -531,10 +543,15 @@ function watchReader(id,job){
    result(describe(next)+'. Private draft only.');
    return;
   }
-  if(next){showReaderProgress(next);status(describe(next));}
+  if(next){
+   showReaderProgress(next);
+   // Don't overwrite another message (for example a save error) the user may be reading.
+   if(/- (Queued for the reader|Reading|Waiting for reader)$/.test($('sync-status').textContent))status(describe(next));
+  }
   // Keep checking for up to 15 minutes, then leave the last status in place.
   if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,3000);
  };
+ readerPollTick=tick;
  readerPoll=setTimeout(tick,3000);
 }
 function showReaderSuggestions(job){
