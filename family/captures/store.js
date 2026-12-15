@@ -1,5 +1,6 @@
+import {privateRoot,writePrivate} from './access.js'
 import {createHash, randomUUID} from 'node:crypto'
-import {mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync} from 'node:fs'
+import {readFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync} from 'node:fs'
 import {isAbsolute, join, relative, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {jobQueue} from './jobs.js'
@@ -40,7 +41,7 @@ function validate(pages,sources) {
 
 export function captureStore(db, directory, now=Date.now) {
   if (!isAbsolute(directory)) throw Error('Absolute private volume required')
-  mkdirSync(directory,{recursive:true,mode:0o700})
+  privateRoot(directory)
   const root=realpathSync(directory)
   const rel=relative(realpathSync(fileURLToPath(new URL('../../',import.meta.url))),root)
   if (!isAbsolute(rel) && !rel.startsWith('..'+sep)) throw Error('Store captures outside site')
@@ -106,7 +107,7 @@ export function captureStore(db, directory, now=Date.now) {
       if (sql('SELECT count(*) n FROM originals WHERE capture=?').get(id).n>=8) fail(413)
       row={id:randomUUID(),type,size:bytes.length,sha256}
       sql('INSERT INTO originals VALUES(?,?,?,?,?,?,?,0)').run(row.id,id,client,name.slice(0,255),type,row.size,sha256)
-      writeFileSync(join(root,row.id+'.part'),bytes,{flag:'wx',mode:0o600,flush:true})
+      writePrivate(join(root,row.id+'.part'),bytes)
       if (!recover(row)) fail(503)
     }
     return {id:row.id,type,size:row.size,sha256}
