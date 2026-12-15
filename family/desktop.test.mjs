@@ -333,3 +333,48 @@ test('desktop pilot refuses unsafe or ambiguous phone settings without echoing t
   }finally{await rm(dir,{recursive:true,force:true})}
 })
 
+
+// The desktop pilot asks the worker for the text reader and the private vision reader (#92).
+// A stand-in worker records the engine list it was started with, so dropping the vision engine fails here.
+test('desktop pilot starts the reader with the text and private vision engines, except with --native-pdf',{timeout:30000},async t=>{
+  const {writeFile,readFile,chmod}=await import('node:fs/promises')
+  const dir=await mkdtemp(join(tmpdir(),'kitchen-engines-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const record=join(dir,'engines.txt')
+  const fake=join(dir,'fake-python.mjs')
+  await writeFile(fake,`import {appendFileSync} from 'node:fs'\nappendFileSync(${JSON.stringify(record)}, process.env.HCK_ENGINES+'\\n')\nif(process.env.HCK_ENGINES.includes('ollama'))console.error('Private reader skipped: synthetic stand-in message.')\nconsole.log('idle')\n`)
+  const launcher=join(dir,process.platform==='win32'?'python.cmd':'python3')
+  if(process.platform==='win32'){
+    await writeFile(launcher,`@echo off\r\n"${process.execPath}" "${fake}" %*\r\n`)
+    // The pilot looks for the worker Python under LOCALAPPDATA on Windows.
+    const {mkdir}=await import('node:fs/promises')
+    await mkdir(join(dir,'HavenCreekWorker','venv','Scripts'),{recursive:true})
+    await writeFile(join(dir,'HavenCreekWorker','venv','Scripts','python.cmd'),`@echo off\r\n"${process.execPath}" "${fake}" %*\r\n`)
+  }else{
+    await writeFile(launcher,`#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`)
+    await chmod(launcher,0o755)
+  }
+  const origin='http://127.0.0.1:43810'
+  async function pressEnter(extra){
+    const child=spawn(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'--pilot','--reader',...extra],{
+      env:{...process.env,HOME:dir,LOCALAPPDATA:dir,PATH:dir+(process.platform==='win32'?';':':')+process.env.PATH,KITCHEN_PILOT_ORIGIN:''}
+    })
+    let output='',errors=''
+    child.stdout.on('data',s=>output+=s)
+    child.stderr.on('data',s=>errors+=s)
+    const exit=once(child,'exit')
+    try{
+      for(let i=0;i<200&&!/Reader enabled/.test(output);i++)await new Promise(ok=>setTimeout(ok,35))
+      assert.match(output,/Reader enabled/,'pilot started')
+      child.stdin.write('\n')
+      for(let i=0;i<200&&!/No queued request/.test(output);i++)await new Promise(ok=>setTimeout(ok,35))
+      assert.match(output,/No queued request/,'stand-in worker ran')
+    }finally{child.kill();await exit}
+    return {output,errors}
+  }
+  const normal=await pressEnter([])
+  assert.match(normal.errors,/Private reader skipped/,'worker messages on stderr reach the console')
+  await pressEnter(['--native-pdf'])
+  const lines=(await readFile(record,'utf8')).replace(/\r/g,'').replace(/\n$/,'').split('\n')
+  assert.deepEqual(lines,['paddle,ollama',''])
+})

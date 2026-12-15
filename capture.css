@@ -57,3 +57,4 @@
 .reader-line .reader-where { display:block; font-size:.92rem; color:var(--editorial-evergreen,#123333) }
 .reader-line .reader-flag { display:inline-block; margin:.25rem .35rem 0 0; padding:.1rem .5rem; border-radius:1rem; border:1px solid #9a4320; color:#9a4320; font-weight:bold; font-size:.9rem }
 .reader-line-flagged { border-left:3px solid #9a4320; padding-left:.5rem }
+.reader-vision-note { margin:.2rem 0 .6rem; font-size:1rem }

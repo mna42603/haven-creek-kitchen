@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
@@ -15,6 +16,8 @@ from .engines.base import label
 from .evidence import Evidence
 from .fusion import Candidate, fuse
 from .storage import DerivedStore
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -97,6 +100,7 @@ def process_image(
     region_engines: Sequence = (),
     derived: Optional[DerivedStore] = None,
     preprocess: bool = True,
+    on_progress=None,
 ) -> PageResult:
     timings = {}
     t0 = time.perf_counter()
@@ -141,10 +145,24 @@ def process_image(
 
     for eng in region_engines:
         t1 = time.perf_counter()
+        failed = False
         for i, (x, y, w, h) in enumerate(regions):
+            if failed:
+                # The engine stopped answering on this page: no reading, not a failed job (#92).
+                candidates[i].append(Candidate(label(eng), None, None, False))
+                continue
             crop_img = engine_rgb[y : y + h, x : x + w]
-            r = eng.read_region(np.ascontiguousarray(crop_img))
+            try:
+                r = eng.read_region(np.ascontiguousarray(crop_img))
+            except Exception as exc:  # e.g. Ollama stopped or the model failed to load
+                failed = True
+                log.warning("region engine %s failed (%s); its remaining lines get no reading",
+                            label(eng), type(exc).__name__)
+                candidates[i].append(Candidate(label(eng), None, None, False))
+                continue
             candidates[i].append(Candidate(label(eng), r.text, r.confidence, r.illegible))
+            if on_progress is not None:
+                on_progress()  # lets the worker extend its lease during a long read (#92)
         timings[label(eng)] = round((time.perf_counter() - t1) * 1000, 1)
 
     evidence: list[Evidence] = []

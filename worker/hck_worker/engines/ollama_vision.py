@@ -156,3 +156,33 @@ class OllamaVisionEngine:
             return RawRead((0, 0, rgb.shape[1], rgb.shape[0]), None, None, False)  # truncated: no reading
         text, illegible = parse_reply(content)
         return RawRead((0, 0, rgb.shape[1], rgb.shape[0]), text, None, illegible)
+
+
+def vision_model_status(model: str, endpoint: Optional[str] = None, opener=None, timeout: float = 5.0) -> str:
+    """'ready', 'not_running' or 'not_installed' for the local vision model (#92).
+
+    Asks Ollama on loopback which models are installed (GET /api/tags). Loads nothing.
+    """
+    import urllib.error
+
+    try:
+        url = check_endpoint(endpoint) if endpoint else endpoint_from_env()
+    except EndpointNotLocal:
+        return "not_running"
+    open_ = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+    try:
+        with loopback_only():
+            with open_(f"{url}/api/tags", timeout=timeout) as r:
+                tags = json.loads(r.read())
+    except urllib.error.HTTPError:
+        return "not_running"
+    except (OSError, ValueError):
+        return "not_running"
+    names = set()
+    for m in (tags.get("models") or []) if isinstance(tags, dict) else []:
+        if isinstance(m, dict):
+            for key in ("name", "model"):
+                if isinstance(m.get(key), str):
+                    names.add(m[key])
+    wanted = {model, model if ":" in model else model + ":latest"}
+    return "ready" if names & wanted else "not_installed"
