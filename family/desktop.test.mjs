@@ -31,8 +31,12 @@ test('desktop pilot uses isolated local data and console delivery, never product
       const email='owner@example.invalid'
       let cookie=''
       const post=(path,body)=>fetch(origin+path,{method:'POST',headers:{origin,cookie,'Content-Type':'application/json'},body:JSON.stringify(body)})
+      // A Serve proxy left on the pilot port: empty Host arrives as loopback, with forwarded headers (#86 review).
+      const proxied=await fetch(origin+'/pin',{method:'POST',headers:{origin,'Content-Type':'application/json','X-Forwarded-For':'100.64.0.2','X-Forwarded-Host':''},body:JSON.stringify({email})})
+      assert.equal(proxied.status,403)
       assert.equal((await post('/pin',{email})).status,202)
       const code=(await wait(/PIN (\d{6})/))[1]
+      assert.equal(output.match(/PIN \d{6}/g).length,1)
       const res=await post('/verify',{email,code})
       assert.equal(res.status,200)
       assert.match(res.headers.get('set-cookie'),/^kitchen=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200$/)

@@ -13,14 +13,14 @@ Use only the synthetic cards in `worker/fixtures`. Anyone at the console can see
 
 This lets phones on your own Tailscale tailnet use the pilot through a tailnet-only Tailscale Serve proxy. Never use Funnel or any public link. The pilot still listens only on 127.0.0.1:43810, and the reader still reaches it over loopback.
 
-1. Set up the proxy once, outside this repository: Tailscale Serve on this desktop, HTTPS port 8449, forwarding to `http://127.0.0.1:43810`. Keep the default Host forwarding. With `--rewrite-host`, every phone request gets a 403.
+1. Set up the proxy once, outside this repository: a Tailscale Serve **HTTPS proxy** on this desktop, port 8449, forwarding to `http://127.0.0.1:43810`. Only that HTTPS proxy mode is supported. Never use TCP or TLS-terminated TCP forwarding to this port, and never point Funnel at it. Those modes don't add the headers the pilot checks, so they would let a client choose its own Host. Serve forwards the phone's Host, and the pilot refuses any other Host. Check it once: `tailscale serve status` should show an HTTPS proxy to `http://127.0.0.1:43810`, and `tailscale funnel status` should show nothing for this port.
 2. Write the phone address on one line in `%LOCALAPPDATA%\FarmKitchen\DesktopPilot-v2\public-origin.txt`, in the form `https://<machine>.<tailnet-name>:8449` with your own names. Use lower case, with no path and no trailing slash. This file stays on the desktop. Never commit your tailnet name.
 3. Double-click **Start-Farm-Kitchen-Phones.cmd**. It runs `family\desktop.mjs --pilot --reader --auto-read --origin-file --open`. The console prints the phone address. The reader checks for queued requests every 5 seconds, one job at a time, so nobody needs to press Enter. Use `--read-interval=<seconds>` (1 to 300) to change that. Failed reads retry after a growing wait of up to 5 minutes.
 4. On the phone, open the printed address and request a PIN for `owner@example.invalid`. Read the PIN in the desktop console. Then scan the synthetic cards as in steps 4 and 5 above.
 
 Instead of the file, you can pass `--origin https://<machine>.<tailnet-name>:8449` or set `KITCHEN_PILOT_ORIGIN` for that console. Use only one of the three. The pilot refuses http (except the default loopback address), paths, queries, user names, wildcards and IP addresses.
 
-While phone mode is on, every browser must use the phone address, including the desktop's. `http://127.0.0.1:43810` then answers only the reader's token-protected job routes. Sign-in cookies become `__Host-kitchen` with `Secure`. Without these options, the pilot behaves exactly as before.
+While phone mode is on, every browser must use the phone address, including the desktop's. `http://127.0.0.1:43810` then answers only the reader's token-protected job routes. In both modes the pilot refuses Funnel requests. Without a phone address it also refuses any request that came through a proxy, so a Serve proxy left pointing at the pilot can't be used to request PINs. Sign-in cookies become `__Host-kitchen` with `Secure`. Without these options, the pilot behaves exactly as before.
 
 ## Checks
 

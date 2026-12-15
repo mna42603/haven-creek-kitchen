@@ -67,7 +67,7 @@ const users=['owner','reviewer','neighbor'].map(id=>({
 }))
 // Never load production config, SMTP credentials, or a remote worker token.
 const app=kitchen({
-  origin,workerOrigin:phone?loopbackOrigin:undefined,users,workerToken,groups:[
+  origin,workerOrigin:phone?loopbackOrigin:undefined,pilot:true,users,workerToken,groups:[
     {id:'demo',name:'Test Kitchen',members:['owner','reviewer']},
     {id:'second',name:'Second Kitchen',members:['neighbor']}
   ],

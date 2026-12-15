@@ -32,7 +32,7 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false}) {
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   // workerOrigin (desktop pilot only): the browser uses the HTTPS origin above through a
@@ -154,7 +154,11 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(req.headers.host!==new URL(worker && workerOrigin || origin).host)return worker?rejectWorker(403):reply(403)
     // Tailscale Serve always sets X-Forwarded-Host, and Tailscale-Funnel-Request on a public
     // Funnel request. These headers are only ever reasons to refuse, never trusted as identity.
-    if(workerOrigin && ((worker && proxied(req.headers)) || 'tailscale-funnel-request' in req.headers))return worker?rejectWorker(403):reply(403)
+    // Desktop pilot (pilot:true, both modes): never serve Funnel. Without a phone origin no proxy
+    // is expected at all, so any forwarded request is refused on every route: a proxied request
+    // with an empty Host arrives as Host 127.0.0.1:43810 (#86 review). With a phone origin only
+    // the worker routes refuse them. Production start.js sets neither option.
+    if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?rejectWorker(403):reply(403)
     if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)

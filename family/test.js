@@ -428,7 +428,7 @@ test('heartbeat, expiry, bounded retry, manual restart and stale recognition',as
 // Desktop pilot phone origin (#38 tailnet). Synthetic hosts only, never a real tailnet name.
 const phone='https://pilot.example.invalid:8449'
 const loop='http://127.0.0.1:43810'
-async function phoneFixture(t,{origin=phone,workerOrigin=loop}={}){
+async function phoneFixture(t,{origin=phone,workerOrigin=loop,pilot=true}={}){
   const {mkdtempSync,rmSync}=await import('node:fs')
   const {tmpdir}=await import('node:os')
   const {request}=await import('node:http')
@@ -436,7 +436,7 @@ async function phoneFixture(t,{origin=phone,workerOrigin=loop}={}){
   const workerToken='synthetic-'.repeat(4)
   const inbox=new Map()
   const users=[{id:'owner',name:'Owner',email:'owner@example.invalid',admin:true}]
-  const app=kitchen({origin,workerOrigin:workerOrigin??undefined,users,workerToken,groups:[{id:'demo',name:'Test',members:['owner']}],
+  const app=kitchen({origin,workerOrigin:workerOrigin??undefined,pilot,users,workerToken,groups:[{id:'demo',name:'Test',members:['owner']}],
     database:root+'/pilot.db',captureDirectory:root+'/originals',send:(email,code)=>inbox.set(email,code)})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
@@ -542,7 +542,7 @@ test('phone origin: the loopback worker completes a job the phone submitted, wit
   assert.equal(saved.text,'manual')
 })
 
-test('without a phone origin, loopback pilot behaviour is unchanged',async t=>{
+test('normal pilot mode keeps direct loopback behaviour and fails closed behind a proxy',async t=>{
   const {browser,login,worker}=await phoneFixture(t,{origin:loop,workerOrigin:null})
   const {set,cookie,guard}=await login()
   assert.match(set,/^kitchen=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200$/)
@@ -551,8 +551,76 @@ test('without a phone origin, loopback pilot behaviour is unchanged',async t=>{
   assert.equal((await browser('/check',{guard},{cookie,from:phone})).status,403)
   assert.equal((await worker('lease',{pipelines:['v1']})).status,204)
   assert.equal((await worker('lease',{pipelines:['v1']},{host:'pilot.example.invalid:8449'})).status,403)
-  // The forwarded-header refusal applies only with a phone origin.
+  // No proxy is expected without a phone origin, so a forwarded request is refused (#86 review).
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:{'X-Forwarded-For':'192.0.2.1'}})).status,403)
+})
+
+// What Tailscale Serve sends when a client leaves Host empty: Go falls back to the target host.
+const serveEmptyHost={'X-Forwarded-Host':'','X-Forwarded-For':'100.64.0.2','X-Forwarded-Proto':'https'}
+const proxyHeaders=[{'X-Forwarded-For':'100.64.0.2'},{'X-Forwarded-Host':''},{'X-Forwarded-Proto':'https'},{Forwarded:'for=100.64.0.2'},
+  {'Tailscale-User-Login':'someone@example.invalid'},{'Tailscale-Funnel-Request':'?1'}]
+async function noHost(port,path,headers){
+  const {connect}=await import('node:net')
+  return new Promise((resolve,reject)=>{
+    const socket=connect(port,'127.0.0.1',()=>socket.end('GET '+path+' HTTP/1.0\r\n'+Object.entries(headers).map(([k,v])=>k+': '+v+'\r\n').join('')+'\r\n'))
+    let data=''
+    socket.setEncoding('utf8')
+    socket.on('data',c=>data+=c)
+    socket.on('end',()=>resolve(Number(data.match(/^HTTP\/1\.[01] (\d{3})/)?.[1])))
+    socket.on('error',reject)
+  })
+}
+
+test('normal pilot mode refuses Funnel and every proxied request on every route, and issues no PIN',async t=>{
+  const {app,browser,login,worker,inbox}=await phoneFixture(t,{origin:loop,workerOrigin:null})
+  const email='owner@example.invalid'
+  // The reviewed attack: empty Host through Serve arrives as the loopback Host with a forged loopback Origin.
+  assert.equal((await browser('/pin',{email},{extra:serveEmptyHost})).status,403)
+  for(const extra of proxyHeaders){
+    const name=Object.keys(extra)[0]
+    assert.equal((await browser('/pin',{email},{extra})).status,403,name)
+    assert.equal((await browser('/verify',{email,code:'000000'},{extra})).status,403,name)
+    assert.equal((await browser('/',undefined,{extra})).status,403,name)
+    assert.equal((await browser('/family/login.js',undefined,{extra})).status,403,name)
+    assert.equal((await worker('lease',{pipelines:['v1']},{extra})).status,403,name)
+  }
+  assert.equal(inbox.size,0)
+  assert.equal(await noHost(app.address().port,'/',{'X-Forwarded-For':'100.64.0.2'}),403)
+  // Signed-in session routes are refused through a proxy too.
+  const {cookie,guard}=await login()
+  for(const extra of proxyHeaders){
+    const name=Object.keys(extra)[0]
+    assert.equal((await browser('/',undefined,{cookie,extra})).status,403,name)
+    assert.equal((await browser('/check',{guard},{cookie,extra})).status,403,name)
+    assert.equal((await browser('/api/captures',undefined,{cookie,extra:{...extra,'X-Kitchen-Guard':guard}})).status,403,name)
+  }
+  assert.equal((await browser('/check',{guard},{cookie})).status,200)
+})
+
+test('phone mode refuses Funnel on every route and an empty-Host proxied request, and accepts the Serve-proxied phone Host',async t=>{
+  const {app,browser,login,worker,inbox}=await phoneFixture(t)
+  const email='owner@example.invalid'
+  const funnel={'Tailscale-Funnel-Request':'?1'}
+  assert.equal((await browser('/pin',{email},{extra:funnel})).status,403)
+  assert.equal((await browser('/verify',{email,code:'000000'},{extra:funnel})).status,403)
+  assert.equal((await browser('/',undefined,{extra:funnel})).status,403)
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:funnel})).status,403)
+  assert.equal((await browser('/pin',{email},{host:'127.0.0.1:43810',from:phone,extra:serveEmptyHost})).status,403)
+  assert.equal(inbox.size,0)
+  assert.equal(await noHost(app.address().port,'/',{'X-Forwarded-For':'100.64.0.2'}),403)
+  assert.equal(await noHost(app.address().port,'/internal/jobs/lease',{'X-Forwarded-For':'100.64.0.2'}),403)
+  const serve={'X-Forwarded-Host':'pilot.example.invalid:8449','X-Forwarded-For':'100.64.0.2','X-Forwarded-Proto':'https','Tailscale-User-Login':'someone@example.invalid'}
+  assert.equal((await browser('/pin',{email},{extra:serve})).status,202)
+  assert.equal(inbox.size,1)
+  const {cookie}=await login()
+  assert.equal((await browser('/',undefined,{cookie,extra:serve})).status,200)
+})
+
+test('production settings (no pilot flag) keep the original forwarded-header behaviour',async t=>{
+  const {worker}=await phoneFixture(t,{origin:'https://kitchen.example.invalid',workerOrigin:null,pilot:false})
+  assert.equal((await worker('lease',{pipelines:['v1']})).status,204)
   assert.equal((await worker('lease',{pipelines:['v1']},{extra:{'X-Forwarded-For':'192.0.2.1'}})).status,204)
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:{'Tailscale-Funnel-Request':'?1'}})).status,204)
 })
 
 test('auto reader runs one job at a time, backs off on errors and stops cleanly',async()=>{
