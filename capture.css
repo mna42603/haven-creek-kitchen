@@ -57,3 +57,9 @@
 .reader-line .reader-where { display:block; font-size:.92rem; color:var(--editorial-evergreen,#123333) }
 .reader-line .reader-flag { display:inline-block; margin:.25rem .35rem 0 0; padding:.1rem .5rem; border-radius:1rem; border:1px solid #9a4320; color:#9a4320; font-weight:bold; font-size:.9rem }
 .reader-line-flagged { border-left:3px solid #9a4320; padding-left:.5rem }
+.reader-progress { font-weight:bold; font-size:1.02rem }
+.reader-retake { margin:.4rem 0 .8rem; padding:.7rem .8rem; border-left:4px solid #9a4320; background:#fff4ea }
+.reader-retake p { margin:0 0 .6rem; font-size:1.05rem }
+.reader-retake button { min-height:2.75rem; font-size:1rem }
+.reader-lines-details > summary { cursor:pointer; min-height:2.75rem; display:flex; align-items:center; font-size:1rem; font-weight:bold }
+.reader-lines-details > ol { margin-top:.5rem }

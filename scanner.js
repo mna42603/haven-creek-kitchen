@@ -95,6 +95,7 @@ function renderPages(){
   if(p.file.type.startsWith('image/')){
    const label=element('label','Retake');label.className='button';
    const retake=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',capture:'environment',onchange:e=>addFiles(e.target,i)});
+   retake.dataset.retake=String(i);
    label.append(retake);
    actions.append(label,button('Download '+p.file.name,()=>download(p.file)));
   }
@@ -426,7 +427,91 @@ function boxLabel(box){
 function hideReaderSuggestions(){
  readerSuggestions=null;
  const root=$('reader-suggestions');
- if(root){root.hidden=true;$('reader-suggestions-list').replaceChildren();}
+ if(root){
+  root.hidden=true;$('reader-suggestions-list').replaceChildren();
+  for(const id of ['reader-progress','reader-retake'])if($(id))$(id).hidden=true;
+ }
+}
+// Page-level retake reasons, in plain words (#92).
+const RETAKE_REASONS={
+ shadow:'shadow on the page',
+ blur:'the photo is blurry',
+ unreadable:'the reader could not read most of the lines',
+ no_text_found:'no text was found'
+};
+function retakePages(job){
+ const result=job&&job.state==='done'?job.result:null;
+ if(!result||typeof result!=='object'||!Array.isArray(result.pages))return [];
+ return result.pages.map((p,index)=>({p,index})).filter(({p})=>p&&typeof p==='object'&&p.status==='retake');
+}
+function retakeMessage(found,total){
+ return found.map(({p,index})=>{
+  const codes=typeof p.reason==='string'?p.reason.split(',').map(r=>r.trim()).filter(Boolean):[];
+  const words=[...new Set(codes.map(c=>RETAKE_REASONS[c]||'the photo was hard to read'))];
+  const why=words.length?words.join(', and '):'the reader could not read it well enough';
+  return (total>1?'Page '+(index+1)+' needs':'This photo needs')+' a retake: '+why+'.';
+ }).join(' ')+' Take the photo again in even light, with the page flat and the writing in focus.';
+}
+let retakeTarget=0;
+if($('reader-retake-action')?.addEventListener)$('reader-retake-action').addEventListener('click',()=>{
+ const input=document.querySelector('#pages input[data-retake="'+retakeTarget+'"]')||document.querySelector('#pages input[data-retake]');
+ if(!input){$('camera').scrollIntoView({block:'center'});return;}
+ input.closest('details')?.setAttribute('open','');
+ input.closest('figure')?.scrollIntoView({block:'center'});
+ input.click();
+});
+// Reading progress from the saved job status (#92). The browser only reads the draft; it never starts the reader.
+const READER_PROGRESS={
+ queued:'Queued for the reader. This page updates by itself when reading starts.',
+ leased:'Reading now. This page updates by itself when the reader is done.'
+};
+let readerPoll=null,readerPollId=null;
+function stopReaderPoll(){
+ if(readerPoll)clearTimeout(readerPoll);
+ readerPoll=null;readerPollId=null;
+}
+function showReaderProgress(job){
+ const root=$('reader-suggestions'),line=$('reader-progress');
+ if(!root||!line)return;
+ const text=job&&READER_PROGRESS[job.state];
+ if(!text){line.hidden=true;return;}
+ line.textContent=text;
+ line.hidden=false;
+ if(!readerSuggestions){
+  $('reader-retake').hidden=true;
+  $('reader-suggestions-note').hidden=true;
+  $('reader-lines-details').hidden=true;
+  $('use-reader-suggestions').hidden=true;
+  root.hidden=false;
+ }
+}
+function watchReader(id,job){
+ stopReaderPoll();
+ if(!api||!id||!job||!(job.state in READER_PROGRESS)){showReaderProgress(null);return;}
+ showReaderProgress(job);
+ readerPollId=id;
+ const started=Date.now();
+ const tick=async()=>{
+  readerPoll=null;
+  if(readerPollId!==id||draft.id!==id)return;
+  let current;
+  try{current=await api.read(id);}catch{current=null;}
+  if(readerPollId!==id||draft.id!==id)return;
+  if(current&&current.version!==draft.version){stopReaderPoll();showReaderProgress(null);return;}
+  const next=current?current.job:null;
+  if(next&&!(next.state in READER_PROGRESS)){
+   stopReaderPoll();
+   showReaderProgress(null);
+   status(describe(next));
+   showReaderSuggestions(next);
+   result(describe(next)+'. Private draft only.');
+   return;
+  }
+  if(next){showReaderProgress(next);status(describe(next));}
+  // Keep checking for up to 15 minutes, then leave the last status in place.
+  if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,3000);
+ };
+ readerPoll=setTimeout(tick,3000);
 }
 function showReaderSuggestions(job){
  const root=$('reader-suggestions');
@@ -434,6 +519,22 @@ function showReaderSuggestions(job){
  const lines=readerLines(job);
  if(!lines){hideReaderSuggestions();return;}
  readerSuggestions=lines;
+ showReaderProgress(null);
+ const found=retakePages(job);
+ const details=$('reader-lines-details'),retakeBox=$('reader-retake');
+ if(found.length){
+  retakeTarget=found[0].index;
+  $('reader-retake-message').textContent=retakeMessage(found,job.result.pages.length);
+  retakeBox.hidden=false;
+  details.hidden=false;details.open=false;
+  details.querySelector('summary').textContent='Details: reader lines ('+lines.length+')';
+ }else{
+  retakeBox.hidden=true;
+  details.hidden=false;details.open=true;
+  details.querySelector('summary').textContent='Reader lines';
+ }
+ $('reader-suggestions-note').hidden=false;
+ $('use-reader-suggestions').hidden=false;
  const list=$('reader-suggestions-list');
  list.replaceChildren();
  for(const line of lines){
@@ -487,6 +588,8 @@ function describe(job){
  if(!job)return 'Saved on server';
  if(job.state==='done')return 'Saved on server - Needs review';
  if(job.state==='manual')return 'Saved on server - Type manually or retry the reader';
+ if(job.state==='leased')return 'Saved on server - Reading';
+ if(job.state==='queued')return 'Saved on server - Queued for the reader';
  return 'Saved on server - Waiting for reader';
 }
 function manifest(){
@@ -543,6 +646,7 @@ async function saveCapture(read=false){
   const job=read&&pages.length?await api.submit(draft.id,current.version,true):current.job;
   status(describe(job));
   showReaderSuggestions(job);
+  watchReader(draft.id,read?job:null);
   result(describe(job)+'. Private draft only.');
   $('save-capture').textContent='Save privately';
  }catch(e){
@@ -602,7 +706,7 @@ $('open-draft').onclick=async()=>{
   ++editNumber;
   await persist();
   status(draft.saved?describe(c.job):'Originals recovered. Check page order and save.');
-  if(draft.saved)showReaderSuggestions(c.job);else hideReaderSuggestions();
+  if(draft.saved){showReaderSuggestions(c.job);watchReader(c.id,c.job);}else{stopReaderPoll();hideReaderSuggestions();}
   result('');setStatus('');
  }catch(e){status('Could not open draft. Retry. '+e.message);}
  finally{unlock();renderPages();}
@@ -617,6 +721,7 @@ $('new-recipe').onclick=async()=>{
  draft={clientId:uuid(),uploads:{}};
  pages=pages.map(p=>({...p,id:uuid(),supersedes:null,crop:whole}));
  historyPages=[];
+ stopReaderPoll();
  hideReaderSuggestions();
  restoreValues({contributor:value('contributor')});
  renderPages();changed();$('raw').focus();
@@ -632,6 +737,7 @@ $('clear').onclick=async()=>{
   draft={clientId:uuid(),uploads:{}};
   restoreValues({});
   $('quota').hidden=$('retry-copy').hidden=true;
+  stopReaderPoll();
   hideReaderSuggestions();
   status('On this device');setStatus('');result('');
  }catch{result('Could not clear this device. Please retry.');}
