@@ -791,10 +791,11 @@ test('build label: boot carries the short SHA and PR or branch; bad labels are r
   const sha='0123456789abcdef0123456789abcdef01234567'
   assert.deepEqual(buildLabel(JSON.stringify({sha,pr:96})),{sha:'0123456',pr:96})
   assert.deepEqual(buildLabel(JSON.stringify({sha,branch:'intake/38-loopback-pilot'})),{sha:'0123456',branch:'intake/38-loopback-pilot'})
+  assert.deepEqual(buildLabel(JSON.stringify({sha,pr:96,review:true})),{sha:'0123456',pr:96,review:true})
   assert.equal(buildLabel(undefined),undefined)
   assert.equal(buildLabel(''),undefined)
   for(const bad of ['x','{}',JSON.stringify({sha:'abc'}),JSON.stringify({sha,pr:0}),JSON.stringify({sha,pr:'7'}),JSON.stringify({sha,pr:1,branch:'x'}),
-    JSON.stringify({sha,branch:'<b>'}),JSON.stringify({sha,branch:'a b'}),JSON.stringify({sha,extra:1}),JSON.stringify({sha:sha.toUpperCase()})])
+    JSON.stringify({sha,branch:'<b>'}),JSON.stringify({sha,branch:'a b'}),JSON.stringify({sha,extra:1}),JSON.stringify({sha,review:false}),JSON.stringify({sha,review:'yes'}),JSON.stringify({sha:sha.toUpperCase()})])
     assert.throws(()=>buildLabel(bad),undefined,bad)
   assert.equal(sessionVersion,1)
   assert.equal(pilotBase({platform:'win32',env:{LOCALAPPDATA:'C:\\Users\\example\\AppData\\Local'}}),'C:\\Users\\example\\AppData\\Local')
@@ -803,12 +804,14 @@ test('build label: boot carries the short SHA and PR or branch; bad labels are r
   const f=await persistFixture(t)
   await f.start({build:{sha:'0123456',pr:96}})
   assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',pr:96})
+  await f.start({build:{sha:'0123456',pr:96,review:true}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',pr:96,review:true})
   await f.start({build:{sha:'0123456',branch:'intake/38-loopback-pilot'}})
   assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',branch:'intake/38-loopback-pilot'})
   await f.start()
   assert.equal((await f.login('owner')).boot.build,undefined)
   const common={origin:phone,workerOrigin:loop,pilot:true,users:[{id:'a',name:'A',email:'a@example.invalid'}],groups:[{id:'g',name:'G',members:['a']}],database:':memory:',send(){}}
-  for(const build of [null,{},{sha:'xyz1234'},{sha:'0123456',pr:-1},{sha:'0123456',branch:'"><script>'},{sha:'0123456789abcdef'}])
+  for(const build of [null,{},{sha:'xyz1234'},{sha:'0123456',pr:-1},{sha:'0123456',branch:'"><script>'},{sha:'0123456',review:1},{sha:'0123456789abcdef'}])
     assert.throws(()=>kitchen({...common,build}),/build label/,JSON.stringify(build))
 })
 

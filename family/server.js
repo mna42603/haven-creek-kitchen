@@ -107,7 +107,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const dropped=key=>{if(persist)sql('DELETE FROM pilot_sessions WHERE key=?').run(key)}
   // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
   if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
-    (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))))throw Error('Check the build label')
+    (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))&&(build.review===undefined||build.review===true)))throw Error('Check the build label')
   const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult)
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
@@ -309,7 +309,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(captures && path==='/family/captures/client.js')return reply(200,read('family/captures/client.js'),types['.js'])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch}}:{})}
+      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       const captureScript=captures && path==='/scan.html'?'<script src="/family/captures/client.js"></script>':''

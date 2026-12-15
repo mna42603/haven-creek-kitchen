@@ -6,7 +6,7 @@ import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
-import {autoReader,buildLabel,loopbackOrigin,pilotBase,publicOrigin,sessionVersion} from './pilot.js'
+import {autoReader,buildLabel,loopbackOrigin,pilotBase,previewFolder,publicOrigin,sessionVersion} from './pilot.js'
 
 // This entry point is separate from start.js, the service image and private config.
 const usage='Use --pilot only for synthetic local tests.'
@@ -45,7 +45,8 @@ if(!base||!isAbsolute(base)||base.startsWith('\\\\'))throw Error('Local profile 
 const repo=realpathSync(fileURLToPath(new URL('../',import.meta.url)))
 process.umask(0o077)
 // v3: owner-only capture storage (#70) refuses the older DesktopPilot-v2 captures folder.
-const directory=join(base,'FarmKitchen','DesktopPilot-v3')
+// A review build from the live launcher uses DesktopPilot-v3-preview and never touches the real data.
+const directory=join(base,'FarmKitchen',build?.review?previewFolder:'DesktopPilot-v3')
 mkdirSync(directory,{recursive:true,mode:0o700})
 const folder=realpathSync(directory)
 const python=windows?join(base,'HavenCreekWorker','venv','Scripts','python.exe'):'python3'
@@ -59,7 +60,7 @@ const originFile=join(folder,'public-origin.txt')
 // One-time carry-over of the phone address from DesktopPilot-v2. The old folder is only read.
 const legacyOriginFile=join(base,'FarmKitchen','DesktopPilot-v2','public-origin.txt')
 function carryOver(){
-  if(lstatSync(originFile,{throwIfNoEntry:false}))return
+  if(build?.review||lstatSync(originFile,{throwIfNoEntry:false}))return
   const old=lstatSync(legacyOriginFile,{throwIfNoEntry:false})
   if(!old)return
   if(!old.isFile()||old.size>1024)throw Error('The DesktopPilot-v2 public-origin.txt is not a small plain file. Put the phone origin in public-origin.txt in the local profile folder first.')

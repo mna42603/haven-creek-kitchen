@@ -7,8 +7,8 @@ import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFile
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {advance,closeReview,createRunner,desktopArgs,fetchBranch,isRepoOrigin,openReview,parseArgs,
-  pilotPort,portFree,prTarget,Refusal,repoSlug,resolvePR,reviewPath,runLive,visionJoined} from './live-core.mjs'
+import {advance,askConfirm,closeReview,createRunner,desktopArgs,fetchBranch,gitEnv,isRepoOrigin,openReview,parseArgs,pilotPort,plain,
+  portFree,previewFolder,prTarget,Refusal,repoSlug,resolvePR,resolveTool,reviewPath,runLive,seedPreviewOrigin,useGit,visionJoined} from './live-core.mjs'
 
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms))
 const posix=process.platform==='linux'?false:'needs POSIX process groups and /proc'
@@ -16,7 +16,7 @@ if(posix&&process.env.CI)test('live launcher process tests run in CI',()=>assert
 
 function G(cwd,...args){
   const r=spawnSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false',...args],
-    {cwd,encoding:'utf8',env:{...process.env,GIT_TERMINAL_PROMPT:'0'}})
+    {cwd,encoding:'utf8',env:{...Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^GIT_/i.test(k))),GIT_TERMINAL_PROMPT:'0'}})
   if(r.status!==0)throw Error('git '+args.join(' ')+': '+r.stderr)
   return r.stdout.trim()
 }
@@ -28,20 +28,32 @@ function repos(t,files={'README.md':'one\n'}){
   G(root,'init','-q','--bare',origin)
   G(root,'init','-q',seed)
   G(seed,'checkout','-q','-b','pilot')
-  const commit=(message,changes)=>{
+  // push: the ref to update on origin, or null to only commit.
+  const commit=(message,changes,push='refs/heads/pilot')=>{
     for(const [name,body] of Object.entries(changes)){
       mkdirSync(join(seed,name,'..'),{recursive:true})
       writeFileSync(join(seed,name),body)
     }
     G(seed,'add','-A')
     G(seed,'commit','-q','-m',message)
-    G(seed,'push','-q','origin','HEAD:refs/heads/pilot')
+    if(push)G(seed,'push','-q','origin','HEAD:'+push)
     return G(seed,'rev-parse','HEAD')
   }
   G(seed,'remote','add','origin',origin)
   const first=commit('Start',files)
   G(root,'clone','-q','--branch','pilot',origin,clone)
   return {root,origin,seed,clone,commit,first}
+}
+// Like refused(), but a run that starts by mistake is stopped, so a failure never hangs the suite.
+async function refusedLive(p,reason){
+  let live
+  try{live=await p}catch(e){
+    if(reason instanceof RegExp)assert.match(e.message,reason)
+    else{assert.ok(e instanceof Refusal,e.message);assert.equal(e.reason,reason)}
+    return
+  }
+  await live.stop()
+  assert.fail('expected a refusal: '+reason)
 }
 async function refused(p,reason){
   await assert.rejects(p,e=>{assert.ok(e instanceof Refusal,e.message);assert.equal(e.reason,reason);return true})
@@ -58,6 +70,10 @@ test('live launcher options: -PR, -Branch and interval are strict',()=>{
   assert.deepEqual(parseArgs(['-PR','97']),{interval:60,pr:97})
   assert.deepEqual(parseArgs(['--pr=97','--interval=30']),{interval:30,pr:97})
   assert.deepEqual(parseArgs(['-Branch','intake/97-x']),{interval:60,branch:'intake/97-x'})
+  assert.deepEqual(parseArgs(['-PR','97','-AllowDraft']),{interval:60,pr:97,allowDraft:true})
+  assert.deepEqual(parseArgs(['--allow-draft','--pr=97']),{interval:60,pr:97,allowDraft:true})
+  for(const bad of [['-AllowDraft'],['-Branch','x','-AllowDraft'],['-PR','7','-AllowDraft','-AllowDraft'],['-AllowDraft=yes']])
+    assert.throws(()=>parseArgs(bad),undefined,bad.join(' '))
   for(const bad of [['-PR','0'],['-PR','7;calc'],['-PR'],['-PR','1','-PR','2'],['-PR','1','-Branch','x'],
     ['-Branch','../x'],['-Branch','-x'],['-Branch','a b'],['-Branch','x.lock'],['--interval=1'],['--interval=2.5'],['--other']])
     assert.throws(()=>parseArgs(bad),undefined,bad.join(' '))
@@ -72,15 +88,23 @@ test('live launcher options: -PR, -Branch and interval are strict',()=>{
 
 test('watch: fast-forwards only, prints the log, and refuses dirty, wrong-branch and rewritten history',async t=>{
   const r=repos(t)
-  assert.deepEqual(advance(r.clone,fetchBranch(r.clone,'pilot'),{attached:'pilot'}),{result:'current',from:r.first,to:r.first})
+  assert.deepEqual(advance(r.clone,fetchBranch(r.clone,'pilot',r.origin),{attached:'pilot'}),{result:'current',from:r.first,to:r.first})
+  // A local hook in the clone never runs, and GIT_* settings in the environment are ignored.
+  const marker=join(r.root,'hook-ran')
+  writeFileSync(join(r.clone,'.git','hooks','post-merge'),'#!/bin/sh\ntouch "'+marker+'"\n')
+  chmodSync(join(r.clone,'.git','hooks','post-merge'),0o700)
+  process.env.GIT_DIR=join(r.root,'not-a-repo')
+  t.after(()=>{delete process.env.GIT_DIR})
   const second=r.commit('Second change',{'README.md':'two\n'})
   const third=r.commit('Third change',{'family/live.mjs':'// launcher\n'})
-  const up=advance(r.clone,fetchBranch(r.clone,'pilot'),{attached:'pilot'})
+  const up=advance(r.clone,fetchBranch(r.clone,'pilot',r.origin),{attached:'pilot'})
   assert.equal(up.result,'updated')
   assert.equal(up.from,r.first)
   assert.equal(up.to,third)
   assert.match(up.log,/^[0-9a-f]{7,} Third change\n[0-9a-f]{7,} Second change$/)
   assert.equal(up.launcherChanged,true,'a launcher change is reported so Mike restarts the window')
+  assert.equal(existsSync(marker),false,'no hook ran')
+  delete process.env.GIT_DIR
   assert.equal(G(r.clone,'rev-parse','HEAD'),third)
   assert.equal(G(r.clone,'symbolic-ref','--short','HEAD'),'pilot','stays on the branch')
   assert.notEqual(second,third)
@@ -88,13 +112,13 @@ test('watch: fast-forwards only, prints the log, and refuses dirty, wrong-branch
   // Dirty tracked file: refused, nothing moves, the edit is kept.
   const fourth=r.commit('Fourth',{'README.md':'four\n'})
   writeFileSync(join(r.clone,'README.md'),'local edit\n')
-  await refused(async()=>advance(r.clone,fetchBranch(r.clone,'pilot'),{attached:'pilot'}),'dirty')
+  await refused(async()=>advance(r.clone,fetchBranch(r.clone,'pilot',r.origin),{attached:'pilot'}),'dirty')
   assert.equal(G(r.clone,'rev-parse','HEAD'),third)
   assert.equal(readFileSync(join(r.clone,'README.md'),'utf8'),'local edit\n')
   G(r.clone,'checkout','--','README.md')
   // Untracked files (a local note) do not block an update.
   writeFileSync(join(r.clone,'notes.txt'),'mine\n')
-  const ok=advance(r.clone,fetchBranch(r.clone,'pilot'),{attached:'pilot'})
+  const ok=advance(r.clone,fetchBranch(r.clone,'pilot',r.origin),{attached:'pilot'})
   assert.equal(ok.result,'updated')
   assert.equal(ok.launcherChanged,false)
   assert.equal(G(r.clone,'rev-parse','HEAD'),fourth)
@@ -104,7 +128,7 @@ test('watch: fast-forwards only, prints the log, and refuses dirty, wrong-branch
   writeFileSync(join(r.seed,'README.md'),'rewritten\n')
   G(r.seed,'commit','-q','-am','Rewritten')
   G(r.seed,'push','-q','--force','origin','HEAD:refs/heads/pilot')
-  await refused(async()=>advance(r.clone,fetchBranch(r.clone,'pilot'),{attached:'pilot'}),'not-fast-forward')
+  await refused(async()=>advance(r.clone,fetchBranch(r.clone,'pilot',r.origin),{attached:'pilot'}),'not-fast-forward')
   assert.equal(G(r.clone,'rev-parse','HEAD'),fourth)
 
   // Wrong branch: refused.
@@ -112,19 +136,22 @@ test('watch: fast-forwards only, prints the log, and refuses dirty, wrong-branch
   await refused(async()=>advance(r.clone,G(r.clone,'rev-parse','origin/pilot'),{attached:'pilot'}),'wrong-branch')
   assert.equal(G(r.clone,'rev-parse','HEAD'),fourth)
 
-  // Unreachable origin: a plain fetch failure.
+  // Fetches use the given URL, never whatever the "origin" remote was changed to (#97 F7).
   G(r.clone,'remote','set-url','origin',join(r.root,'missing.git'))
-  await refused(async()=>fetchBranch(r.clone,'pilot'),'fetch-failed')
+  assert.equal(fetchBranch(r.clone,'pilot',r.origin),G(r.seed,'rev-parse','HEAD'))
+  // Unreachable URL: a plain fetch failure.
+  await refused(async()=>fetchBranch(r.clone,'pilot',join(r.root,'missing.git')),'fetch-failed')
 })
 
-function pull({sha='a'.repeat(40),head=repoSlug,base=repoSlug,state='open',number=7}={}){
+function pull({sha='a'.repeat(40),head=repoSlug,base=repoSlug,state='open',number=7,draft=false}={}){
   return async path=>{
     assert.equal(path,'/repos/'+repoSlug+'/pulls/7')
-    return {number,state,head:{sha,ref:'intake/7-x',repo:head===null?null:{full_name:head}},base:{repo:{full_name:base}}}
+    return {number,state,draft,title:'Synthetic\u0007 title',user:{login:'synthetic-author'},head:{sha,ref:'intake/7-x',repo:head===null?null:{full_name:head}},base:{repo:{full_name:base}}}
   }
 }
 test('-PR refuses forks, deleted head repos, closed PRs and bad answers from GitHub',async()=>{
-  assert.deepEqual(await resolvePR(7,{getJson:pull()}),{sha:'a'.repeat(40)})
+  assert.deepEqual(await resolvePR(7,{getJson:pull()}),{sha:'a'.repeat(40),title:'Synthetic  title',author:'synthetic-author',draft:false})
+  assert.equal((await resolvePR(7,{getJson:pull({draft:true})})).draft,true)
   await refused(resolvePR(7,{getJson:pull({head:'someone/haven-creek-kitchen'})}),'fork')
   await refused(resolvePR(7,{getJson:pull({head:'MNA42603/haven-creek-kitchen-copy'})}),'fork')
   await refused(resolvePR(7,{getJson:pull({head:null})}),'fork')
@@ -143,9 +170,9 @@ test('-PR pins the commit GitHub reports and refuses a mismatch; the review fold
   G(r.seed,'push','-q','--force','origin','HEAD:refs/heads/pilot')
   G(r.clone,'fetch','-q','origin')
   G(r.clone,'reset','-q','--hard','origin/pilot')
-  assert.equal(await prTarget(r.clone,7,{getJson:pull({sha:head})}),head)
-  await refused(prTarget(r.clone,7,{getJson:pull({sha:r.first})}),'sha-mismatch')
-  await refused(prTarget(r.clone,7,{getJson:pull({sha:head,head:'someone/haven-creek-kitchen'})}),'fork')
+  assert.equal((await prTarget(r.clone,7,{getJson:pull({sha:head}),url:r.origin})).sha,head)
+  await refused(prTarget(r.clone,7,{getJson:pull({sha:r.first}),url:r.origin}),'sha-mismatch')
+  await refused(prTarget(r.clone,7,{getJson:pull({sha:head,head:'someone/haven-creek-kitchen'}),url:r.origin}),'fork')
 
   const review=reviewPath(r.clone)
   assert.equal(review,r.clone+'-review')
@@ -165,7 +192,8 @@ test('-PR pins the commit GitHub reports and refuses a mismatch; the review fold
 })
 
 // A stand-in desktop.mjs for the runner: reports over IPC like the real one.
-const fakeDesktop=String.raw`import {createServer} from 'node:net'
+const fakeDesktop=String.raw`// Stand-in: honours previewFolder like the real one.
+import {createServer} from 'node:net'
 import {spawn} from 'node:child_process'
 import {appendFileSync,readFileSync} from 'node:fs'
 const mode=readFileSync(new URL('./mode.txt',import.meta.url),'utf8').trim()
@@ -198,7 +226,8 @@ async function liveRepo(t){
     for(const run of runs())for(const pid of [run.pid,run.grandchild])try{process.kill(pid,'SIGKILL')}catch{}
     rmSync(logs,{recursive:true,force:true})
   })
-  const r=repos(t,{'family/desktop.mjs':fakeDesktop,'family/mode.txt':'ok\n'})
+  const r=repos(t,{'family/desktop.mjs':fakeDesktop,'family/mode.txt':'ok\n',
+    'family/pilot.js':"export const previewFolder='DesktopPilot-v3-preview'\n"})
   const port=nextPort++
   return {...r,port,log,runs,env:{...process.env,FAKE_LIVE_PORT:String(port),FAKE_LIVE_LOG:log}}
 }
@@ -228,7 +257,7 @@ test('runner restart leaves no orphan processes and frees the port, even when a 
   assert.equal(runner.state,'failed')
 })
 
-const statusKeys={schema:0,updatedAt:0,build:['sha','short','mode','pr','branch','checkout'],
+const statusKeys={schema:0,updatedAt:0,build:['sha','short','mode','pr','branch','checkout','preview'],
   server:['state','since','exitCode'],worker:['state','lastOutcome','lastCheckAt'],
   lastJob:['finishedAt','timingMs','pages','engines'],vision:['joined'],
   update:['lastAttemptAt','result','reason','message','from','to']}
@@ -247,8 +276,11 @@ test('live loop: follows the branch, restarts on update with the log, survives a
   const r=await liveRepo(t)
   const profile=join(r.root,'profile')
   const logs=[],warns=[]
-  const live=await runLive({clone:r.clone,opts:{interval:3600},profile,port:r.port,graceMs:1500,startTimeoutMs:10000,
-    retryMs:0,busyWaitMs:0,env:r.env,log:s=>logs.push(s),warn:s=>warns.push(s)})
+  const titles=[]
+  const live=await runLive({clone:r.clone,opts:{interval:3600},profile,url:r.origin,port:r.port,graceMs:1500,startTimeoutMs:10000,
+    retryMs:0,busyWaitMs:0,env:r.env,log:s=>logs.push(s),warn:s=>warns.push(s),setTitle:s=>titles.push(s),
+    confirm:()=>assert.fail('follow mode never asks')})
+  assert.deepEqual(titles,['Farm Kitchen - Live Pilot (pilot)'])
   t.after(()=>live.stop())
   const statusFile=join(profile,'live-status.json')
   const read=()=>JSON.parse(readFileSync(statusFile,'utf8'))
@@ -314,27 +346,191 @@ test('live loop: follows the branch, restarts on update with the log, survives a
   assert.deepEqual(await gone([last.pid,last.grandchild]),[])
 })
 
-test('live loop -PR runs the pinned head in a review worktree and refuses forks before running anything',{timeout:40000,skip:posix},async t=>{
+function prApi(state){
+  return async path=>{
+    assert.equal(path,'/repos/'+repoSlug+'/pulls/7')
+    return {number:7,state:state.state,draft:state.draft,title:'Synthetic PR title',user:{login:'synthetic-author'},
+      head:{sha:state.sha,ref:'intake/7-x',repo:{full_name:state.head}},base:{repo:{full_name:repoSlug}}}
+  }
+}
+test('live loop -PR: refuses forks, drafts and unconfirmed runs; runs only the confirmed head, with preview data',{timeout:60000,skip:posix},async t=>{
   const r=await liveRepo(t)
   const head=r.commit('PR work',{'README.md':'pr\n'})
   G(r.seed,'push','-q','origin','HEAD:refs/pull/7/head')
   G(r.seed,'reset','-q','--hard',r.first)
   G(r.seed,'push','-q','--force','origin','HEAD:refs/heads/pilot')
-  const base={clone:r.clone,profile:join(r.root,'profile'),port:r.port,graceMs:1500,startTimeoutMs:10000,env:r.env,log:()=>{},warn:()=>{}}
-  await refused(runLive({...base,opts:{pr:7,interval:3600},getJson:pull({sha:head,head:'someone/haven-creek-kitchen'})}),'fork')
-  await refused(runLive({...base,opts:{pr:7,interval:3600},getJson:pull({sha:r.first})}),'sha-mismatch')
+  const profile=join(r.root,previewFolder)
+  const logs=[],warns=[],titles=[],asked=[]
+  const pr={sha:head,state:'open',draft:false,head:repoSlug}
+  const base={clone:r.clone,profile,url:r.origin,port:r.port,graceMs:1500,startTimeoutMs:10000,retryMs:3600000,env:r.env,
+    getJson:prApi(pr),log:s=>logs.push(s),warn:s=>warns.push(s),setTitle:s=>titles.push(s),confirm:async info=>{asked.push(info);return true}}
+  const opts={pr:7,interval:3600}
+  await refusedLive(runLive({...base,profile:join(r.root,'DesktopPilot-v3'),opts}),/DesktopPilot-v3-preview/)
+  pr.head='someone/haven-creek-kitchen'
+  await refusedLive(runLive({...base,opts}),'fork')
+  pr.head=repoSlug
+  await refusedLive(runLive({...base,opts,getJson:pull({sha:r.first})}),'sha-mismatch')
+  pr.draft=true
+  await refusedLive(runLive({...base,opts}),'draft')
+  assert.equal(asked.length,0,'nothing is offered before the fork, SHA and draft checks')
+  pr.draft=false
+  await refusedLive(runLive({...base,opts,confirm:async info=>{asked.push(info);return false}}),'not-confirmed')
+  assert.deepEqual(asked,[{kind:'pr',pr:7,branch:undefined,sha:head,title:'Synthetic PR title',author:'synthetic-author',draft:false}])
   assert.equal(r.runs().length,0,'nothing ran')
-  const live=await runLive({...base,opts:{pr:7,interval:3600},getJson:pull({sha:head})})
+  assert.equal(existsSync(reviewPath(r.clone)),false)
+  assert.deepEqual(titles,[],'no banner before a confirmed run')
+
+  pr.draft=true
+  const live=await runLive({...base,opts:{...opts,allowDraft:true}})
   t.after(()=>live.stop())
   const review=reviewPath(r.clone)
   assert.equal(G(review,'rev-parse','HEAD'),head)
   assert.equal(G(r.clone,'symbolic-ref','--short','HEAD'),'pilot')
-  assert.deepEqual(JSON.parse(r.runs()[0].build),{sha:head,pr:7})
-  const s=live.status
-  assert.deepEqual([s.build.mode,s.build.pr,s.build.checkout,s.server.state],['pr',7,'review-worktree','running'])
+  assert.deepEqual(JSON.parse(r.runs()[0].build),{sha:head,pr:7,review:true},'desktop.mjs gets the review flag and so uses the preview folder')
+  assert.deepEqual(titles,['UNREVIEWED CODE: PR #7 '+head.slice(0,7)])
+  let s=live.status
+  assert.deepEqual([s.build.mode,s.build.pr,s.build.checkout,s.build.preview,s.server.state],['pr',7,'review-worktree',true,'running'])
   checkStatus(s,r.root)
+  assert.ok(existsSync(join(profile,'live-status.json')))
+
+  // A new commit on the PR is announced once and never run without a new confirm.
+  G(r.seed,'checkout','-q',head)
+  const next=r.commit('Pushed while running',{'README.md':'pr2\n'},null)
+  G(r.seed,'push','-q','origin','HEAD:refs/pull/7/head')
+  pr.sha=next
+  await live.check()
+  await live.check()
+  assert.equal(logs.filter(l=>l.startsWith('New commit '+next.slice(0,7)+' by Test on PR #7.')).length,1,logs.join('\n'))
+  assert.equal(r.runs().length,1,'no restart')
+  assert.equal(G(review,'rev-parse','HEAD'),head,'still the confirmed commit')
+  s=live.status
+  assert.deepEqual([s.update.result,s.update.to,s.build.sha,s.server.state],['pending-restart',next.slice(0,7),head,'running'])
+  checkStatus(s,r.root)
+
+  // Rewritten PR history stops the preview.
+  G(r.seed,'checkout','-q',r.first)
+  const rewritten=r.commit('Rewritten',{'README.md':'other\n'},null)
+  G(r.seed,'push','-q','--force','origin','HEAD:refs/pull/7/head')
+  pr.sha=rewritten
+  await live.check()
+  s=live.status
+  assert.deepEqual([s.server.state,s.update.reason],['stopped','not-fast-forward'])
+  assert.ok(warns.some(w=>/PR #7 was rewritten/.test(w)),warns.join('\n'))
+  assert.deepEqual(await gone([r.runs()[0].pid]),[])
+  assert.equal(await portFree(r.port,0),true)
   await live.stop()
   assert.equal(existsSync(review),false,'stopping returns to the branch checkout and removes the review folder')
+
+  // A PR closed while it runs stops the preview too.
+  Object.assign(pr,{sha:head,state:'open',draft:false})
+  G(r.seed,'push','-q','--force','origin',head+':refs/pull/7/head')
+  const again=await runLive({...base,opts})
+  t.after(()=>again.stop())
+  pr.state='closed'
+  await again.check()
+  assert.deepEqual([again.status.server.state,again.status.update.reason],['stopped','closed'])
+  assert.equal(await portFree(r.port,0),true)
+  await again.stop()
+})
+
+test('live loop -Branch: confirm by branch name, preview data, and older code without the preview folder is refused',{timeout:40000,skip:posix},async t=>{
+  const r=await liveRepo(t)
+  r.commit('Feature work',{'README.md':'feature\n'},null)
+  G(r.seed,'push','-q','origin','HEAD:refs/heads/feature')
+  G(r.seed,'checkout','-q','-b','old',r.first)
+  r.commit('Old base',{'family/pilot.js':'// before the preview folder\n'},null)
+  G(r.seed,'push','-q','origin','HEAD:refs/heads/old')
+  const profile=join(r.root,previewFolder)
+  const asked=[],titles=[]
+  const base={clone:r.clone,profile,url:r.origin,port:r.port,graceMs:1500,startTimeoutMs:10000,env:r.env,log:()=>{},warn:()=>{},
+    setTitle:s=>titles.push(s),confirm:async info=>{asked.push(info);return true},getJson:async()=>assert.fail('no API in branch mode')}
+  await refusedLive(runLive({...base,opts:{branch:'old',interval:3600}}),'no-preview-folder')
+  assert.equal(r.runs().length,0,'nothing ran')
+  assert.equal(existsSync(reviewPath(r.clone)),false,'the review folder is removed again')
+  const live=await runLive({...base,opts:{branch:'feature',interval:3600}})
+  t.after(()=>live.stop())
+  const feature=G(r.clone,'rev-parse','refs/remotes/origin/feature')
+  assert.deepEqual(asked[1],{kind:'branch',pr:undefined,branch:'feature',sha:feature,author:'Test',title:'Feature work'})
+  assert.deepEqual(JSON.parse(r.runs()[0].build),{sha:feature,branch:'feature',review:true})
+  assert.deepEqual(titles,['UNREVIEWED CODE: branch feature '+feature.slice(0,7)])
+  assert.equal(G(r.clone,'symbolic-ref','--short','HEAD'),'pilot')
+  await live.stop()
+})
+
+test('the confirm needs the PR number or branch name typed at a console, and shows the details plainly',async()=>{
+  const {PassThrough}=await import('node:stream')
+  const sha='d'.repeat(40)
+  async function ask(answer,info,tty=true){
+    const input=new PassThrough(),output=new PassThrough()
+    input.isTTY=tty
+    let text=''
+    output.on('data',d=>text+=d)
+    const pending=askConfirm(info,{input,output})
+    input.end(answer)
+    return {ok:await pending,text}
+  }
+  const pr={kind:'pr',pr:7,sha,title:plain('Fix \u001b[31mred\u202e text'),author:'synthetic-author',draft:true}
+  const yes=await ask('7\n',pr)
+  assert.equal(yes.ok,true)
+  for(const part of ['UNREVIEWED CODE','PR:      #7  Fix  [31mred  text','Author:  synthetic-author','Draft:   YES','Commit:  '+sha,
+    'will run as your Windows user',previewFolder,'Type the PR number (7)'])assert.ok(yes.text.includes(part),part)
+  assert.doesNotMatch(yes.text,/[\u001b\u202e]/,'no terminal or bidi control characters from GitHub')
+  assert.equal((await ask(' 7 \n',pr)).ok,true)
+  for(const wrong of ['07\n','y\n','yes\n','\n','','8\n'])assert.equal((await ask(wrong,pr)).ok,false,JSON.stringify(wrong))
+  const off=await ask('7\n',pr,false)
+  assert.equal(off.ok,false,'no console, no run')
+  assert.match(off.text,/A person must confirm/)
+  const br={kind:'branch',branch:'intake/97-x',sha,title:'Subject',author:'Test'}
+  assert.equal((await ask('intake/97-x\n',br)).ok,true)
+  assert.equal((await ask('INTAKE/97-x\n',br)).ok,false)
+  assert.equal((await ask('97\n',br)).ok,false)
+})
+
+test('git and node are found by absolute path outside the checkout; git runs with no hooks and no GIT_* settings',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'kitchen-live-tools-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const clone=join(root,'live'),inside=join(clone,'bin'),review=join(root,'live-review'),outside=join(root,'tools')
+  for(const dir of [inside,review,outside]){mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'git'),'#!/bin/sh\n');chmodSync(join(dir,'git'),0o700)}
+  const opts=PATH=>({env:{PATH},platform:'linux',exclude:[clone,review]})
+  assert.equal(resolveTool('git',opts([inside,review,clone,'.','bin','',outside].join(':'))),join(outside,'git'))
+  assert.equal(resolveTool('git',opts([inside,review,'.'].join(':'))),null,'never the checkout, the review folder or a relative entry')
+  assert.equal(resolveTool('git',{...opts(inside),known:[outside]}),join(outside,'git'))
+  assert.equal(resolveTool('git',{env:{Path:'C:\\Tools;relative'},platform:'win32',exclude:['C:\\hck\\live']}),null)
+  assert.throws(()=>useGit('git'),/absolute/)
+  const env=gitEnv({GIT_DIR:'/elsewhere',git_config_global:'/x',GIT_CONFIG_COUNT:'1',PATH:'/usr/bin',HOME:'/h'})
+  assert.deepEqual(Object.keys(env).filter(k=>/^git_/i.test(k)).sort(),['GIT_ASKPASS','GIT_TERMINAL_PROMPT'])
+  assert.equal(env.PATH,'/usr/bin')
+})
+
+test('seeding the preview folder copies only a small phone address file',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'kitchen-live-seed-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const real=join(root,'DesktopPilot-v3'),preview=join(root,previewFolder)
+  assert.equal(seedPreviewOrigin(real,preview),false)
+  mkdirSync(real)
+  writeFileSync(join(real,'public-origin.txt'),'https://pilot.example.invalid:8449\n')
+  writeFileSync(join(real,'pilot.sqlite'),'real data')
+  assert.equal(seedPreviewOrigin(real,preview),true)
+  assert.equal(readFileSync(join(preview,'public-origin.txt'),'utf8'),'https://pilot.example.invalid:8449\n')
+  assert.equal(existsSync(join(preview,'pilot.sqlite')),false,'nothing else is copied')
+  writeFileSync(join(real,'public-origin.txt'),'x'.repeat(2000))
+  assert.equal(seedPreviewOrigin(real,join(root,'other')),false)
+})
+
+test('setup and start scripts: fast-forward only, absolute git and node, no tool from the checkout (static checks; not run on Windows)',()=>{
+  const ps=readFileSync(new URL('../Setup-Farm-Kitchen-Live.ps1',import.meta.url),'utf8')
+  assert.doesNotMatch(ps,/checkout\s+(--quiet\s+)?-B\b/,'no checkout -B')
+  assert.doesNotMatch(ps,/reset\s+--hard|clean\s+-|checkout\s+-f|--force\b/i)
+  assert.match(ps,/merge-base --is-ancestor HEAD \$target/)
+  assert.match(ps,/merge --ff-only --quiet \$target/)
+  assert.match(ps,/function Invoke-Git \{ & \$gitExe -c "core\.hooksPath=\$noHooks"/)
+  assert.doesNotMatch(ps,/(^|[\s(&])git(\.exe)?\s+(-C|clone|fetch)/im,'every git call goes through Invoke-Git and the absolute path')
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  assert.ok(!/runtime\\node\.exe/i.test(cmd),'no node.exe from the checkout')
+  assert.ok(cmd.indexOf('where $PATH:node.exe')>=0&&cmd.indexOf('where $PATH:node.exe')<cmd.indexOf('cd /d'),'node resolved before entering the checkout')
+  assert.match(cmd,/^"%NODE%" "%~dp0family\\live\.mjs" %\* & pause & exit \/b\r?$/m)
+  const attributes=readFileSync(new URL('../.gitattributes',import.meta.url),'utf8')
+  for(const rule of ['*.cmd text eol=crlf','*.ps1 text eol=crlf','* text=auto eol=lf'])assert.ok(attributes.includes(rule),rule)
 })
 
 test('vision counts as joined only when a vision engine ran without failing',()=>{
@@ -399,3 +595,31 @@ test('if the launcher itself dies, the desktop pilot stops too and frees the por
   assert.equal(await portFree(pilotPort,5000),true)
 })
 
+
+test('a review build of the real desktop pilot keeps its data in DesktopPilot-v3-preview and never touches DesktopPilot-v3',{timeout:30000,skip:posix},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-live-preview-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const share=join(dir,'.local','share','FarmKitchen')
+  // A phone address only in the older v2 folder must not be carried into a preview either.
+  mkdirSync(join(share,'DesktopPilot-v2'),{recursive:true})
+  writeFileSync(join(share,'DesktopPilot-v2','public-origin.txt'),'https://pilot.example.invalid:8449\n')
+  const env={...process.env,HOME:dir,LOCALAPPDATA:dir,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',
+    KITCHEN_LIVE_BUILD:JSON.stringify({sha:'c'.repeat(40),pr:5,review:true})}
+  delete env.KITCHEN_PILOT_ORIGIN
+  const repo=fileURLToPath(new URL('..',import.meta.url))
+  const runner=createRunner({graceMs:4000})
+  t.after(()=>runner.stop())
+  assert.deepEqual(await runner.start(repo,env,{timeoutMs:15000,args:['--pilot']}),{ok:true})
+  assert.ok(existsSync(join(share,previewFolder,'pilot.sqlite')),'preview database')
+  assert.equal(existsSync(join(share,'DesktopPilot-v3')),false,'the real folder is not created or read')
+  assert.equal(await runner.stop(),true)
+  // With --origin-file a preview reads only its own folder: no v2 carry-over, so it refuses to start.
+  const errors=[]
+  const strict=createRunner({graceMs:4000,onEvent:m=>errors.push(m)})
+  t.after(()=>strict.stop())
+  const r=await strict.start(repo,env,{timeoutMs:15000,args:['--pilot','--origin-file']})
+  assert.equal(r.ok,false)
+  assert.match(strict.lastError,/public-origin\.txt/)
+  assert.equal(existsSync(join(share,previewFolder,'public-origin.txt')),false)
+  assert.equal(existsSync(join(share,'DesktopPilot-v3')),false)
+})

@@ -6,10 +6,10 @@ window.FamilyKitchen=(()=>{
   function showBuild(){
     const b=user.build
     if(!b||typeof b.sha!=='string')return
-    const text='Build '+b.sha+(b.pr?' · PR #'+b.pr:b.branch?' · '+b.branch:'')
+    const text=(b.review?'Review build (unreviewed) ':'Build ')+b.sha+(b.pr?' · PR #'+b.pr:b.branch?' · '+b.branch:'')
     for(const host of document.querySelectorAll('.nav-more-panel, footer')){
       const tag=el('small',text)
-      tag.className='build-tag'
+      tag.className=b.review?'build-tag review-build':'build-tag'
       tag.dataset.build=b.sha
       host.append(tag)
     }
