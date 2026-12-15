@@ -75,6 +75,24 @@ class MockJobServer:
                     # recorded above, so just drop the unsent response (#54).
                     self.close_connection = True
 
+            def _drain_request_body(self):
+                # Read the whole request body before any response is sent, on every
+                # path including auth failures. Closing with unread request data makes
+                # Windows reset the connection, and the client then sees
+                # ConnectionAbortedError (WinError 10053) instead of the 401 (#54).
+                try:
+                    n = int(self.headers.get("Content-Length", 0) or 0)
+                except ValueError:
+                    n = 0
+                chunks = []
+                while n > 0:
+                    chunk = self.rfile.read(min(n, 65536))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    n -= len(chunk)
+                self._request_body = b"".join(chunks)
+
             def _auth(self):
                 h = self.headers.get("Authorization", "")
                 server.auth_headers.append(h)
@@ -84,10 +102,10 @@ class MockJobServer:
                 return True
 
             def _body(self):
-                n = int(self.headers.get("Content-Length", 0))
-                return json.loads(self.rfile.read(n) or b"{}")
+                return json.loads(self._request_body or b"{}")
 
             def do_POST(self):
+                self._drain_request_body()
                 if not self._auth():
                     return
                 with server._lock:
@@ -128,6 +146,7 @@ class MockJobServer:
                 self._send(404)
 
             def do_GET(self):
+                self._drain_request_body()
                 if not self._auth():
                     return
                 parts = self.path.strip("/").split("/")
