@@ -90,15 +90,30 @@ def test_undrained_request_body_aborts_the_client_read_and_is_not_auth(rst):
     assert srv.read[1] < srv.read[0]
 
 
-@pytest.mark.parametrize("rst", [False, True])
-def test_drained_request_body_lets_the_client_see_the_401(rst):
-    srv = RawServer(drain=True, rst=rst)
+def test_drained_request_body_lets_the_client_see_the_401():
+    """Graceful close after draining: the 401 reaches the client.
+
+    Not combined with SO_LINGER 0: an RST close can discard a response the client has
+    not read yet, even when the request body was drained (seen on Windows CI), so a
+    forced RST does not say anything about draining.
+    """
+    srv = RawServer(drain=True, rst=False)
     try:
         outcome = _lease_outcome(srv.url, BIG)
     finally:
         srv.close()
     assert outcome == "AuthError"
     assert srv.read == (srv.read[0], srv.read[0])
+
+
+def test_forced_rst_after_drain_is_never_success():
+    """Whatever a forced RST does to the response, it must not look like a successful lease."""
+    srv = RawServer(drain=True, rst=True)
+    try:
+        outcome = _lease_outcome(srv.url, BIG)
+    finally:
+        srv.close()
+    assert outcome != "success", outcome
 
 
 def test_mock_drains_large_body_before_401_on_bad_token():
