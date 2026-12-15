@@ -28,15 +28,33 @@ def is_loopback_host(host: str) -> bool:
         return False
 
 
-def normalize_ip(host: str) -> str:
-    """Canonical IP text so pinned addresses compare equal (::ffff:127.0.0.1 == 127.0.0.1)."""
+def normalize_ip(host: str, scope_id: int | None = None) -> str:
+    """Canonical IP text so pinned addresses compare equal (::ffff:127.0.0.1 == 127.0.0.1).
+
+    Link-local IPv6 addresses keep their scope (zone) id, so fe80::1%1 and fe80::1%2
+    are different addresses (#58 N6). The scope comes from a "%zone" suffix or from
+    the sockaddr scope_id. Other addresses ignore any zone.
+    """
+    bare = host.strip("[]")
+    addr, _, zone = bare.partition("%")
     try:
-        ip = ipaddress.ip_address(host.strip("[]").split("%", 1)[0])
+        ip = ipaddress.ip_address(addr)
     except ValueError:
         return host
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
-    return str(ip)
+    text = str(ip)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.is_link_local:
+        scope = zone or (str(scope_id) if scope_id else "")
+        if scope:
+            text += "%" + scope
+    return text
+
+
+def _addr_scope(address) -> int | None:
+    if isinstance(address, tuple) and len(address) >= 4 and isinstance(address[3], int):
+        return address[3]
+    return None
 
 
 def _is_ip_literal(host: str) -> bool:
@@ -60,16 +78,19 @@ def _addr_host(address) -> str | None:
 
 
 @contextlib.contextmanager
-def loopback_only(extra_hosts: tuple[str, ...] = (), extra_ips: frozenset | set = frozenset(),
-                  extra_endpoints: frozenset | set | None = None):
+def loopback_only(extra_ips: frozenset | set = frozenset(),
+                  extra_endpoints: frozenset | set | None = None, **unsupported):
     """Allow loopback, pinned IP addresses in extra_ips, and pinned (ip, port) pairs in extra_endpoints.
 
     Only IP addresses are ever allowed by name-independent checks: a connect() target
     that is not an IP literal (a host name) is refused, because the C layer would
     resolve it after this check and skip the pin (#58 N1). AF_UNIX paths are local.
-    extra_hosts is kept for call compatibility but names in it are not allowed.
+    The old extra_hosts argument is no longer accepted: names in it were ignored, so
+    passing it now raises TypeError instead of silently allowing nothing (#58 N10).
     When extra_endpoints is given, a pinned address is allowed only on those ports (#58 N3).
     """
+    if unsupported:
+        raise TypeError("loopback_only() got unsupported argument(s): " + ", ".join(sorted(unsupported)))
     allowed_ips = {normalize_ip(ip) for ip in extra_ips}
     allowed_endpoints = None if extra_endpoints is None else {
         (normalize_ip(ip), int(port)) for ip, port in extra_endpoints}
@@ -85,7 +106,7 @@ def loopback_only(extra_hosts: tuple[str, ...] = (), extra_ips: frozenset | set 
                 raise NetworkBlocked("blocked outbound connection to a non-IP address")
             if is_loopback_host(host):
                 return
-            ip = normalize_ip(host)
+            ip = normalize_ip(host, _addr_scope(address))
             if allowed_endpoints is not None:
                 if (ip, _addr_port(address)) in allowed_endpoints:
                     return

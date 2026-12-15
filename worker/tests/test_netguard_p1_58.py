@@ -31,7 +31,7 @@ def _outcome(target, **guard):
 # ---------------------------------------------------------------- N1
 @pytest.mark.parametrize("name", [NAMED, "localhost", "localhost."])
 def test_guard_refuses_connect_by_name_even_if_listed(name):
-    assert _outcome((name, 9), extra_hosts=(name,), extra_ips=frozenset({"127.0.0.1"})) == "blocked"
+    assert _outcome((name, 9), extra_ips=frozenset({"127.0.0.1"})) == "blocked"
 
 
 def test_guard_still_allows_ip_literals():

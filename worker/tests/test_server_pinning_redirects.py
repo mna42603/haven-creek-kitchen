@@ -111,14 +111,14 @@ def test_named_host_connection_allowed_only_at_pinned_address(monkeypatch):
     pinned = JobClient("https://" + NAMED, TOKEN).pinned_ips
     assert pinned == frozenset({"192.0.2.10"})
     # without the pinned address the named host's connection is blocked (the #41 bug)
-    assert _guard_outcome(NAMED, 443, extra_hosts=(NAMED,)) == "blocked"
+    assert _guard_outcome(NAMED, 443) == "blocked"
     # with the pinned address the guard lets it through
-    assert _guard_outcome(NAMED, 443, extra_hosts=(NAMED,), extra_ips=pinned) == "allowed"
+    assert _guard_outcome(NAMED, 443, extra_ips=pinned) == "allowed"
     # an address the name did not resolve to at startup is still refused
-    assert _guard_outcome("192.0.2.11", 443, extra_hosts=(NAMED,), extra_ips=pinned) == "blocked"
+    assert _guard_outcome("192.0.2.11", 443, extra_ips=pinned) == "blocked"
     # DNS changes after startup: the name now points elsewhere and is refused
     mapping[NAMED] = "192.0.2.11"
-    assert _guard_outcome(NAMED, 443, extra_hosts=(NAMED,), extra_ips=pinned) == "blocked"
+    assert _guard_outcome(NAMED, 443, extra_ips=pinned) == "blocked"
 
 
 def test_pinned_addresses_do_not_open_other_hosts():

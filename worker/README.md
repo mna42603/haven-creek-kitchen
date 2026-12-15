@@ -42,8 +42,17 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 | `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
 | `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
 | `HCK_STATE_DIR` | Journal folder (default `%LOCALAPPDATA%\HavenCreekWorker\worker-state` on Windows, `~/.local/state/HavenCreekWorker/worker-state` elsewhere; git-ignored). |
+| `HCK_ALLOW_PUBLIC_SERVER` | Set to `1` to allow a named server that resolves to a public address. By default the worker refuses to start if the configured server resolves outside loopback, private and link-local ranges (#58 N4). |
+| `HCK_FAILURE_WARN_AFTER` | Consecutive server failures before an extra warning is logged. Default `5`. Invalid values use the default. |
 
 `python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls with backoff (15 s doubling to 5 min, jittered) and stops on 401/403.
+
+## Server address pinning
+
+- A named `HCK_SERVER_URL` host is resolved once at startup, and the worker only connects to those addresses on the configured port. The pinned addresses are logged once at startup.
+- The server needs a fixed address. If its address changes, the worker refuses the new address (`NetworkBlocked`) and keeps backing off. Restart the worker to pin the new address (#58 N7).
+- Link-local IPv6 addresses are pinned with their interface scope.
+- Transport errors are logged by exception class only, for example `URLError/ConnectionResetError`. Messages, URLs and tokens are never logged.
 
 ## Safety rules enforced in code
 
