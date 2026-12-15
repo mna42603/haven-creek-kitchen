@@ -26,3 +26,16 @@ jobs:
           done
           node planner-audit.cjs > /tmp/kitchen-planner-audit.json
           node --test family/test.js family/staging.test.js
+      - name: Test private reviews and installed family features in Chromium
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/kitchen-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          export NODE_PATH="$RUNNER_TEMP/kitchen-browser/node_modules"
+          export CHROME_PATH="$(command -v google-chrome)"
+          test -x "$CHROME_PATH"
+          node -e "require('playwright-core')"
+          node --test family/reviews/*.test.js
+          if test -f capture-browser.test.cjs; then
+            node --test capture-browser.test.cjs capture-documents.test.cjs capture-quality.test.cjs
+          fi
+          if test -f publication.test.cjs; then node --test publication.test.cjs; fi
