@@ -99,7 +99,17 @@ class DerivedStore:
         # (a drive-relative name such as "C:x" escapes the root on Windows).
         if not _is_within(target, self.root) or target.resolve().parent != self.root.resolve():
             raise ValueError("invalid derived name")
-        target.write_bytes(data)
+        # Write a fresh temp file and rename it over the name. os.replace swaps the
+        # directory entry, so a hardlink planted at the name is replaced instead of
+        # writing through it into the outside file it shares (#81 P2-4).
+        fd, tmp = tempfile.mkstemp(dir=self.root, prefix=".derived-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp, target)
+        finally:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
         return target
 
 
@@ -108,19 +118,24 @@ def _is_link_or_junction(path) -> bool:
 
     os.path.islink() is False for NTFS junctions, but os.chmod follows a junction and
     would change the target directory outside the temp tree (#62 N2). os.path.isjunction
-    exists on Python 3.12+. Without it, a Windows reparse point that is a directory is
-    treated as a junction, which fails closed: cleanup leaves it instead of chmod.
+    exists on Python 3.12+ and detects mount-point junctions. On Windows, any directory
+    with the reparse-point attribute is also treated as a link, so other reparse tags
+    fail closed too: cleanup leaves them instead of chmod (#81 P2-3). If a check errors,
+    the path is treated as a link.
     """
     if os.path.islink(path):
         return True
     isjunction = getattr(os.path, "isjunction", None)
     if isjunction is not None:
         try:
-            return bool(isjunction(path))
+            if isjunction(path):
+                return True
         except (OSError, ValueError):
             return True
     if os.name != "nt":
         return False
+    # On Windows also treat any other directory reparse point (not only mount-point
+    # junctions) as a link, so cleanup fails closed for every reparse tag (#81 P2-3).
     try:
         st = os.lstat(path)
     except OSError:
