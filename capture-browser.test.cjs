@@ -486,3 +486,122 @@ test('reader results show as suggestions and fill the draft only after confirm',
  assert.deepEqual(errors,[]);
  await fits(page);
 });
+
+// Reading progress and the page-level retake message on the phone review screen (#92).
+test('reader progress shows queued, reading and done, and a retake page shows one plain message',{
+ skip:!chromium?'requires playwright-core':!require('node:fs').existsSync(join(__dirname,'family/captures/store.js'))&&'requires #21'
+},async t=>{
+ const {kitchen}=await import('./family/server.js');
+ const {mkdtemp,rm,readFile}=require('node:fs/promises');
+ const root=await mkdtemp(join(require('node:os').tmpdir(),'kitchen-retake-'));
+ const reserve=createServer();
+ reserve.listen(0,'127.0.0.1');
+ await once(reserve,'listening');
+ const {port}=reserve.address();
+ await new Promise(resolve=>reserve.close(resolve));
+ const origin='http://127.0.0.1:'+port;
+ const workerToken='synthetic-'.repeat(4);
+ let pin,time=0;
+ const email='cook@example.invalid';
+ const app=kitchen({origin,database:join(root,'db'),captureDirectory:join(root,'originals'),workerToken,
+  now:()=>time,send:(_,code)=>{pin=code;},users:[{id:'test',name:'Test',email}],
+  groups:[{id:'demo',name:'Demo',members:['test']}]});
+ app.listen(port,'127.0.0.1');
+ await once(app,'listening');
+ let browser;
+ t.after(async()=>{
+  await browser?.close();
+  await new Promise(resolve=>{app.close(resolve);app.closeAllConnections();});
+  await rm(root,{recursive:true,force:true});
+ });
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ time+=61000;
+ // Phone portrait.
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const page=await context.newPage();
+ page.setDefaultTimeout(15000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const request=context.request;
+ for(const [path,data] of [['/pin',{email}],['/verify',{email}]]){
+  if(path==='/verify')data.code=pin;
+  const r=await request.post(origin+path,{data,headers:{Origin:origin}});
+  assert.ok(r.ok(),path+' '+r.status());
+ }
+ const worker=async(path,body)=>request.post(origin+'/internal/jobs/'+path,{data:body,headers:{Authorization:'Bearer '+workerToken}});
+ const recorded=JSON.parse(await readFile(join(__dirname,'family/fixtures/worker-result.json'),'utf8'));
+ const image=await readFile(join(__dirname,'worker/fixtures/shadowed_page.jpg'));
+
+ await page.goto(origin+'/scan.html');
+ await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+ await page.setInputFiles('#camera',{name:'shadowed_page.jpg',mimeType:'image/jpeg',buffer:image});
+ await items(page).first().waitFor();
+ await page.click('#read-later');
+ await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
+ const progress=page.locator('#reader-progress');
+ await progress.waitFor();
+ assert.match(await progress.textContent(),/^Queued for the reader/);
+ assert.equal(await page.locator('#reader-suggestions-list').isVisible(),false,'no lines while queued');
+
+ const lease=await (await worker('lease',{pipelines:['v1']})).json();
+ const id=(await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list())[0].id));
+ await page.locator('#sync-status').filter({hasText:'Reading'}).waitFor();
+ assert.match(await progress.textContent(),/^Reading now/);
+
+ // A page-level retake, as the worker reports it: status retake, reason shadow,unreadable.
+ const payload=structuredClone(recorded);
+ const pageId=lease.pages[0].id;
+ payload.hashes=lease.pages.map(p=>p.sha256);
+ payload.pages=[{pageId,status:'retake',reason:'shadow,unreadable'}];
+ for(const e of payload.evidence){
+  e.pageId=pageId;e.raw=null;e.abstain=true;e.uncertain=true;e.reason='no_engine_reading';
+ }
+ payload.version=lease.version;
+ const posted=await worker(lease.id+'/result',{lease:lease.lease,...payload});
+ assert.equal(posted.status(),200,await posted.text());
+
+ await page.locator('#sync-status').filter({hasText:'Needs review'}).waitFor();
+ const message=page.locator('#reader-retake-message');
+ await message.waitFor();
+ assert.equal(await progress.isVisible(),false,'progress hides once the read is done');
+ assert.equal(await message.textContent(),'This photo needs a retake: shadow on the page, and the reader could not read most of the lines. Take the photo again in even light, with the page flat and the writing in focus.');
+ assert.equal(await page.locator('#reader-retake-action').isVisible(),true);
+ const details=page.locator('#reader-lines-details');
+ assert.equal(await details.evaluate(d=>d.open),false,'per-line list is collapsed on a retake');
+ assert.equal(await page.locator('#reader-suggestions-list .reader-line').first().isVisible(),false);
+ assert.match(await details.locator('summary').textContent(),/^Details: reader lines \(7\)$/);
+ await fits(page);
+
+ // Details opens the unchanged per-line list.
+ await details.locator('summary').click();
+ assert.equal(await page.locator('#reader-suggestions-list .reader-line').count(),7);
+ assert.equal(await page.locator('#reader-suggestions-list .reader-line').first().isVisible(),true);
+
+ // Retake opens the camera picker for that page and replaces it.
+ const chooser=page.waitForEvent('filechooser');
+ await page.click('#reader-retake-action');
+ const fc=await chooser;
+ const clean=await readFile(join(__dirname,'worker/fixtures/clean_print.jpg'));
+ await fc.setFiles({name:'clean_print.jpg',mimeType:'image/jpeg',buffer:clean});
+ await page.locator('#progress').filter({hasText:'Retake attached'}).waitFor();
+ assert.equal(await items(page).count(),1);
+
+ // Reopening a draft that is still queued shows the queued progress.
+ await page.goto(origin+'/scan.html');
+ await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+ await page.setInputFiles('#camera',{name:'shadowed_page.jpg',mimeType:'image/jpeg',buffer:image});
+ await items(page).first().waitFor();
+ await page.click('#read-later');
+ await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
+ await page.reload();
+ await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+ await page.click('#resume');
+ await page.locator('#drafts option').first().waitFor({state:'attached'});
+ const queuedId=await page.locator('#drafts option').first().getAttribute('value');
+ await page.selectOption('#drafts',queuedId);
+ page.on('dialog',d=>d.accept());
+ await page.click('#open-draft');
+ await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
+ await progress.waitFor();
+ assert.deepEqual(errors,[]);
+});
