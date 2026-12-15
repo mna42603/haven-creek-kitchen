@@ -4,6 +4,14 @@ For the [desktop pilot](../../AGENTS.md), keep one Node 24 process, SQLite, priv
 
 Both features default off. Set **captureDirectory** to an absolute, private local directory outside the site and keep the database outside the site too. To enable worker routes, configure the same dedicated **workerToken** on both ends, generated from at least 32 random bytes. Remove or rotate it and restart to revoke access. Keep host, port and lease checks enabled. Never log bodies, credentials, filenames or lease headers. Uploads are buffered up to 12 MiB each and signature checked only. Keep real family data out until Windows permissions, junction safety (#62), cleanup, capacity and restore have been independently verified.
 
+## Private switches and request limits
+
+Set `enableReviews: true` in private service settings to activate installed review routes. Publication additionally requires `enablePublication: true`. Both default off. The explicit desktop demo enables both for synthetic data. An owner can deliberately grant a named, active relative in a different household access to this scan, including its originals. A read grant by itself never allows decisions. An explicit assignment is required to answer questions. Household membership never grants access to another household's plan.
+
+Each signed-in session and the dedicated worker have separate limits of four concurrent intake requests and 120 requests per minute. Retry a 429 after the window resets. Max lease lifetime is 30 minutes per attempt, including renewals. Existing leases from older builds cannot be extended. An unavailable committed original returns 503. A missing or unauthorized capture returns 404.
+
+Only recognized result fields are stored. Maximum 4,096 evidence items, 500 characters per reading, five alternatives of 500 characters each, 16 engines and the existing 3 MiB request cap. Raw text and alternatives are data and must always be rendered as text.
+
 ## Capture
 
 Same-origin family session required. Send Origin and X-Kitchen-Guard (from the signed-in page) on every write. Use application/json (3 MiB limit) except on PUT. All routes are private and no-store. No capture writes to the legacy /draft endpoint.

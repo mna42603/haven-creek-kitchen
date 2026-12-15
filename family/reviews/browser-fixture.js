@@ -23,7 +23,7 @@ export async function browsers(t) {
   const origin='http://127.0.0.1:'+port
   const inbox=new Map()
   const users=['cook','guest','other'].map(id=>({id,name:id,email:id+'@example.invalid'}))
-  const app=kitchen({origin,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
+  const app=kitchen({enableReviews:true,enablePublication:true,origin,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
     send:(email,pin)=>inbox.set(email,pin),users,groups:[
       {id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}]})
   app.listen(port,'127.0.0.1')

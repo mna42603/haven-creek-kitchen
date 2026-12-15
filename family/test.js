@@ -29,7 +29,7 @@ async function fixture(t,database=':memory:',captureDirectory,workerToken){
           type:res.headers['content-type'],cache:res.headers['cache-control']}))
       })
       req.on('error',reject)
-      req.end(Buffer.isBuffer(body)?body:JSON.stringify(body))
+      req.end(method==='GET'?undefined:Buffer.isBuffer(body)?body:JSON.stringify(body))
     })
   }
   async function login(id){
@@ -291,8 +291,94 @@ async function jobFixture(t){
     {Authorization:'Bearer '+workerToken,...headers})
   const lease=()=>worker('lease',{pipelines:['v1']})
   const restart=async()=>{await stop();f=await start();return f}
-  return {...f,ok,worker,lease,restart}
+  return {...f,ok,worker,lease,restart,root}
 }
+
+test('claim once and stop heartbeats at the absolute lease deadline',async t=>{
+  const {ok,lease,worker,tick}=await queuedCapture(t)
+  const claims=await Promise.all([lease(),lease(),lease(),lease()])
+  assert.deepEqual(claims.map(r=>r.status).sort(),[200,204,204,204])
+  const job=ok(claims.find(r=>r.status===200))
+  const beat=()=>worker(job.id+'/heartbeat',{lease:job.lease})
+  let renewal
+  for(let i=0;i<7;i++){
+    tick(4*60000)
+    renewal=ok(await beat())
+  }
+  assert.equal(renewal.expires,30*60000)
+  assert.equal(renewal.ttlMs,2*60000)
+  tick(2*60000)
+  assert.equal((await beat()).status,409)
+  assert.equal((await lease()).status,204)
+  tick(30000)
+  assert.equal(ok(await lease()).attempt,2)
+})
+
+test('untrusted result keys are discarded and evidence fields have limits',async t=>{
+  const {ok,lease,result,read}=await queuedCapture(t)
+  const job=ok(await lease())
+  const line={pageId:'a',box:[0,0,1,1],engine:'synthetic',uncertain:false,reason:null,raw:'oats',alternatives:[]}
+  for(const invalid of [{raw:'a'.repeat(501)},{reason:'b'.repeat(129)},{confidence:2},{alternatives:Array(6).fill('x')}])
+    assert.equal((await result(job,{evidence:[{...line,...invalid}]})).status,400)
+  assert.equal((await result(job,{evidence:Array(4097).fill(line)})).status,400)
+  ok(await result(job,{ignored:'PRIVATE',evidence:[{...line,hidden:'PRIVATE'}],
+    pages:[{pageId:'a',status:'ok',extra:'PRIVATE'}],engines:[{name:'test',version:'1',extra:'PRIVATE'}]}))
+  const saved=(await read()).job.result
+  assert.deepEqual(saved.evidence,[line])
+  assert.doesNotMatch(JSON.stringify(saved),/PRIVATE/)
+})
+
+test('missing committed originals fail integrity checks and optional modules default off',async t=>{
+  const {login,ok,root,worker,lease}=await jobFixture(t)
+  const owner=await login('one')
+  const boot=await owner.boot()
+  assert.equal(boot.reviews,false)
+  assert.equal(boot.publications,false)
+  const path='/api/captures/'+ok(await owner.api('POST','/api/captures',{})).id
+  const source=ok(await owner.api('PUT',path+'/sources/front',Buffer.from('sample'),'text/plain'))
+  ok(await owner.api('PATCH',path,{version:1,pages:[{id:'p',sourceId:source.id}]}))
+  ok(await owner.api('POST',path+'/submit',{version:2}))
+  const job=ok(await lease())
+  const {unlinkSync}=await import('node:fs')
+  unlinkSync(root+'/originals/'+source.id)
+  assert.equal((await owner.get(path+'/sources/'+source.id)).status,503)
+  assert.equal((await worker(job.id+'/sources/'+source.id,null,{'X-Lease':job.lease})).status,503)
+})
+
+test('rate limit is scoped to the authenticated actor and resets',async t=>{
+  const {login,lease,tick}=await jobFixture(t)
+  const owner=await login('one'),other=await login('two')
+  for(let i=0;i<120;i++)assert.equal((await owner.get('/api/captures')).status,200)
+  assert.equal((await owner.get('/api/captures')).status,429)
+  assert.equal((await other.get('/api/captures')).status,200)
+  assert.equal((await lease()).status,204)
+  tick(60000)
+  assert.equal((await owner.get('/api/captures')).status,200)
+})
+
+test('concurrent worker uploads are bounded before body buffering',async t=>{
+  const {request}=await import('node:http')
+  const {app,lease}=await jobFixture(t)
+  const held=[]
+  try{
+    for(let i=0;i<4;i++){
+      const entered=once(app,'request')
+      const req=request({hostname:'127.0.0.1',port:app.address().port,path:'/internal/jobs/lease',method:'POST',
+        headers:{Host:'kitchen.example.invalid',Authorization:'Bearer '+'synthetic-'.repeat(4),'Content-Type':'application/json'}})
+      req.on('error',()=>{})
+      req.write('{')
+      held.push(req)
+      await entered
+    }
+    assert.equal((await lease()).status,429)
+  }finally{
+    await Promise.all(held.map(req=>new Promise(resolve=>{
+      req.on('response',r=>{r.on('end',resolve);r.resume()})
+      req.end('}')
+    })))
+  }
+  assert.equal((await lease()).status,204)
+})
 
 test('worker rejection drains the request before sending 401 or 403',async t=>{
   const {app,worker}=await jobFixture(t)

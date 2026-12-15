@@ -1,15 +1,12 @@
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
-import {existsSync, readFileSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
 import {extname} from 'node:path'
 import {captureStore} from './captures/store.js'
 
-// Independently shipped pilot modules. A missing module leaves its routes off.
-const reviewModule=new URL('./reviews/index.js',import.meta.url)
-const publicationModule=new URL('./reviews/publication.js',import.meta.url)
-const reviewFactory=existsSync(reviewModule) && (await import(reviewModule)).reviewService
-const publicationFactory=existsSync(publicationModule) && (await import(publicationModule)).publicationService
+const require=createRequire(import.meta.url)
 
 const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
@@ -31,7 +28,7 @@ function validPlan(data){
 }
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,enableReviews=false,enablePublication=false}) {
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   const byId = new Map(users.map(u=>[u.id,u]))
@@ -86,8 +83,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   refresh()
   const captures=captureDirectory && captureStore(db,captureDirectory,now)
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
-  const reviews=captures && reviewFactory && reviewFactory(db,now)
-  const publications=reviews && publicationFactory && publicationFactory(db,now,reviews)
+  const reviews=captures && enableReviews===true && require('./reviews/index.js').reviewService(db,now)
+  const publications=reviews && enablePublication===true && require('./reviews/publication.js').publicationService(db,now,reviews)
   function manage(path,user,space,b,reply){
     const create=path==='/households'
     if(create?!user.admin:!user.owner)return reply(403)
@@ -120,6 +117,18 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(!entry) limits.set(key,entry={until:now()+duration,count:0})
     return ++entry.count>max
   }
+  const inflight=new Map()
+  function admit(bucket,res){
+    const count=inflight.get(bucket)||0
+    if(count>=4 || limit('intake:'+bucket,120,minute))return false
+    inflight.set(bucket,count+1)
+    res.once('close',()=>{
+      const left=inflight.get(bucket)-1
+      if(left)inflight.set(bucket,left)
+      else inflight.delete(bucket)
+    })
+    return true
+  }
   function drafts(){
     return sql('SELECT * FROM drafts').all().map(row=>{
       const a=JSON.parse(row.data)
@@ -138,7 +147,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const worker=recognition && path.startsWith('/internal/jobs/')
     // An early response can reset a Windows client still sending its POST (#54).
     // Discard rejected worker bodies without buffering or parsing unauthenticated JSON.
-    async function rejectWorker(status){
+    async function discardAndReply(status){
       let size=0
       for await(const part of req.iterator({destroyOnReturn:false})){
         size+=part.length
@@ -146,7 +155,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }
       return reply(status)
     }
-    if(req.headers.host!==new URL(origin).host)return worker?rejectWorker(403):reply(403)
+    if(req.headers.host!==new URL(origin).host)return worker?discardAndReply(403):reply(403)
     if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
@@ -157,8 +166,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
       const session=sessions.get(key)
       if(worker){
-        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return rejectWorker(401)
+        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return discardAndReply(401)
       }else if(!session)return reply(401)
+      if(!admit(worker?'reader':key,res))return discardAndReply(429)
       if(req.method!=='GET'){
         if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
         const raw=req.method==='PUT'
@@ -176,7 +186,10 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
           if(!b || typeof b!=='object' || Array.isArray(b))return reply(400)
         }
       }
-      if(worker)return captures.worker(req.method,path,b,req.headers,reply)
+      if(worker){
+        try{return captures.worker(req.method,path,b,req.headers,reply)}
+        catch(err){if(err.status)return reply(err.status);throw err}
+      }
       if(sessions.get(key)!==session || session.until<=now())return reply(401)
       const id=session.user.id
       try{

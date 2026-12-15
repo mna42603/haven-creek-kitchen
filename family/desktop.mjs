@@ -32,7 +32,7 @@ const users=['owner','reviewer','neighbor'].map(id=>({
   id,name:id[0].toUpperCase()+id.slice(1),admin:id==='owner',email:id+'@example.invalid'
 }))
 // Never load production config, SMTP credentials, or a remote worker token.
-const app=kitchen({
+const app=kitchen({enableReviews:true,enablePublication:true,
   origin,users,workerToken,groups:[
     {id:'demo',name:'Test Kitchen',members:['owner','reviewer']},
     {id:'second',name:'Second Kitchen',members:['neighbor']}

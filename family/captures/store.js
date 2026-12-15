@@ -62,7 +62,8 @@ export function captureStore(db, directory, now=Date.now) {
       END;
   `)
   function checked(row,file=join(root,row.id)) {
-    const bytes=readFileSync(file)
+    let bytes
+    try{bytes=readFileSync(file)}catch(err){if(err.code==='ENOENT')fail(503);throw err}
     if (bytes.length!==row.size || digest(bytes)!==row.sha256) fail(503)
     return bytes
   }
