@@ -30,3 +30,6 @@ body .farm-masthead{--mast:#203b2d;--ivory:#faf5eb;--ink:#203b2d;--gold:#b29a70;
 
 /* Owner-approved title-only masthead on every portrait display, including large wall screens. Retain landscape desktop tagline. */
 @media (orientation:portrait){.farm-masthead .masthead-wordmark small{display:none}}
+/* Live pilot build label (#96): short SHA, plus the PR or branch. */
+.build-tag{display:block;font-size:.75rem;line-height:1.3;opacity:.75;color:inherit;padding:.35rem .7rem;overflow-wrap:anywhere}
+.build-tag.review-build{opacity:1;color:#9a4320;font-weight:700}

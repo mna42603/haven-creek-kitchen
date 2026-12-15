@@ -378,3 +378,6 @@ test('desktop pilot starts the reader with the text and private vision engines, 
   const lines=(await readFile(record,'utf8')).replace(/\r/g,'').replace(/\n$/,'').split('\n')
   assert.deepEqual(lines,['paddle,ollama',''])
 })
+
+// Live pilot launcher (#96): same serial step in CI.
+import './live.test.mjs'

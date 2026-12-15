@@ -1,7 +1,30 @@
 // Desktop pilot helpers: public-origin validation and the auto reader loop.
 // Kept free of side effects so family/test.js can cover them in CI.
 
+import {join} from 'node:path'
+
 export const loopbackOrigin='http://127.0.0.1:43810'
+// Bump to sign every phone out of the desktop pilot (persisted sessions, #96).
+export const sessionVersion=1
+// Review builds (-PR, -Branch) keep their data here, never in the real DesktopPilot-v3 (#97 F4).
+export const previewFolder='DesktopPilot-v3-preview'
+
+// The desktop pilot profile folder. desktop.mjs and the live launcher share it.
+export function pilotBase({platform=process.platform,env=process.env,home}={}){
+  return platform==='win32'?env.LOCALAPPDATA:home&&join(home,'.local','share')
+}
+
+// Build label passed by the live launcher in KITCHEN_LIVE_BUILD. Not secret; validated strictly.
+export function buildLabel(text){
+  if(text===undefined||text==='')return undefined
+  let b
+  try{b=JSON.parse(text)}catch{throw Error('KITCHEN_LIVE_BUILD is not valid JSON')}
+  if(!b||typeof b!=='object'||!/^[0-9a-f]{40}$/.test(b.sha)||Object.keys(b).some(k=>!['sha','pr','branch','review'].includes(k))||(b.review!==undefined&&b.review!==true)||
+    (b.pr!==undefined&&!(Number.isSafeInteger(b.pr)&&b.pr>0))||
+    (b.branch!==undefined&&!(typeof b.branch==='string'&&/^[\w./-]{1,100}$/.test(b.branch)))||
+    (b.pr!==undefined&&b.branch!==undefined))throw Error('KITCHEN_LIVE_BUILD has unexpected fields')
+  return {sha:b.sha.slice(0,7),...(b.pr?{pr:b.pr}:{}),...(b.branch?{branch:b.branch}:{}),...(b.review?{review:true}:{})}
+}
 const label=/^(?!-)[a-z0-9-]{1,63}(?<!-)$/
 
 // Accept exactly one HTTPS origin for the phone-facing proxy (for example a

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {kitchen} from './server.js'
 import {once} from 'node:events'
 
-async function fixture(t,database=':memory:',captureDirectory,workerToken){
+async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0
   const inbox=new Map()
   const users=['one','two','three','four','five','six','seven','eight','nine'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='one'}))
@@ -12,7 +12,7 @@ async function fixture(t,database=':memory:',captureDirectory,workerToken){
     {id:'solo',name:'Solo',members:['three']},
     {id:'pair',name:'Pair',members:['six','seven']},
     {id:'parents',name:'Parents',members:['eight','nine']}],
-    legacyContributor:'two',database,now:()=>time,send:(email,code)=>inbox.set(email,code)})
+    legacyContributor:'two',database,now:()=>time,send:(email,code)=>inbox.set(email,code),...extra})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
   t.after(()=>{if(app.listening)app.close()})
@@ -276,12 +276,12 @@ test('private capture recovery, revision conflicts, grants, restore and rollback
   await stop(rollback.app)
 })
 
-async function jobFixture(t){
+async function jobFixture(t,extra){
   const {mkdtempSync,rmSync}=await import('node:fs')
   const {tmpdir}=await import('node:os')
   const root=mkdtempSync(tmpdir()+'/job-')
   const workerToken='synthetic-'.repeat(4)
-  const start=()=>fixture(t,root+'/family.db',root+'/originals',workerToken)
+  const start=()=>fixture(t,root+'/family.db',root+'/originals',workerToken,extra)
   let f
   const stop=()=>new Promise(done=>f.app.close(done))
   t.after(async()=>{if(f?.app.listening)await stop();rmSync(root,{recursive:true,force:true})})
@@ -678,3 +678,158 @@ test('auto reader runs one job at a time, backs off on errors and stops cleanly'
   await failing.stop()
 })
 
+
+
+// Desktop pilot sign-ins survive restarts (#96): hashed rows in the owner-only pilot database.
+async function persistFixture(t){
+  const {mkdtempSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const {request}=await import('node:http')
+  const root=mkdtempSync(tmpdir()+'/persist-')
+  const database=root+'/pilot.sqlite'
+  let time=5000000,app
+  const inbox=new Map()
+  const users=['owner','reviewer'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='owner'}))
+  const stop=()=>app?.listening?new Promise(done=>{app.close(done);app.closeAllConnections()}):undefined
+  async function start(extra={}){
+    await stop()
+    app=kitchen({origin:phone,workerOrigin:loop,pilot:true,users,groups:[{id:'demo',name:'Test',members:['owner','reviewer']}],
+      database,captureDirectory:root+'/originals',now:()=>time,send:(email,code)=>inbox.set(email,code),persistSessions:1,...extra})
+    app.listen(0,'127.0.0.1')
+    await once(app,'listening')
+  }
+  t.after(async()=>{await stop();rmSync(root,{recursive:true,force:true})})
+  const call=(path,body,cookie='')=>new Promise((resolve,reject)=>{
+    const req=request({agent:false,hostname:'127.0.0.1',port:app.address().port,path,method:body===undefined?'GET':'POST',
+      headers:{Host:new URL(phone).host,Origin:phone,Cookie:cookie,'Content-Type':'application/json'}},res=>{
+      let data=''
+      res.on('data',c=>data+=c)
+      res.on('end',()=>resolve({status:res.statusCode,data,cookie:res.headers['set-cookie']?.[0]}))
+    })
+    req.on('error',reject)
+    req.end(body===undefined?undefined:JSON.stringify(body))
+  })
+  async function login(id){
+    const email=id+'@example.invalid'
+    await call('/pin',{email})
+    const pin=inbox.get(email)
+    const res=await call('/verify',{email,code:pin})
+    assert.equal(res.status,200)
+    const cookie=res.cookie.split(';')[0]
+    const boot=JSON.parse((await call('/',undefined,cookie)).data.match(/application\/json">(.+?)<\/script>/)[1])
+    return {cookie,guard:boot.guard,pin,boot,check:async()=>(await call('/check',{guard:boot.guard},cookie)).status,
+      post:(path,body={})=>call(path,{guard:boot.guard,...body},cookie)}
+  }
+  return {start,stop,call,login,database,tick:ms=>time+=ms}
+}
+
+test('desktop pilot sign-ins survive a restart, keep their 12-hour end, and store no cookie or PIN',async t=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {readFileSync,existsSync}=await import('node:fs')
+  const f=await persistFixture(t)
+  await f.start()
+  const owner=await f.login('owner'),reviewer=await f.login('reviewer')
+  await f.start()
+  assert.equal(await owner.check(),200,'owner still signed in after restart')
+  assert.equal(await reviewer.check(),200,'reviewer still signed in after restart')
+  await f.stop()
+  const db=new DatabaseSync(f.database,{readOnly:true})
+  const rows=db.prepare('SELECT * FROM pilot_sessions').all()
+  db.close()
+  assert.equal(rows.length,2)
+  const raw=c=>decodeURIComponent(c.cookie.split('=').slice(1).join('='))
+  const stored=JSON.stringify(rows)
+  for(const s of [owner,reviewer]){
+    assert.ok(!stored.includes(raw(s)),'no raw cookie')
+    assert.ok(!stored.includes(s.pin),'no PIN')
+  }
+  for(const file of [f.database,f.database+'-wal'])if(existsSync(file)){
+    const bytes=readFileSync(file,'latin1')
+    for(const s of [owner,reviewer])assert.ok(!bytes.includes(raw(s)),'no raw cookie on disk')
+  }
+  assert.ok(rows.every(r=>r.version===1&&r.until===5000000+12*60*60*1000&&/^[0-9a-f]{64}$/.test(r.key)))
+
+  // Removing a member and signing out both last across a restart.
+  await f.start()
+  assert.equal((await owner.post('/members/remove',{id:'reviewer'})).status,200)
+  assert.equal(await reviewer.check(),401)
+  await f.start()
+  assert.equal(await reviewer.check(),401,'removed member stays signed out')
+  assert.equal(await owner.check(),200)
+  assert.equal((await owner.post('/logout')).status,200)
+  await f.start()
+  assert.equal(await owner.check(),401,'logout stays logged out')
+
+  // The original end still applies after a restart.
+  const again=await f.login('owner')
+  f.tick(12*60*60*1000-1)
+  await f.start()
+  assert.equal(await again.check(),200)
+  f.tick(1)
+  await f.start()
+  assert.equal(await again.check(),401,'expired at the original 12-hour end')
+})
+
+test('bumping the pilot session version signs every phone out; without persistence a restart signs out',async t=>{
+  const f=await persistFixture(t)
+  await f.start()
+  const owner=await f.login('owner')
+  await f.start({persistSessions:2})
+  assert.equal(await owner.check(),401,'version bump invalidates')
+  await f.start({persistSessions:1})
+  assert.equal(await owner.check(),401,'old rows are deleted, not just ignored')
+  const next=await f.login('owner')
+  await f.start({persistSessions:undefined})
+  assert.equal(await next.check(),401,'production default: sessions are memory only')
+  const common={origin:phone,workerOrigin:loop,users:[{id:'a',name:'A',email:'a@example.invalid'}],groups:[{id:'g',name:'G',members:['a']}],database:':memory:',send(){}}
+  for(const bad of [0,-1,1.5,'1',null])assert.throws(()=>kitchen({...common,pilot:true,persistSessions:bad}),/Session version/)
+  assert.throws(()=>kitchen({...common,persistSessions:1}),/desktop pilot only/)
+})
+
+test('build label: boot carries the short SHA and PR or branch; bad labels are refused',async t=>{
+  const {buildLabel,pilotBase,sessionVersion}=await import('./pilot.js')
+  const sha='0123456789abcdef0123456789abcdef01234567'
+  assert.deepEqual(buildLabel(JSON.stringify({sha,pr:96})),{sha:'0123456',pr:96})
+  assert.deepEqual(buildLabel(JSON.stringify({sha,branch:'intake/38-loopback-pilot'})),{sha:'0123456',branch:'intake/38-loopback-pilot'})
+  assert.deepEqual(buildLabel(JSON.stringify({sha,pr:96,review:true})),{sha:'0123456',pr:96,review:true})
+  assert.equal(buildLabel(undefined),undefined)
+  assert.equal(buildLabel(''),undefined)
+  for(const bad of ['x','{}',JSON.stringify({sha:'abc'}),JSON.stringify({sha,pr:0}),JSON.stringify({sha,pr:'7'}),JSON.stringify({sha,pr:1,branch:'x'}),
+    JSON.stringify({sha,branch:'<b>'}),JSON.stringify({sha,branch:'a b'}),JSON.stringify({sha,extra:1}),JSON.stringify({sha,review:false}),JSON.stringify({sha,review:'yes'}),JSON.stringify({sha:sha.toUpperCase()})])
+    assert.throws(()=>buildLabel(bad),undefined,bad)
+  assert.equal(sessionVersion,1)
+  assert.equal(pilotBase({platform:'win32',env:{LOCALAPPDATA:'C:\\Users\\example\\AppData\\Local'}}),'C:\\Users\\example\\AppData\\Local')
+  assert.equal(pilotBase({platform:'linux',env:{},home:'/home/example'}),'/home/example/.local/share')
+
+  const f=await persistFixture(t)
+  await f.start({build:{sha:'0123456',pr:96}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',pr:96})
+  await f.start({build:{sha:'0123456',pr:96,review:true}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',pr:96,review:true})
+  await f.start({build:{sha:'0123456',branch:'intake/38-loopback-pilot'}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',branch:'intake/38-loopback-pilot'})
+  await f.start()
+  assert.equal((await f.login('owner')).boot.build,undefined)
+  const common={origin:phone,workerOrigin:loop,pilot:true,users:[{id:'a',name:'A',email:'a@example.invalid'}],groups:[{id:'g',name:'G',members:['a']}],database:':memory:',send(){}}
+  for(const build of [null,{},{sha:'xyz1234'},{sha:'0123456',pr:-1},{sha:'0123456',branch:'"><script>'},{sha:'0123456',review:1},{sha:'0123456789abcdef'}])
+    assert.throws(()=>kitchen({...common,build}),/build label/,JSON.stringify(build))
+})
+
+test('a finished reader job reports only timing, page count and engine names to the desktop status',async t=>{
+  const {readFileSync}=await import('node:fs')
+  const image=readFileSync(new URL('../worker/fixtures/clean_print.jpg',import.meta.url))
+  const recorded=JSON.parse(readFileSync(new URL('./fixtures/worker-result.json',import.meta.url)))
+  const summaries=[]
+  const {login,ok,worker,lease}=await jobFixture(t,{onJobResult:s=>summaries.push(s)})
+  const {api}=await login('one')
+  const path='/api/captures/'+ok(await api('POST','/api/captures',{})).id
+  const source=ok(await api('PUT',path+'/sources/front',image,'image/jpeg'))
+  ok(await api('PATCH',path,{version:1,pages:[{id:'p1',sourceId:source.id,side:'front'}],text:'manual'}))
+  ok(await api('POST',path+'/submit',{version:2}))
+  const job=ok(await lease())
+  assert.equal(summaries.length,0)
+  ok(await worker(job.id+'/result',{lease:job.lease,...recorded}))
+  assert.deepEqual(summaries,[{timingMs:225,pages:1,engines:[{name:'mock-region',failed:false}]}])
+  const text=JSON.stringify(summaries)
+  for(const e of recorded.evidence)if(e.raw)assert.ok(!text.includes(e.raw),'no recipe text')
+})

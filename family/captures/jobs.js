@@ -7,7 +7,7 @@ function region(box) {
     box[2]>0 && box[3]>0 && box[0]+box[2]<=1 && box[1]+box[3]<=1
 }
 
-export function jobQueue(db,now,checked) {
+export function jobQueue(db,now,checked,onResult) {
   const sql=q=>db.prepare(q)
   db.exec(`CREATE TABLE IF NOT EXISTS capture_jobs(
     id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
@@ -92,6 +92,12 @@ export function jobQueue(db,now,checked) {
       (e.abstain===true ? e.raw===null && e.uncertain : typeof e.raw==='string'))) return reply(400)
     const {lease:unused,...result}=b
     sql("UPDATE capture_jobs SET state='done',receipt=?,result=? WHERE id=?").run(hash(b),JSON.stringify(result),id)
+    // Desktop pilot status only: engine names, timing and page count. Never recipe text.
+    if (onResult) try {
+      onResult({timingMs:Number.isFinite(b.timingMs)?b.timingMs:null,pages:pages.length,
+        engines:(Array.isArray(b.engines)?b.engines:[]).filter(e=>e&&typeof e.name==='string').slice(0,8)
+          .map(e=>({name:e.name.slice(0,40),failed:e.failed===true}))})
+    } catch {}
     return reply(200)
   }
   return {submit,status,worker}
