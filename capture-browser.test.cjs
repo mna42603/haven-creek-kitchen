@@ -259,7 +259,8 @@ test('service integration: save both originals, resume and reject stale changes'
  browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
  async function device(width,height){
   time+=61000;
-  const page=await browser.newPage({viewport:{width,height},hasTouch:width<600,isMobile:width<600});
+  const context=await browser.newContext({viewport:{width,height},hasTouch:width<600,isMobile:width<600});
+  const page=await context.newPage();
   page.setDefaultTimeout(6000);
   page.on('pageerror',e=>t.diagnostic(e.message));
   const request=page.context().request;
@@ -283,12 +284,15 @@ test('service integration: save both originals, resume and reject stale changes'
  await phone.click('#save-capture');
  const saved=p=>p.locator('#sync-status').filter({hasText:/Saved on server/}).waitFor();
  await saved(phone);
+ const working=page=>page.evaluate(async()=>!!await RecipeSources.storage('capture-in-progress'));
+ assert.equal(await working(phone),false,'verified save removes the local files and undo history');
  const desktop=await device(1366,768);
  await desktop.click('#resume');
  await desktop.click('#open-draft');
  await items(desktop).nth(1).waitFor();
  assert.equal(await desktop.inputValue('#raw'),'1/2 cup oats');
  assert.equal(await desktop.inputValue('#title'),'Synthetic pie');
+ assert.equal(await working(desktop),false,'opening a saved draft must not cache it');
  assert.deepEqual(await order(desktop),await order(phone));
  await desktop.fill('#raw','1/4 cup oats');
  await desktop.click('#queue');
@@ -304,4 +308,20 @@ test('service integration: save both originals, resume and reject stale changes'
  });
  assert.deepEqual(state,[1,'1/4 cup oats',2,['front','back']]);
  await fits(phone);
+ assert.equal(await working(phone),true,'conflicting edits remain recoverable');
+ // Sign out from another page after the scanner has closed. Keep unrelated review files.
+ await phone.evaluate(()=>RecipeSources.storage('review-original',['keep']));
+ const home=await phone.context().newPage();
+ await home.goto(origin+'/review.html');
+ await phone.close();
+ await home.locator('.kitchen-account button').filter({hasText:'Sign out'}).click();
+ await home.waitForSelector('#email');
+ assert.deepEqual(await home.evaluate(()=>new Promise((resolve,reject)=>{
+  const open=indexedDB.open('hcf-originals-v1-test');
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('sources'),keys=tx.objectStore('sources').getAllKeys();
+   tx.oncomplete=()=>{db.close();resolve(keys.result);};
+  };
+ })),['review-original']);
 });

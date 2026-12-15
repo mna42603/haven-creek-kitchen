@@ -287,6 +287,8 @@ const RecipeSources=(()=>{
    open.onsuccess=()=>{
     const db=open.result;
     try{
+     // A logout in this tab may have overtaken a pending IndexedDB open.
+     if(globalThis.FamilyKitchen?.signedOut && files)throw Error('Signed out');
      const tx=db.transaction('sources',files===undefined?'readonly':'readwrite');
      const table=tx.objectStore('sources');
      const op=files===undefined?table.get(id):files===null?table.delete(id):replace?table.put(files,id):table.add(files,id);

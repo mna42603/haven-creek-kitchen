@@ -15,6 +15,7 @@ window.FamilyKitchen.captureAPI=(()=>{
     }
     const response=await fetch(url,{method,headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)})
     if (!response.ok) {
+      if (response.status===401) FamilyKitchen.leave()
       const message={
         401:'Sign in again to resume.',403:'Check your sign-in before retrying.',
         404:'This draft is unavailable.',409:'Another save came first. Your changes are still here.',

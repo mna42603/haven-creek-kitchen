@@ -348,14 +348,20 @@ $('copy').onclick=doAction(async()=>{const r=recipe();const body='Recipe draft: 
 const workingKey='capture-in-progress';
 let pendingLocal=Promise.resolve(),editNumber=0,queued=false;
 function persist(){
- const snapshot={draft:structuredClone(draft),values:fields(draftFields),pages,historyPages:historyPages.slice(),queued};
+ // Queue deletion behind pending edits. Reopening or submitting a verified draft
+ // must not put its originals back on a shared device.
+ if(family?.signedOut)return Promise.resolve(false);
+ const snapshot=family?.captures&&draft.saved?null:{draft:structuredClone(draft),values:fields(draftFields),pages,historyPages:historyPages.slice(),queued};
  const save=async()=>{
   try{
+   if(family?.signedOut)return false;
    await RecipeSources.storage(workingKey,snapshot,true);
    $('quota').hidden=true;
    return true;
   }catch{
-   $('quota').hidden=false;
+   if(family?.signedOut)return false;
+   if(snapshot===null)alert('Saved on the server. Local cleanup failed. Clear site data before sharing this device.');
+   else $('quota').hidden=false;
    return false;
   }
  };
@@ -530,7 +536,7 @@ $('clear').onclick=async()=>{
 };
 async function initCapture(){
  if(family?.captures){
-  $('privacy').textContent='Save privately to resume on another device. Your draft stays out of the shared cookbook.';
+  $('privacy').textContent='Save privately to resume on another device. Signing out clears unsaved drafts on this device.';
   $('save-capture').hidden=$('resume').hidden=false;
   $('queue').textContent='Save private draft';
   $('read-later').hidden=!family.recognition;
@@ -541,6 +547,7 @@ async function initCapture(){
   if(saved){
    draft=saved.draft;pages=saved.pages;historyPages=saved.historyPages;queued=!!saved.queued;
    restoreValues(saved.values);
+   if(family?.captures&&draft.saved)await persist();
    status('Resumed on this device'+(draft.saved?' - previously saved on server':''));
   }
  }catch{$('quota').hidden=false;}
