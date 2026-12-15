@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn, spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {chmodSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url'
 import {once} from 'node:events'
 import {DatabaseSync} from 'node:sqlite'
 import {kitchen} from './server.js'
-import {assertEmpty, createBackup, inventory, restoreBackup} from './backup.js'
+import {assertEmpty, createBackup, databaseHolders, inventory, restoreBackup} from './backup.js'
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..')
 const node=process.execPath
@@ -169,7 +169,7 @@ test('encrypted backup refuses a non-empty volume and a wrong passphrase',t=>{
   const source=sampleVolume(join(dir,'source'))
   const archive=join(dir,'kitchen.hckb')
   const before=inventory(source)
-  const backed=createBackup({dirs:source,dest:archive,passphrase})
+  const backed=createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true})
   assert.deepEqual(backed,before)
   const empty=layout(join(dir,'empty'))
   writeFileSync(join(empty.data,'leftover.txt'),'keep',{mode:0o600})
@@ -191,15 +191,218 @@ test('encrypted backup round trip keeps counts and hashes',t=>{
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const source=sampleVolume(join(dir,'source'))
   const archive=join(dir,'kitchen.hckb')
-  const before=createBackup({dirs:source,dest:archive,passphrase})
+  const before=createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true})
   const empty=layout(join(dir,'empty'))
-  const after=restoreBackup({archive,dirs:empty,passphrase})
-  assert.deepEqual(after,before)
+  const after=restoreBackup({archive,dirs:empty,passphrase,uid:process.getuid(),gid:process.getgid()})
+  assert.equal(after.chown.startsWith('chown -R '+process.getuid()+':'+process.getgid()),true)
+  for(const key of ['data','originals','manifests','captures','config']) assert.equal(after.chown.includes(empty[key]),true)
+  assert.deepEqual(after.counts,before.counts)
+  assert.deepEqual(after.hashes,before.hashes)
   assert.equal(after.counts.members,1)
   assert.equal(after.counts.plans,1)
   assert.equal(after.counts.files,6)
   assert.equal(after.hashes.files['captures/11111111-1111-4111-8111-111111111111'],createHash('sha256').update('synthetic capture\n1/2 cup oats\n').digest('hex'))
   assert.equal(after.hashes.files['originals/h1/s1.txt'],createHash('sha256').update('synthetic card front\n1/2 cup oats\n').digest('hex'))
+})
+
+test('backup refuses an open database or a live lease unless the operator stopped the service',async ()=>{
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-quiet-'))
+  const source=sampleVolume(join(dir,'source'))
+  const archive=join(dir,'kitchen.hckb')
+  const child=spawn(process.execPath,['-e',"const fs=require('node:fs'); const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]); db.exec('select 1'); fs.writeSync(1,'open\\n'); setInterval(()=>{},1000)",join(source.data,'kitchen.sqlite')],{stdio:['ignore','pipe','pipe']})
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('holder did not open')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('open')){clearTimeout(timer);resolve()}})
+      child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
+    })
+    assert.ok(databaseHolders(join(source.data,'kitchen.sqlite')).holders.length>0)
+    assert.throws(()=>createBackup({dirs:source,dest:archive,passphrase}),/ptrace capability/)
+    assert.equal(createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true}).counts.files>0,true)
+  }finally{
+    child.kill('SIGKILL')
+    rmSync(dir,{recursive:true,force:true})
+  }
+  const leased=mkdtempSync(join(tmpdir(),'kitchen-lease-'))
+  try{
+    const dirs=sampleVolume(join(leased,'source'))
+    const db=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    db.exec(`CREATE TABLE capture_jobs(
+      id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
+      state TEXT, attempt INTEGER, available INTEGER, lease TEXT, expires INTEGER,
+      receipt TEXT, result TEXT)`)
+    db.prepare('INSERT INTO capture_jobs(id,capture,version,pipeline,pages,state,attempt,available,lease,expires) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run('j1','c1',1,'v1','[]','leased',1,0,'opaque',Date.now()+60000)
+    db.close()
+    assert.throws(()=>createBackup({dirs,dest:join(leased,'live.hckb'),passphrase}),/ptrace capability/)
+    const asRoot=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'--input-type=module','-e',
+      'import {createBackup} from '+JSON.stringify(join(root,'family/backup.js'))+'\ntry{createBackup({dirs:'+JSON.stringify(dirs)+',dest:'+JSON.stringify(join(leased,'root-live.hckb'))+',passphrase:process.env.KITCHEN_BACKUP_PASSPHRASE})}catch(err){console.error(err.message);process.exit(1)}'
+    ],{cwd:root,env:{...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase},encoding:'utf8'})
+    if(asRoot.error || asRoot.status===null) throw asRoot.error||Error('sudo did not run')
+    if(asRoot.status===0) throw Error('root backup ignored a live lease\n'+asRoot.stderr)
+    assert.match(asRoot.stderr,/lease is still active/)
+    const again=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    again.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()-1000)
+    again.close()
+    assert.throws(()=>createBackup({dirs,dest:join(leased,'expired.hckb'),passphrase}),/ptrace capability/)
+    const live=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
+    live.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()+60000)
+    live.close()
+    assert.equal(createBackup({dirs,dest:join(leased,'forced.hckb'),passphrase,serviceStopped:true}).counts.members,1)
+  }finally{rmSync(leased,{recursive:true,force:true})}
+})
+
+test('backup detects a database opened through a hard link and refuses unreadable process information',async ()=>{
+  const {linkSync,chmodSync}=await import('node:fs')
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-link-'))
+  const source=sampleVolume(join(dir,'source'))
+  const alias=join(dir,'alias.sqlite')
+  linkSync(join(source.data,'kitchen.sqlite'),alias)
+  const child=spawn(process.execPath,['-e',"const fs=require('node:fs'); const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]); db.exec('select 1'); fs.writeSync(1,'open\\n'); setInterval(()=>{},1000)",alias],{stdio:['ignore','pipe','pipe']})
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('holder did not open')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('open')){clearTimeout(timer);resolve()}})
+      child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
+    })
+    const seen=databaseHolders(join(source.data,'kitchen.sqlite'))
+    assert.ok(seen.holders.length>0)
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'held.hckb'),passphrase}),/ptrace capability/)
+  }finally{child.kill('SIGKILL')}
+  const hidden=join(dir,'hidden','9','fd')
+  try{
+    assert.equal(databaseHolders(join(source.data,'kitchen.sqlite'),join(dir,'missing-proc')).unknown,true)
+    mkdirSync(hidden,{recursive:true})
+    chmodSync(hidden,0)
+    assert.equal(databaseHolders(join(source.data,'kitchen.sqlite'),join(dir,'hidden')).unknown,true)
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'denied.hckb'),passphrase}),/ptrace capability/)
+  }finally{
+    try{chmodSync(hidden,0o755)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('backup rejects unknown flags',()=>{
+  const result=spawnSync(process.execPath,['family/backup.js','backup','--servcie-stopped'],{cwd:root,encoding:'utf8'})
+  assert.notEqual(result.status,0)
+  assert.match(result.stderr,/Unknown flag --servcie-stopped/)
+  assert.match(result.stderr,/Usage:/)
+  const inventory=spawnSync(process.execPath,['family/backup.js','inventory','--service-stopped'],{cwd:root,encoding:'utf8'})
+  assert.notEqual(inventory.status,0)
+  assert.match(inventory.stderr,/Unknown flag --service-stopped/)
+  const restore=spawnSync(process.execPath,['family/backup.js','restore','--service-stopped'],{cwd:root,encoding:'utf8'})
+  assert.notEqual(restore.status,0)
+  assert.match(restore.stderr,/Unknown flag --service-stopped/)
+})
+
+function volumeArgs(dirs,extra){
+  return ['--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,...extra]
+}
+
+test('non-root backup against the real process list refuses, and root completes the live check',t=>{
+  if(typeof process.getuid==='function' && process.getuid()===0){
+    t.skip('already running as root; CI runs this as non-root with passwordless sudo')
+    return
+  }
+  const sudo=spawnSync('sudo',['-n','true'],{encoding:'utf8'})
+  if(sudo.status!==0){
+    t.skip('passwordless sudo is not available; CI is the enforcing run')
+    return
+  }
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-root-check-'))
+  try{
+    const source=sampleVolume(join(dir,'source'))
+    chmodSync(join(source.data,'kitchen.sqlite'),0o600)
+    const env={...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase}
+    const archive=join(dir,'kitchen.hckb')
+    const denied=spawnSync(process.execPath,['family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
+    assert.notEqual(denied.status,0)
+    assert.match(denied.stderr,/ptrace capability/)
+    assert.match(denied.stderr,/plain sudo on the host/)
+    assert.match(denied.stderr,/--service-stopped/)
+    assert.equal(existsSync(archive),false)
+    const allowed=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
+    assert.equal(allowed.status,0,allowed.stderr)
+    assert.match(allowed.stdout,/\{"ok":true/)
+    assert.equal(existsSync(archive),true)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('backup refuses when a holder remains after chmod and its descriptors cannot be read',async t=>{
+  if(typeof process.getuid==='function' && process.getuid()===0){
+    t.skip('running as root; mode 000 does not hide descriptor directories from root. CI runs this as non-root')
+    return
+  }
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-chmod-fd-'))
+  const source=sampleVolume(join(dir,'source'))
+  const dbPath=join(source.data,'kitchen.sqlite')
+  chmodSync(dbPath,0o644)
+  const child=spawn(process.execPath,['-e',"const fs=require('node:fs'); const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1]); db.exec('select 1'); fs.writeSync(1,'open\\n'); setInterval(()=>{},1000)",dbPath],{stdio:['ignore','pipe','pipe']})
+  const hidden=join(dir,'proc',String(child.pid),'fd')
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('holder did not open')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('open')){clearTimeout(timer);resolve()}})
+      child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
+    })
+    chmodSync(dbPath,0o600)
+    assert.ok(databaseHolders(dbPath).holders.includes(String(child.pid)))
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'seen.hckb'),passphrase}),/ptrace capability/)
+    mkdirSync(hidden,{recursive:true})
+    chmodSync(hidden,0)
+    const scan=databaseHolders(dbPath,join(dir,'proc'))
+    assert.equal(scan.unknown,true)
+    assert.deepEqual(scan.holders,[])
+  }finally{
+    child.kill('SIGKILL')
+    try{chmodSync(hidden,0o755)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('backup sees a database held only in a thread descriptor table',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-task-fd-'))
+  const source=sampleVolume(join(dir,'source'))
+  const dbPath=join(source.data,'kitchen.sqlite')
+  const proc=join(dir,'proc')
+  const threadFd=join(proc,'4','task','9','fd')
+  const blocked=join(proc,'5','task','7','fd')
+  try{
+    mkdirSync(join(proc,'4','fd'),{recursive:true})
+    mkdirSync(threadFd,{recursive:true})
+    linkSync(dbPath,join(threadFd,'3'))
+    const hit=databaseHolders(dbPath,proc)
+    assert.deepEqual(hit.holders,['4'])
+    assert.equal(hit.unknown,false)
+    mkdirSync(join(proc,'5','fd'),{recursive:true})
+    mkdirSync(blocked,{recursive:true})
+    chmodSync(blocked,0)
+    const unseen=databaseHolders(dbPath,proc)
+    assert.equal(unseen.unknown,true)
+    assert.ok(unseen.holders.includes('4'))
+    const quiet=join(dir,'quiet')
+    mkdirSync(join(quiet,'6','fd'),{recursive:true})
+    const clean=databaseHolders(dbPath,quiet)
+    assert.equal(clean.unknown,false)
+    assert.deepEqual(clean.holders,[])
+  }finally{
+    try{chmodSync(blocked,0o755)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('restore names the chown command and rejects a different owner',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-owner-'))
+  try{
+    const source=sampleVolume(join(dir,'source'))
+    const archive=join(dir,'kitchen.hckb')
+    createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true})
+    const empty=layout(join(dir,'empty'))
+    assert.throws(()=>restoreBackup({archive,dirs:empty,passphrase,uid:process.getuid()+1,gid:process.getgid()}),/chown -R/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
 test('container definition stays off host networking, privileged mode, and common ports',()=>{
@@ -432,7 +635,8 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   const mailDir=join(dir,'mail')
   mkdirSync(mailDir,{recursive:true})
   // The image runs as uid 1000. On a rootful daemon that is not the host user, so the mounts must be writable by that uid.
-  spawnSync('chmod',['0777',mailDir,...Object.values(dirs)])
+  const mode=spawnSync('chmod',['0777',mailDir,...Object.values(dirs)],{encoding:'utf8'})
+  if(mode.status!==0) throw Error(mode.stderr||'chmod failed')
   const configPath=join(dirs.config,'kitchen.json')
   writeFileSync(configPath,JSON.stringify({
     origin:'https://kitchen.example.invalid',database:'/data/kitchen.sqlite',port:3080,
@@ -457,6 +661,15 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
   assert.match(currentLogs,/kitchen-image-rev 2/)
   assert.match(currentLogs,/kitchen-captures off/)
   assert.match(currentLogs,/kitchen-worker off/)
+  const writer=runtimeText(bin,['exec',currentName,'node','-e',"process.stdout.write(String(require('node:fs').statSync('/data/kitchen.sqlite').uid))"]).trim()
+  assert.equal(writer,'1000')
+  const volume='kitchen-cap-'+process.pid
+  t.after(()=>spawnSync(bin,['volume','rm','-f',volume],{encoding:'utf8'}))
+  runtimeText(bin,['volume','create',volume])
+  const probeArgs=['run','--rm']
+  if(bin==='podman') probeArgs.push('--userns=keep-id')
+  probeArgs.push('-v',volume+':/captures','haven-creek-kitchen:current','node','-e',"const fs=require('node:fs'); const st=fs.statSync('/captures'); fs.writeFileSync('/captures/probe.txt','synthetic'); if(st.uid!==1000) process.exit(2); process.stdout.write(String(st.uid))")
+  assert.equal(runtimeText(bin,probeArgs).trim(),'1000')
   const port=Number(runtimeText(bin,['port',currentName,'3080']).trim().split(':').pop())
   async function pinVia(name,email,start){
     for(let i=0;i<50;i++){

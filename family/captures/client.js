@@ -1,0 +1,49 @@
+// Injected by the private service only. Keep the public scanner network-free.
+window.FamilyKitchen.captureAPI=(()=>{
+  const path=id=>'/api/captures/'+encodeURIComponent(id)
+  async function call(url,method='GET',body,binary=false) {
+    const headers={}
+    if (method!=='GET') {
+      headers['X-Kitchen-Guard']=FamilyKitchen.guard
+      if (method==='PUT') {
+        headers['Content-Type']=body.type
+        headers['X-Source-Name']=encodeURIComponent(body.name)
+      } else {
+        headers['Content-Type']='application/json'
+        body=JSON.stringify(body)
+      }
+    }
+    const response=await fetch(url,{method,headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)})
+    if (!response.ok) {
+      const message={
+        401:'Sign in again to resume.',403:'Check your sign-in before retrying.',
+        404:'This draft is unavailable.',409:'Another save came first. Your changes are still here.',
+        413:'The file count or size limit was exceeded.',415:'Check the original file format.'
+      }[response.status]
+      throw Object.assign(Error(message||'Could not save. Check the connection.'),{status:response.status})
+    }
+    return binary?response.blob():response.json()
+  }
+  async function verify(file,record) {
+    const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+    const hex=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+    if (record.size!==file.size || hex!==record.sha256) throw Error('The original did not match. Retry the transfer.')
+  }
+  return {
+    list:()=>call('/api/captures'),
+    create:clientId=>call('/api/captures','POST',{clientId}),
+    read:id=>call(path(id)),
+    save:(id,changes)=>call(path(id),'PATCH',changes),
+    submit:(id,version,retry=false)=>call(path(id)+'/submit','POST',{version,retry}),
+    async upload(id,key,file) {
+      const record=await call(path(id)+'/sources/'+encodeURIComponent(key),'PUT',file)
+      await verify(file,record)
+      return record
+    },
+    async source(id,record) {
+      const blob=await call(path(id)+'/sources/'+encodeURIComponent(record.id),'GET',undefined,true)
+      await verify(blob,record)
+      return new File([blob],record.name||'original',{type:record.type})
+    }
+  }
+})()

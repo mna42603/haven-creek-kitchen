@@ -1,5 +1,5 @@
 # node:24-bookworm-slim manifest list, resolved 2026-12-14.
-# The list includes linux/amd64, which is the DS425+ (Intel J4125).
+# The list includes linux/amd64.
 FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
 ARG APP_UID=1000
@@ -10,6 +10,7 @@ COPY family/package.json family/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY family/server.js family/start.js family/healthcheck.js family/backup.js family/login.js family/client.js family/login.html ./
 COPY family/captures/ ./captures/
+COPY family/reviews/ ./reviews/
 
 WORKDIR /app
 COPY *.html *.css *.js recipes-preview.json review-data.json ./

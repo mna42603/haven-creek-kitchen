@@ -1,0 +1,225 @@
+"""Lease -> recognize -> report loop with a crash-safe local journal.
+
+Recovery rules (acceptance: "shut down the desktop mid-job and recover without
+duplicate results"):
+* A result is journaled (atomically, with a stable resultId) BEFORE it is posted.
+* On start, journaled results are re-posted byte-for-byte. The server treats an
+  identical replay as 200 and anything stale as 409; either way the journal entry
+  is removed, so a result is never delivered twice with different content.
+* A crash before journaling leaves nothing behind: the lease expires on the
+  server and the job is retried (attempt+1) with bounded backoff.
+* Downloaded originals and derived crops live in a per-attempt temp folder that
+  is deleted after every attempt.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import random
+import time
+import uuid
+from pathlib import Path
+from typing import Callable, Optional
+
+from . import PIPELINE_VERSION, WORKER_VERSION
+from .client import AuthError, ClientError, JobClient, RedirectRefused
+from .engines.base import label
+from .preprocess import InputRejected, decode_image
+from .pipeline import process_image, process_native_pdf_page
+from .storage import (DerivedStore, IntegrityError, OriginalStore, attempt_workspace, sha256_bytes,
+                       valid_page_id)
+
+log = logging.getLogger("hck_worker")
+
+RETRYABLE = {"timeout": True, "engine_unavailable": True, "hash_mismatch": True, "decode_failed": False, "too_large": False, "bad_crop": False, "bad_rotation": False, "unsupported_type": False,
+            "bad_page_id": False}
+
+
+class Journal:
+    def __init__(self, root: Path):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, job_id: str) -> Path:
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in job_id)[:80]
+        return self.root / f"{safe}.json"
+
+    def save(self, job_id: str, entry: dict) -> None:
+        p = self._path(job_id)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(entry))  # keep key order: replays must be byte-identical, including key order
+        with open(tmp, "rb+") as fh:
+            os.fsync(fh.fileno())
+        os.replace(tmp, p)
+
+    def pending(self) -> list[dict]:
+        out = []
+        for p in sorted(self.root.glob("*.json")):
+            try:
+                out.append(json.loads(p.read_text()))
+            except ValueError:
+                p.unlink()  # torn write from a crash: the lease will simply expire
+        return out
+
+    def done(self, job_id: str) -> None:
+        p = self._path(job_id)
+        if p.exists():
+            p.unlink()
+
+
+class Backoff:
+    def __init__(self, base: float = 15.0, cap: float = 300.0, rng: Optional[random.Random] = None):
+        self.base, self.cap, self.n = base, cap, 0
+        self.rng = rng or random.Random()
+
+    def next(self) -> float:
+        delay = min(self.cap, self.base * (2 ** self.n))
+        self.n += 1
+        return delay * (0.8 + 0.4 * self.rng.random())
+
+    def reset(self) -> None:
+        self.n = 0
+
+
+class Worker:
+    def __init__(self, client: JobClient, state_dir: os.PathLike | str, page_engines=(), region_engines=(),
+                 worker_id: str = "desktop-1", clock: Callable[[], float] = time.time, safety_ms: int = 30_000,
+                 hooks: Optional[dict] = None):
+        self.client = client
+        self.state = Path(state_dir)
+        self.journal = Journal(self.state / "journal")
+        self.page_engines = list(page_engines)
+        self.region_engines = list(region_engines)
+        self.worker_id = worker_id
+        self.clock = clock
+        self.safety_ms = safety_ms
+        self.hooks = hooks or {}
+        self.backoff = Backoff()
+
+    # -- recovery -----------------------------------------------------------
+    def recover(self) -> list[tuple[str, int]]:
+        outcomes = []
+        for entry in self.journal.pending():
+            r = self.client.post_result(entry["jobId"], entry["body"])
+            if r.status in (200, 409, 413):
+                self.journal.done(entry["jobId"])
+            outcomes.append((entry["jobId"], r.status))
+        return outcomes
+
+    # -- one job ------------------------------------------------------------
+    def _now_ms(self) -> int:
+        return int(self.clock() * 1000)
+
+    def _engines(self) -> list[dict]:
+        seen = {}
+        for e in self.page_engines + self.region_engines:
+            seen[e.name] = {"name": e.name, "version": e.version}
+        return list(seen.values())
+
+    def _recognize(self, job: dict, workdir: Path) -> tuple[list, list]:
+        originals = OriginalStore(workdir / "originals")
+        derived = DerivedStore(workdir / "derived", originals)
+        cache: dict[str, bytes] = {}
+        evidence, pages = [], []
+        for page in job["pages"]:
+            if not valid_page_id(page.get("id")):
+                # Page ids become derived file names; reject anything outside [A-Za-z0-9_-] (#44).
+                raise InputRejected("bad_page_id")
+            sid = page["sourceId"]
+            if sid not in cache:
+                data = self.client.fetch_source(job["id"], sid, job["lease"])
+                if sha256_bytes(data) != page["sha256"]:
+                    raise IntegrityError("hash_mismatch")
+                if "size" in page and int(page["size"]) != len(data):
+                    raise IntegrityError("hash_mismatch")
+                originals.put(data, page["sha256"])  # immutable, read-only copy
+                cache[sid] = data
+            data = originals.get(page["sha256"])
+            if data[:5] == b"%PDF-":
+                from .engines import native_pdf
+
+                native = native_pdf.extract(data)
+                idx = int(page.get("index", 0))
+                if idx >= len(native):
+                    raise InputRejected("bad_crop")
+                if native[idx].has_text:
+                    result = process_native_pdf_page(native[idx], page["id"])
+                else:
+                    rgb = native_pdf.rasterize(data, idx)
+                    result = process_image(rgb, page["id"], page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)),
+                                           self.page_engines, self.region_engines, derived)
+            else:
+                rgb = decode_image(data)
+                result = process_image(rgb, page["id"], page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)),
+                                       self.page_engines, self.region_engines, derived)
+            evidence.extend(e.to_dict() for e in result.evidence)
+            pages.append(result.summary())
+            if "after_page" in self.hooks:
+                self.hooks["after_page"](job, page)
+        return evidence, pages
+
+    def process(self, job: dict) -> Optional[int]:
+        """Run one leased job. Returns the result HTTP status, or None if abandoned."""
+        t0 = time.perf_counter()
+        base = {"lease": job["lease"], "version": job["version"], "hashes": [p["sha256"] for p in job["pages"]],
+                "resultId": str(uuid.uuid4()), "pipeline": PIPELINE_VERSION, "worker": f"hck-worker/{WORKER_VERSION}"}
+        try:
+            with attempt_workspace() as workdir:
+                evidence, pages = self._recognize(job, workdir)
+            body = {**base, "engines": self._engines(), "pages": pages, "evidence": evidence,
+                    "timingMs": int((time.perf_counter() - t0) * 1000)}
+        except IntegrityError:
+            body = {**base, "error": True, "code": "hash_mismatch", "retryable": True}
+        except InputRejected as exc:
+            body = {**base, "error": True, "code": exc.code, "retryable": RETRYABLE.get(exc.code, False)}
+        except RedirectRefused as exc:
+            log.warning("job %s: server redirect refused (HTTP %s); reporting a non-retryable error", job["id"], exc.status)
+            body = {**base, "error": True, "code": "redirect_refused", "retryable": False}
+        except (ClientError, OSError) as exc:
+            if isinstance(exc, AuthError):
+                raise
+            log.warning("job %s: source unavailable (%s); letting the lease expire", job["id"], type(exc).__name__)
+            return None
+        expires = int(job.get("expires", 0))
+        if "ttlMs" in job and not expires:
+            expires = self._now_ms() + int(job["ttlMs"])
+        if expires and self._now_ms() > expires - self.safety_ms:
+            log.info("job %s: lease too close to expiry; not posting", job["id"])
+            return None
+        self.journal.save(job["id"], {"jobId": job["id"], "body": body})
+        if "after_journal" in self.hooks:
+            self.hooks["after_journal"](job)  # tests simulate a power cut here
+        r = self.client.post_result(job["id"], body)
+        if r.status in (200, 409, 413):
+            self.journal.done(job["id"])
+        if r.status == 413:
+            log.warning("job %s: result rejected as too large; leaving it to manual entry", job["id"])
+        return r.status
+
+    def run_once(self) -> str:
+        self.recover()
+        job = self.client.lease(self.worker_id, [PIPELINE_VERSION])
+        if job is None:
+            return "idle"
+        status = self.process(job)
+        return f"result:{status}"
+
+    def run_forever(self, should_stop: Callable[[], bool] = lambda: False, sleep: Callable[[float], None] = time.sleep) -> None:
+        while not should_stop():
+            try:
+                outcome = self.run_once()
+            except AuthError:
+                log.error("worker token rejected; stopping (fix the token, then restart)")
+                return
+            except RedirectRefused as exc:
+                log.error("server answered with a redirect (HTTP %s); redirects are never followed, stopping", exc.status)
+                return
+            except (ClientError, OSError) as exc:
+                log.warning("server unavailable (%s)", type(exc).__name__)
+                sleep(self.backoff.next())
+                continue
+            if outcome == "idle":
+                sleep(self.backoff.next())
+            else:
+                self.backoff.reset()

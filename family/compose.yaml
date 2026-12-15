@@ -1,4 +1,4 @@
-# Private family service for Synology Container Manager on a DS425+.
+# Private family service for Synology Container Manager on DSM 7.2.
 # Bridge network only. The published port is loopback and configurable.
 # Do not set host networking, privileged mode, or host ports 80, 443, 5000, or 5001.
 name: ${KITCHEN_PROJECT:-haven-creek-kitchen}
