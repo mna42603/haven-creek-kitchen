@@ -103,13 +103,39 @@ class DerivedStore:
         return target
 
 
+def _is_link_or_junction(path) -> bool:
+    """True for symlinks and, on Windows, directory junctions.
+
+    os.path.islink() is False for NTFS junctions, but os.chmod follows a junction and
+    would change the target directory outside the temp tree (#62 N2). os.path.isjunction
+    exists on Python 3.12+. Without it, a Windows reparse point that is a directory is
+    treated as a junction, which fails closed: cleanup leaves it instead of chmod.
+    """
+    if os.path.islink(path):
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction is not None:
+        try:
+            return bool(isjunction(path))
+        except (OSError, ValueError):
+            return True
+    if os.name != "nt":
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return True
+    reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(getattr(st, "st_file_attributes", 0) & reparse) and stat.S_ISDIR(st.st_mode)
+
+
 def _clear_readonly_and_retry(func, path, exc) -> None:
     """rmtree callback: Windows refuses to delete read-only files; clear the bit and retry."""
     if not isinstance(exc, PermissionError):
         raise exc
-    if os.path.islink(path):
-        # Never chmod through a symlink: os.chmod follows it and could change a file
-        # outside the temp tree (#56).
+    if _is_link_or_junction(path):
+        # Never chmod through a symlink or junction: os.chmod follows it and could
+        # change a file or directory outside the temp tree (#56, #62 N2).
         raise exc
     # Add only the write bit; keep the rest of the mode.
     os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
@@ -120,7 +146,7 @@ def _remove_file(path) -> None:
     try:
         os.unlink(path)
     except PermissionError:
-        if os.path.islink(path):
+        if _is_link_or_junction(path):
             raise
         os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
         os.unlink(path)
