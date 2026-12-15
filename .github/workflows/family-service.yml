@@ -26,3 +26,5 @@ jobs:
           done
           node planner-audit.cjs > /tmp/kitchen-planner-audit.json
           node --test family/test.js family/staging.test.js
+      - name: Desktop tests
+        run: if test -f family/desktop.test.mjs; then node --test --test-concurrency=1 family/desktop.test.mjs; else echo 'desktop.test.mjs not present; skipping'; fi
