@@ -1,21 +1,39 @@
 import {randomBytes} from 'node:crypto'
 import {createInterface} from 'node:readline'
 import {spawn} from 'node:child_process'
-import {existsSync,mkdirSync,realpathSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,realpathSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
+import {autoReader,loopbackOrigin,publicOrigin} from './pilot.js'
 
 // This entry point is separate from start.js, the service image and private config.
-const args=process.argv.slice(2)
-if(!args.includes('--pilot')||args.some(a=>!['--pilot','--reader','--native-pdf','--open'].includes(a)))
-  throw Error('Use --pilot only for synthetic local tests.')
-const reader=args.includes('--reader')
+const usage='Use --pilot only for synthetic local tests.'
+const flags=new Set()
+let originFlag,intervalFlag
+for(let i=2;i<process.argv.length;i++){
+  const a=process.argv[i]
+  if(a==='--origin'||a.startsWith('--origin=')){
+    if(originFlag!==undefined)throw Error('Give --origin once.')
+    originFlag=a==='--origin'?process.argv[++i]:a.slice(9)
+    if(!originFlag)throw Error('--origin needs a URL like https://pilot.example.invalid:8449')
+  }else if(a.startsWith('--read-interval=')){
+    if(intervalFlag!==undefined)throw Error('Give --read-interval once.')
+    intervalFlag=a.slice(16)
+  }else if(['--pilot','--reader','--native-pdf','--open','--auto-read','--origin-file'].includes(a))flags.add(a)
+  else throw Error(usage)
+}
+if(!flags.has('--pilot'))throw Error(usage)
+const reader=flags.has('--reader')
+const auto=flags.has('--auto-read')
+if(auto&&!reader)throw Error('--auto-read needs --reader.')
+if(intervalFlag!==undefined&&(!auto||!/^[1-9]\d{0,2}$/.test(intervalFlag)||+intervalFlag>300))
+  throw Error('--read-interval needs --auto-read and whole seconds from 1 to 300.')
+const interval=(+intervalFlag||5)*1000
 const workerToken=reader?randomBytes(32).toString('hex'):undefined
 const host='127.0.0.1'
 const port=43810
-const origin='http://'+host+':'+port
 const windows=process.platform==='win32'
 const base=windows?process.env.LOCALAPPDATA:join(homedir(),'.local','share')
 if(!base||!isAbsolute(base)||base.startsWith('\\\\'))throw Error('Local profile directory required')
@@ -28,12 +46,28 @@ const python=windows?join(base,'HavenCreekWorker','venv','Scripts','python.exe')
 if(reader&&windows&&!existsSync(python))throw Error('Install the desktop worker with worker/setup/setup-windows.ps1 first.')
 const rel=relative(repo,folder)
 if(folder.startsWith('\\\\')||(!isAbsolute(rel)&&!rel.startsWith('..'+sep)))throw Error('Choose a local profile outside the site')
+// Opt-in phone origin, for example a tailnet-only HTTPS proxy to this loopback port.
+// Keep the private hostname out of the repository: pass it here, in the environment,
+// or in public-origin.txt inside the local profile folder above.
+const originFile=join(folder,'public-origin.txt')
+function originFromFile(){
+  try{return readFileSync(originFile,'utf8').replace(/^\uFEFF/,'').trim()}
+  catch{throw Error('Put the phone origin in public-origin.txt in the local profile folder first.')}
+}
+const sources=[
+  originFlag,
+  process.env.KITCHEN_PILOT_ORIGIN||undefined,
+  flags.has('--origin-file')?originFromFile():undefined
+].filter(s=>s!==undefined)
+if(sources.length>1)throw Error('Choose one origin: --origin, --origin-file or KITCHEN_PILOT_ORIGIN.')
+const phone=sources.length?publicOrigin(sources[0]):null
+const origin=phone||loopbackOrigin
 const users=['owner','reviewer','neighbor'].map(id=>({
   id,name:id[0].toUpperCase()+id.slice(1),admin:id==='owner',email:id+'@example.invalid'
 }))
 // Never load production config, SMTP credentials, or a remote worker token.
 const app=kitchen({
-  origin,users,workerToken,groups:[
+  origin,workerOrigin:phone?loopbackOrigin:undefined,users,workerToken,groups:[
     {id:'demo',name:'Test Kitchen',members:['owner','reviewer']},
     {id:'second',name:'Second Kitchen',members:['neighbor']}
   ],
@@ -46,42 +80,59 @@ app.on('error',err=>{
   process.exit(1)
 })
 // Keep the token in the child environment. Never put it in argv, a file or the console.
-let child,input,stopping=false
+// The worker always uses loopback, even when browsers use the phone origin.
+let child,input,loop,stopping=false
 function readOne(){
-  if(stopping||child)return
-  console.log('Checking for one request...')
-  child=spawn(python,['-E','-s','-m','hck_worker','once'],{
-    cwd:join(repo,'worker'),stdio:['ignore','pipe','ignore'],
-    env:{...process.env,HCK_SERVER_URL:origin,HCK_WORKER_TOKEN:workerToken,
-      HCK_STATE_DIR:join(folder,'worker-state'),PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK:'True',
-      HCK_ENGINES:args.includes('--native-pdf')?'':'paddle'}
-  })
-  let output=''
-  child.stdout.on('data',s=>{output=(output+s).slice(-256)})
-  child.on('error',()=>console.error('Could not start the local Python worker.'))
-  child.once('close',code=>{
-    child=null
-    if(stopping)return
-    const status=output.trim().split(/\r?\n/).at(-1)
-    if(code===0&&status==='result:200')console.log('Worker replied. Reopen the saved scan to check its status.')
-    else if(code===0&&status==='idle')console.log('No queued request. Submit a scan first.')
-    else console.error('Reader did not finish. Check the local installation and retry after the lease expires.')
+  return new Promise(resolve=>{
+    if(stopping||child)return resolve('busy')
+    if(!auto)console.log('Checking for one request...')
+    let output='',done=false
+    const finish=outcome=>{
+      if(done)return
+      done=true
+      child=null
+      if(stopping)return resolve('idle')
+      if(outcome==='result')console.log('Worker replied. Reopen the saved scan to check its status.')
+      else if(outcome==='idle'&&!auto)console.log('No queued request. Submit a scan first.')
+      else if(outcome==='error')console.error(auto?'Reader did not finish. Retrying later.':'Reader did not finish. Check the local installation and retry after the lease expires.')
+      resolve(outcome)
+    }
+    child=spawn(python,['-E','-s','-m','hck_worker','once'],{
+      cwd:join(repo,'worker'),stdio:['ignore','pipe','ignore'],
+      env:{...process.env,HCK_SERVER_URL:loopbackOrigin,HCK_WORKER_TOKEN:workerToken,
+        HCK_STATE_DIR:join(folder,'worker-state'),PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK:'True',
+        HCK_ENGINES:flags.has('--native-pdf')?'':'paddle'}
+    })
+    child.stdout.on('data',s=>{output=(output+s).slice(-256)})
+    child.on('error',()=>{console.error('Could not start the local Python worker.');finish('error')})
+    child.once('close',code=>{
+      const status=output.trim().split(/\r?\n/).at(-1)
+      finish(code===0&&status==='result:200'?'result':code===0&&status==='idle'?'idle':'error')
+    })
   })
 }
 app.listen(port,host,()=>{
   console.log('Farm Kitchen desktop test only. Use sample data. No email is sent.')
   console.log(origin)
+  if(phone)console.log('Phone mode: browsers must use the address above. '+loopbackOrigin+' only serves the local reader.')
   console.log('Sign in as owner@example.invalid and read the PIN here.')
   console.log('Keep this window open. Ctrl+C stops the pilot.')
   if(reader){
-    console.log('Reader enabled. After requesting a private read, press Enter here for one job.')
     input=createInterface({input:process.stdin})
-    input.on('line',readOne)
     input.on('SIGINT',stop)
+    if(auto){
+      loop=autoReader({run:readOne,interval})
+      console.log('Reader enabled. Checking for queued requests every '+interval/1000+' seconds, one at a time.')
+      input.on('line',()=>loop.poke())
+      loop.start()
+    }else{
+      console.log('Reader enabled. After requesting a private read, press Enter here for one job.')
+      input.on('line',readOne)
+    }
   }
-  if(windows&&args.includes('--open')){
+  if(windows&&flags.has('--open')){
     const browser=spawn(join(process.env.SystemRoot,'explorer.exe'),[origin],{stdio:'ignore'})
-    browser.on('error',()=>console.log('Open the local address above in your browser.'))
+    browser.on('error',()=>console.log('Open the address above in your browser.'))
     browser.unref()
   }
 })
@@ -89,7 +140,9 @@ function stop(){
   if(stopping)return
   stopping=true
   input?.close()
+  loop?.stop()
   child?.kill()
   app.close()
+  app.closeAllConnections()
 }
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,stop)
