@@ -449,6 +449,7 @@ async function save(id,file){
 }
 function editor(r,photo,review,questions){
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
+ if(r.familyRevision)return el('p','This recipe uses the photo chosen when it was shared with the family.');
  const root=el('div');root.className='photo-editor';
  const status=el('p');status.setAttribute('role','status');
  const label=el('label','Choose a finished-dish photo');
@@ -505,8 +506,170 @@ function editor(r,photo,review,questions){
  return root;
 }
 function set(figure,r,src,label,small=null){const img=figure.querySelector('img'),cap=figure.querySelector('figcaption');if(figure.dataset.objectUrl){URL.revokeObjectURL(figure.dataset.objectUrl);delete figure.dataset.objectUrl;}img.removeAttribute('srcset');img.removeAttribute('sizes');if(small&&!figure.dataset.fullResolution){img.sizes='(max-width: 700px) 100vw, 640px';img.srcset=small+' 640w, '+src+' 1448w';}img.src=src;img.alt=label==='Photo needed'?'Recipe photo not yet available':r.title+' — '+label;cap.textContent=label;cap.hidden=!showGeneratedCaption&&label==='AI-generated dish illustration';cap.style.display=cap.hidden?'none':'';}
-async function refresh(figure,r){const a=shared(r);set(figure,r,a.src,a.label,a.small);try{const blob=choose(await transact('readonly',s=>s.get(r.id)),figure.dataset.fullResolution);if(blob instanceof Blob){const src=URL.createObjectURL(blob);set(figure,r,src,'Family photo · local');figure.dataset.objectUrl=src;}}catch{}}
-function figure(r,{fullResolution=false}={}){const f=document.createElement('figure');if(fullResolution)f.dataset.fullResolution='true';f.className='recipe-photo';f.dataset.recipeId=r.id;const img=document.createElement('img'),cap=document.createElement('figcaption');img.loading='lazy';img.width=1448;img.height=1086;f.append(img,cap);img.addEventListener('error',()=>{if(img.src.endsWith(fallback))return;if(!img.src.startsWith('data:'))set(f,r,placeholder(r.category),'Photo needed');else set(f,r,fallback,'Photo needed');});refresh(f,r);return f;}
+// A family revision is immutable. Reuse its object URL when filtering cards
+// rather than allocating one per render or looking for a local replacement.
+const familyImages=new WeakMap();
+function familyImage(photo){
+ if(!familyImages.has(photo)){
+  const prefix='data:image/jpeg;base64,';
+  if(!photo.data.startsWith(prefix))throw Error('Unknown photo format');
+  const bytes=Uint8Array.from(atob(photo.data.slice(prefix.length)),c=>c.charCodeAt(0));
+  familyImages.set(photo,URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'})));
+ }
+ return familyImages.get(photo);
+}
+async function refresh(figure,r){
+ if(r.familyRevision){
+  const photo=r.familyPhoto;
+  if(photo?.credit&&photo.data){
+   try{
+    const label=['Photo by '+photo.credit,photo.by&&'Shared by '+photo.by,
+     photo.at&&new Date(photo.at).toLocaleDateString()].filter(Boolean).join(' · ');
+    set(figure,r,familyImage(photo),label);
+    return;
+   }catch{}
+  }
+  set(figure,r,fallback,'Photo needed');
+  return;
+ }
+ const a=shared(r);set(figure,r,a.src,a.label,a.small);
+ try{
+  const blob=choose(await transact('readonly',s=>s.get(r.id)),figure.dataset.fullResolution);
+  if(blob instanceof Blob){
+   const src=URL.createObjectURL(blob);set(figure,r,src,'Family photo · local');figure.dataset.objectUrl=src;
+  }
+ }catch{}
+}
+function figure(r,{fullResolution=false}={}){
+ const f=document.createElement('figure');
+ if(fullResolution)f.dataset.fullResolution='true';
+ f.className='recipe-photo';f.dataset.recipeId=r.id;
+ const img=document.createElement('img'),cap=document.createElement('figcaption');
+ img.loading='lazy';img.width=1448;img.height=1086;f.append(img,cap);
+ img.addEventListener('error',()=>{
+  if(img.src.endsWith(fallback))return;
+  set(f,r,r.familyRevision||img.src.startsWith('data:')?fallback:placeholder(r.category),'Photo needed');
+ });
+ refresh(f,r);
+ return f;
+}
 async function remove(id){await transact('readwrite',s=>s.delete(id));}
-return {figure,refresh,remove,editor,questionDone,eligible,prepare,choose,dimensions,placeholder};
+function dishJPEG(canvas){
+ // Some browsers add ICC profiles even to a freshly drawn sRGB canvas.
+ // Strip application metadata and comments before the first scan, keeping
+ // the standard JFIF header and leaving compressed image data untouched.
+ const prefix='data:image/jpeg;base64,',url=canvas.toDataURL('image/jpeg',.85);
+ if(!url.startsWith(prefix))throw Error('JPEG export unavailable.');
+ const bytes=atob(url.slice(prefix.length));
+ let clean=bytes.slice(0,2);
+ for(let pos=2;pos+4<bytes.length;){
+  const marker=bytes.charCodeAt(pos+1);
+  if(marker===0xda)return prefix+btoa(clean+bytes.slice(pos));
+  const size=bytes.charCodeAt(pos+2)*256+bytes.charCodeAt(pos+3);
+  if(bytes.charCodeAt(pos)!==0xff||size<2||pos+2+size>bytes.length)break;
+  const jfif=marker===0xe0&&size===16&&bytes.startsWith('JFIF\0',pos+4);
+  if(jfif||marker<0xe0)clean+=bytes.slice(pos,pos+2+size);
+  pos+=2+size;
+ }
+ throw Error('Unable to prepare the dish photo. Try a different picture.');
+}
+async function dishPreview(file,pages,canvas){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>12*1024*1024)
+  throw Error('Choose a JPEG, PNG or WebP dish photo up to 12 MB.');
+ const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+ const hex=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+ if(pages.some(page=>page.sha256===hex))throw Error('This file is a private original. Choose a separate photo of the finished dish.');
+ const bitmap=await createImageBitmap(file);
+ try{
+  if(bitmap.width*bitmap.height>40000000)throw Error('Choose a photo under 40 megapixels.');
+  const [x,y,w,h]=dimensions(bitmap.width,bitmap.height,true);
+  canvas.width=640;canvas.height=480;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,640,480);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(bitmap,x,y,w,h,0,0,640,480);
+  // Encode just the pixels shown for approval. Never attach file metadata.
+  return dishJPEG(canvas);
+ }finally{bitmap.close();}
+}
+function publicationControls(record){
+ const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
+ const root=el('details'),family=globalThis.FamilyKitchen;
+ if(!record.owner||!record.approved||!family?.publications){root.hidden=true;return root;}
+ root.id='family-publication';
+ root.append(el('summary','Publish to the family cookbook'),
+  el('p','Everyone in the family cookbook will see the details below. Scans, review answers and private stories stay in the review.'));
+ const sharedFields=el('div');
+ for(const [name,label] of [['title','Recipe'],['yield','Yield'],['ingredients','Ingredients'],['instructions','Directions'],['source','Source']]){
+  const value=record.fields[name];
+  if(value)sharedFields.append(el('strong',label),el('p',value));
+ }
+ sharedFields.append(el('strong','Contributed by'),el('p',family.name));
+ const picker=el('label','Finished-dish photo (optional)'),input=el('input');
+ input.id='dish-photo';input.type='file';input.accept='image/jpeg,image/png,image/webp';
+ picker.append(input);
+ const preview=el('canvas');preview.id='dish-preview';preview.style.maxWidth='100%';preview.style.height='auto';
+ preview.setAttribute('role','img');preview.setAttribute('aria-label','Preview of the shared dish photo');
+ const creditLabel=el('label','Photo credit'),credit=el('input');credit.id='dish-credit';credit.maxLength=100;
+ creditLabel.append(credit);
+ const approval=el('label','I can share this finished-dish photo and approve the cropped preview.');
+ approval.className='check';
+ const approved=el('input');approved.id='dish-approved';approved.type='checkbox';approval.prepend(approved);
+ const photoPanel=el('div');photoPanel.hidden=true;photoPanel.append(preview,creditLabel,approval);
+ const clear=el('button','Remove photo');clear.type='button';clear.hidden=true;
+ const publish=el('button','Publish to family');publish.type='button';publish.className='primary';publish.id='family-publish';
+ const status=el('p');status.id='publish-status';status.setAttribute('role','status');
+ root.append(sharedFields,el('p','You can share without a photo. Choose a separate picture of the dish and keep recipe pages private.'),
+  picker,photoPanel,clear,publish,status);
+ let data='';
+ function reset(){
+  data='';credit.value='';approved.checked=false;photoPanel.hidden=clear.hidden=true;
+  publish.disabled=false;status.textContent='';
+ }
+ clear.onclick=()=>{input.value='';reset();};
+ input.onchange=async()=>{
+  reset();
+  const file=input.files[0];
+  if(!file)return;
+  input.disabled=publish.disabled=true;status.textContent='Preparing preview…';
+  try{
+   data=await dishPreview(file,record.pages||[],preview);
+   photoPanel.hidden=false;status.textContent='Add the photographer’s credit and approve this preview.';
+  }catch(e){status.textContent=e.message||'Could not prepare this photo.';}
+  finally{input.disabled=false;clear.hidden=false;}
+ };
+ function checkPhoto(){
+  publish.disabled=!data||!approved.checked||!credit.value.trim();
+ }
+ approved.onchange=credit.oninput=checkPhoto;
+ publish.onclick=async()=>{
+  const body={version:record.version};
+  if(input.files.length){
+   if(!data||!approved.checked||!credit.value.trim())return;
+   body.photo={data,credit:credit.value.trim(),approved:true};
+  }
+  if(!confirm('Share this approved revision of “'+record.fields.title+'”'+(body.photo?' and the credited photo':'')+' with every household in the family cookbook?'))return;
+  const controls=[input,credit,approved,clear,publish];
+  controls.forEach(c=>c.disabled=true);
+  status.textContent='Sharing with the family…';
+  try{
+   const response=await fetch('/api/revisions/'+encodeURIComponent(record.id)+'/publish',{
+    method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(60000),
+    headers:{'Content-Type':'application/json','X-Kitchen-Guard':family.guard},body:JSON.stringify(body)
+   });
+   if(response.status===409){status.textContent='This revision changed or was already shared. Reopen the review to check the latest version.';return;}
+   if(!response.ok)throw Error();
+   const published=await response.json();
+   if(!published.id||published.revisionId!==record.id)throw Error();
+   const link=el('a','Open the family cookbook');link.href='index.html#cookbook';
+   status.replaceChildren('Shared with the family. ',link);
+  }catch{
+   status.textContent='Could not confirm publication. Check the cookbook and your connection before retrying.';
+   controls.forEach(c=>c.disabled=false);
+  }
+ };
+ return root;
+}
+return {figure,refresh,remove,editor,questionDone,eligible,prepare,choose,dimensions,placeholder,publicationControls};
 })();
