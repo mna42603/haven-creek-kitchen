@@ -407,8 +407,14 @@ test('reader results show as suggestions and fill the draft only after confirm',
   await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
   await page.click('#resume');
   await page.selectOption('#drafts',id);
-  await page.click('#open-draft');
-  await page.locator('#sync-status').filter({hasText:'Needs review'}).waitFor();
+  // An unsaved local edit asks before the saved draft replaces it. Accept, as the owner would.
+  const replace=d=>d.accept();
+  page.on('dialog',replace);
+  try{
+   await page.click('#open-draft');
+   await page.locator('#sync-status').filter({hasText:'Needs review'}).waitFor();
+  }finally{page.off('dialog',replace);}
+  await page.locator('#reader-suggestions').waitFor();
  }
 
  const image=await readFile(join(__dirname,'worker/fixtures/clean_print.jpg'));
