@@ -29,4 +29,15 @@ if (-not $root.Exists) {
   $root = [IO.Directory]::CreateDirectory($root.FullName, $acl)
 }
 Assert-PrivateItem $root
-foreach ($item in $root.EnumerateFileSystemInfos()) { Assert-PrivateItem $item }
+if ($env:KITCHEN_NEW_CAPTURE) {
+  $file = [IO.FileInfo]::new($env:KITCHEN_NEW_CAPTURE)
+  if ($file.DirectoryName -ne $root.FullName -or $file.Length -ne 0 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected file' }
+  $acl = $file.GetAccessControl()
+  if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) {
+    $acl.SetOwner($sid)
+    $file.SetAccessControl($acl)
+  }
+  Assert-PrivateItem $file
+} else {
+  foreach ($item in $root.EnumerateFileSystemInfos()) { Assert-PrivateItem $item }
+}

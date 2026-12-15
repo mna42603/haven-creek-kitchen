@@ -1,10 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {chmodSync,copyFileSync,linkSync,mkdtempSync,readFileSync,rmSync,statSync,symlinkSync,writeFileSync} from 'node:fs'
+import {chmodSync,linkSync,mkdtempSync,readFileSync,rmSync,statSync,symlinkSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {privateRoot} from './access.js'
+import {privateRoot,writePrivate} from './access.js'
 
 const windows=process.platform==='win32'
 function sandbox(t){
@@ -19,17 +19,19 @@ function share(path){
 test('private root, inherited files, restart and isolated restore',t=>{
   const dir=sandbox(t),root=privateRoot(join(dir,'source'))
   const file=join(root,'example.part')
-  writeFileSync(file,'sample',{mode:0o600})
+  writePrivate(file,'sample')
+  assert.throws(()=>writePrivate(file,'second'),{code:'EEXIST'})
   assert.equal(privateRoot(root),root)
   const restored=privateRoot(join(dir,'restored'))
-  copyFileSync(file,join(restored,'example'))
+  writePrivate(join(restored,'example'),readFileSync(file))
   assert.equal(privateRoot(restored),restored)
   assert.equal(readFileSync(join(restored,'example'),'utf8'),'sample')
 })
 for(const entry of ['','original','staged.part']){
   test('refuse shared '+(entry||'directory')+' without changing it',t=>{
     const root=privateRoot(join(sandbox(t),'private'))
-    if(entry)writeFileSync(join(root,entry),'sample',{mode:0o600})
+    if(entry)writePrivate(join(root,entry),'sample')
+    assert.equal(privateRoot(root),root)
     share(join(root,entry))
     assert.throws(()=>privateRoot(root),/Private capture/)
     assert.throws(()=>privateRoot(root),/Private capture/)
