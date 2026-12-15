@@ -179,6 +179,9 @@ def _symlink_or_skip(target, link, target_is_directory=False):
     try:
         os.symlink(target, link, target_is_directory=target_is_directory)
     except (OSError, NotImplementedError) as exc:
+        if os.environ.get("CI"):
+            # In CI a missing symlink right must not hide the symlink test (#62 N4).
+            pytest.fail(f"symlinks cannot be created in CI ({type(exc).__name__})")
         pytest.skip(f"symlinks cannot be created here ({type(exc).__name__})")
 
 
