@@ -1,5 +1,6 @@
+import {privateRoot} from './access.js'
 import {createHash, randomUUID} from 'node:crypto'
-import {mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync} from 'node:fs'
+import {readFileSync, writeFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync} from 'node:fs'
 import {isAbsolute, join, relative, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {jobQueue} from './jobs.js'
@@ -40,7 +41,7 @@ function validate(pages,sources) {
 
 export function captureStore(db, directory, now=Date.now) {
   if (!isAbsolute(directory)) throw Error('Absolute private volume required')
-  mkdirSync(directory,{recursive:true,mode:0o700})
+  privateRoot(directory)
   const root=realpathSync(directory)
   const rel=relative(realpathSync(fileURLToPath(new URL('../../',import.meta.url))),root)
   if (!isAbsolute(rel) && !rel.startsWith('..'+sep)) throw Error('Store captures outside site')

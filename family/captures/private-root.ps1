@@ -1,0 +1,32 @@
+# Windows PowerShell 5.1. The path is data, never interpolated into script text.
+$ErrorActionPreference = 'Stop'
+$root = [IO.DirectoryInfo]::new($env:KITCHEN_CAPTURE_ROOT)
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+$full = [Security.AccessControl.FileSystemRights]::FullControl
+function Assert-PrivateItem([IO.FileSystemInfo]$Item) {
+  if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Link' }
+  $acl = $Item.GetAccessControl()
+  if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'Owner' }
+  $hasOwner = $false
+  foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+    if ($rule.AccessControlType -ne 'Allow') { continue }
+    if ($rule.IdentityReference.Value -ne $sid.Value) { throw 'Shared' }
+    if (($rule.FileSystemRights -band $full) -ne $full -or $rule.PropagationFlags -ne 'None') { continue }
+    if ($Item -is [IO.DirectoryInfo] -and ($rule.InheritanceFlags -band $inherit) -ne $inherit) { continue }
+    $hasOwner = $true
+  }
+  if (-not $hasOwner) { throw 'Missing owner access' }
+}
+for ($parent = $root.Parent; $null -ne $parent; $parent = $parent.Parent) {
+  if (-not $parent.Exists -or ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe parent' }
+}
+if (-not $root.Exists) {
+  $acl = [Security.AccessControl.DirectorySecurity]::new()
+  $acl.SetOwner($sid)
+  $acl.SetAccessRuleProtection($true, $false)
+  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, $full, $inherit, 'None', 'Allow'))
+  $root = [IO.Directory]::CreateDirectory($root.FullName, $acl)
+}
+Assert-PrivateItem $root
+foreach ($item in $root.EnumerateFileSystemInfos()) { Assert-PrivateItem $item }
