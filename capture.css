@@ -48,3 +48,12 @@
  .capture-choices .button, #more-pages .button { display:grid; place-items:center; text-align:center; padding:.6rem }
  #crop-dialog { padding:.75rem }
 }
+
+.reader-suggestions { margin:1rem 0; padding:.9rem 1rem; border:1px solid var(--editorial-line,var(--clay)); border-radius:.6rem; background:var(--editorial-paper,#fffdf7) }
+.reader-suggestions h3 { margin:0 0 .35rem; font-size:1.15rem }
+.reader-suggestions p { margin:.2rem 0 .6rem }
+#reader-suggestions-list { margin:0 0 .8rem; padding-left:1.4rem; display:grid; gap:.55rem }
+.reader-line { font-size:1.02rem; overflow-wrap:anywhere }
+.reader-line .reader-where { display:block; font-size:.92rem; color:var(--editorial-evergreen,#123333) }
+.reader-line .reader-flag { display:inline-block; margin:.25rem .35rem 0 0; padding:.1rem .5rem; border-radius:1rem; border:1px solid #9a4320; color:#9a4320; font-weight:bold; font-size:.9rem }
+.reader-line-flagged { border-left:3px solid #9a4320; padding-left:.5rem }

@@ -384,6 +384,105 @@ function restoreValues(values){
  for(const k of draftFields)$(k).value=values[k]??(k==='type'?'printed':'');
  if(family)$('contributor').value=family.name;
 }
+// Reader results are untrusted suggestions. Show them; never fill or approve without the owner.
+let readerSuggestions=null;
+const FRACTION_GLYPHS=/[\u00bc-\u00be\u2150-\u215e]/;
+const QUANTITY_UNIT=/^(?:cups?|c|tbsp|tbs|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|g|kg|ml|l|liters?|litres?|pints?|quarts?|gallons?|sticks?|cans?|packages?|pkgs?|cloves?|eggs?|slices?)$/i;
+const DIRECTION_VERB=/^(?:bake|mix|stir|cook|preheat|add|combine|whisk|heat|pour|serve|knead|fold|beat|place|put|let|remove|cool|boil|simmer|chop|cut|season|blend|roll|spread|cream|sift|grease|cover|drain|melt|bring|reduce|transfer|refrigerate|chill|slice|dice|sprinkle|toss|brush|set|turn|shape|drop|press|fry|roast|grill|mash|peel|wash|rinse|divide|spoon|top|garnish|store|keep|allow|repeat|continue|using|in a)\b/i;
+function readerText(e){return typeof e.raw==='string'?e.raw.trim():'';}
+function startsWithAmount(text){return /^(?:\d|[\u00bc-\u00be\u2150-\u215e]|[lI|](?=\s))/.test(text);}
+function readerFlags(e,text){
+ const flags=[];
+ if(e.abstain===true)flags.push('Reader could not read this line');
+ if(e.uncertain===true)flags.push('Reader marked this line uncertain');
+ if(typeof e.reason==='string'&&e.reason.trim())flags.push('Reader note: '+e.reason.trim());
+ if(typeof e.confidence==='number'&&Number.isFinite(e.confidence)&&e.confidence<0.8)flags.push('Low reader confidence ('+Math.round(e.confidence*100)+'%)');
+ if(/\d\s*\/\s*\d/.test(text)||FRACTION_GLYPHS.test(text))flags.push('Check the fraction');
+ const tokens=text.split(/\s+/);
+ tokens.forEach((token,i)=>{
+  const t=token.replace(/^[([]+|[)\].,;:]+$/g,'');
+  const quantity=i===0||QUANTITY_UNIT.test((tokens[i+1]||'').replace(/[^\p{L}]/gu,''));
+  if(!quantity||!t)return;
+  if(/^[lI|]$/.test(t)||(/^[\dlI|\/.,-]+$/.test(t)&&/[lI|]/.test(t)))flags.push('Amount "'+token+'" may be misread');
+ });
+ if(/\p{L}\d+\p{L}/u.test(text))flags.push('Letters and digits are mixed');
+ return [...new Set(flags)];
+}
+function readerLines(job){
+ const result=job&&job.state==='done'?job.result:null;
+ if(!result||typeof result!=='object'||!Array.isArray(result.evidence))return null;
+ const order=(Array.isArray(result.pages)?result.pages:[]).map(p=>p&&p.pageId);
+ return result.evidence.filter(e=>e&&typeof e==='object').map((e,index)=>{
+  const text=readerText(e);
+  const n=order.indexOf(e.pageId);
+  return {e,index,text,page:n>=0?n+1:null,flags:readerFlags(e,text)};
+ });
+}
+function boxLabel(box){
+ if(!Array.isArray(box)||box.length!==4||!box.every(v=>typeof v==='number'&&Number.isFinite(v)))return 'box not recorded';
+ const pct=v=>Math.round(v*1000)/10;
+ return 'box '+pct(box[0])+'%, '+pct(box[1])+'% (width '+pct(box[2])+'%, height '+pct(box[3])+'%)';
+}
+function hideReaderSuggestions(){
+ readerSuggestions=null;
+ const root=$('reader-suggestions');
+ if(root){root.hidden=true;$('reader-suggestions-list').replaceChildren();}
+}
+function showReaderSuggestions(job){
+ const root=$('reader-suggestions');
+ if(!root)return;
+ const lines=readerLines(job);
+ if(!lines){hideReaderSuggestions();return;}
+ readerSuggestions=lines;
+ const list=$('reader-suggestions-list');
+ list.replaceChildren();
+ for(const line of lines){
+  const li=element('li','');
+  li.className=line.flags.length?'reader-line reader-line-flagged':'reader-line';
+  const text=element('span',line.text||'(no text: the reader could not read this line)');
+  text.className='reader-text';
+  li.append(text);
+  const where=element('span',(line.page?'Page '+line.page:'Page '+String(line.e.pageId??'?'))+', '+boxLabel(line.e.box));
+  where.className='reader-where';
+  li.append(where);
+  for(const flag of line.flags){const f=element('span',flag);f.className='reader-flag';li.append(f);}
+  list.append(li);
+ }
+ if(!lines.length)list.append(element('li','The reader returned no lines. Type the recipe from the original.'));
+ root.hidden=false;
+}
+function readerFields(lines){
+ const rows=lines.filter(l=>l.text&&!l.e.struck).map(l=>markPrint(l.text));
+ if(rows.some(r=>/^ingredients\s*:?$/i.test(r))){
+  const p=splitText(rows.join('\n'));
+  return {title:p.title,ingredients:p.ingredients,instructions:p.instructions,notes:p.notes};
+ }
+ const fields={title:'',ingredients:[],instructions:[],notes:[]};
+ let section='ingredients';
+ rows.forEach((row,i)=>{
+  if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';return;}
+  if(/^(notes|tips)\s*:?$/i.test(row)){section='notes';return;}
+  if(i===0&&!startsWithAmount(row)&&!DIRECTION_VERB.test(row)){fields.title=row;return;}
+  if(section==='ingredients'&&!startsWithAmount(row)&&DIRECTION_VERB.test(row)){fields.instructions.push(row);return;}
+  fields[section].push(row);
+ });
+ return fields;
+}
+if($('use-reader-suggestions')?.addEventListener)$('use-reader-suggestions').addEventListener('click',()=>{
+ if(!readerSuggestions||busy)return;
+ const p=readerFields(readerSuggestions);
+ const fields={title:p.title,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
+ const changes=Object.keys(fields).filter(k=>fields[k]);
+ if(!changes.length){setStatus('The reader suggestions have no text to fill in.');return;}
+ // Always ask: reader lines are never applied without the owner confirming.
+ const replacing=changes.some(id=>value(id)&&fields[id]!==value(id));
+ if(!confirm(replacing?'Replace the currently entered fields with suggestions from the source?':'Fill the recipe fields with the reader suggestions? Check amounts and fractions against the original.')){
+  setStatus('Your text is unchanged.');return;
+ }
+ for(const id of changes)$(id).value=fields[id];
+ changed();
+ setStatus('Reader suggestions filled in. Check them against the original, especially amounts and fractions.');
+});
 function describe(job){
  if(!job)return 'Saved on server';
  if(job.state==='done')return 'Saved on server - Needs review';
@@ -443,6 +542,7 @@ async function saveCapture(read=false){
   await persist();
   const job=read&&pages.length?await api.submit(draft.id,current.version,true):current.job;
   status(describe(job));
+  showReaderSuggestions(job);
   result(describe(job)+'. Private draft only.');
   $('save-capture').textContent='Save privately';
  }catch(e){
@@ -502,6 +602,7 @@ $('open-draft').onclick=async()=>{
   ++editNumber;
   await persist();
   status(draft.saved?describe(c.job):'Originals recovered. Check page order and save.');
+  if(draft.saved)showReaderSuggestions(c.job);else hideReaderSuggestions();
   result('');setStatus('');
  }catch(e){status('Could not open draft. Retry. '+e.message);}
  finally{unlock();renderPages();}
@@ -516,6 +617,7 @@ $('new-recipe').onclick=async()=>{
  draft={clientId:uuid(),uploads:{}};
  pages=pages.map(p=>({...p,id:uuid(),supersedes:null,crop:whole}));
  historyPages=[];
+ hideReaderSuggestions();
  restoreValues({contributor:value('contributor')});
  renderPages();changed();$('raw').focus();
 };
@@ -530,6 +632,7 @@ $('clear').onclick=async()=>{
   draft={clientId:uuid(),uploads:{}};
   restoreValues({});
   $('quota').hidden=$('retry-copy').hidden=true;
+  hideReaderSuggestions();
   status('On this device');setStatus('');result('');
  }catch{result('Could not clear this device. Please retry.');}
  finally{unlock();$('queue').disabled=false;renderPages();}
