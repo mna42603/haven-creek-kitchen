@@ -55,11 +55,18 @@ class RawServer:
                         break
                     got += len(chunk)
             self.read = (n, got)
-            conn.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            if self.drain or got >= n:
+                conn.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            # drain=False with the body still unread: send no response and reset below.
+            # Sending the 401 first is a race: the client reports AuthError if it reads
+            # the 401 before the reset arrives. On windows-latest CI that race went the
+            # other way and the undrained test saw AuthError (#78). Resetting while the
+            # body is unread and before any response is the same abort, without the race.
         except OSError:
             pass
         finally:
-            if self.rst:
+            unread = not self.drain and self.read is not None and self.read[1] < self.read[0]
+            if self.rst or unread:
                 conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
             conn.close()
 
