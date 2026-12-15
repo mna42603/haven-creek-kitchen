@@ -86,7 +86,8 @@ export function jobQueue(db,now,checked) {
     }
     const known=new Set(pages.map(p=>p.id))
     if (!Array.isArray(b.evidence) || !b.evidence.every(e=>e && known.has(e.pageId) && region(e.box) &&
-      typeof e.engine==='string' && typeof e.reason==='string' && typeof e.uncertain==='boolean' &&
+      typeof e.engine==='string' && typeof e.uncertain==='boolean' &&
+      (typeof e.reason==='string' || (!e.uncertain && e.reason==null)) &&
       Array.isArray(e.alternatives) && e.alternatives.every(a=>typeof a==='string') &&
       (e.abstain===true ? e.raw===null && e.uncertain : typeof e.raw==='string'))) return reply(400)
     const {lease:unused,...result}=b

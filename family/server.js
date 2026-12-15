@@ -15,6 +15,7 @@ const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('hex')
 const minute = 60000
+const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
 const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|printed-reader|review-home|review|print|family\/client|family\/login)\.js)$/
@@ -135,7 +136,18 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
     const post=req.method==='POST'
     const worker=recognition && path.startsWith('/internal/jobs/')
-    if(req.headers.host!==new URL(origin).host || (post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))) return reply(403)
+    // An early response can reset a Windows client still sending its POST (#54).
+    // Discard rejected worker bodies without buffering or parsing unauthenticated JSON.
+    async function rejectWorker(status){
+      let size=0
+      for await(const part of req.iterator({destroyOnReturn:false})){
+        size+=part.length
+        if(size>jsonLimit){res.shouldKeepAlive=false;break}
+      }
+      return reply(status)
+    }
+    if(req.headers.host!==new URL(origin).host)return worker?rejectWorker(403):reply(403)
+    if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
@@ -145,7 +157,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
       const session=sessions.get(key)
       if(worker){
-        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return reply(401)
+        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return rejectWorker(401)
       }else if(!session)return reply(401)
       if(req.method!=='GET'){
         if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
@@ -155,7 +167,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         let size=0
         for await(const part of req){
           size+=part.length
-          if(size>(raw?12:3)*1024*1024)return reply(413)
+          if(size>(raw?12*1024*1024:jsonLimit))return reply(413)
           parts.push(part)
         }
         b=Buffer.concat(parts)
