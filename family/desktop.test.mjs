@@ -87,6 +87,8 @@ test('desktop pilot uses isolated local data and console delivery, never product
 // for python so CI-free Linux runs check argv, logs and one-at-a-time leasing.
 const phone='https://pilot.example.invalid:8449'
 const fakeWorker=process.platform==='linux'?false:'needs a POSIX shell and /proc for the python test double'
+// In CI a skipped phone-mode run must not pass silently (same rule as the worker symlink helper, #62 N4).
+if(fakeWorker&&process.env.CI)test('phone-mode desktop tests run in CI',()=>assert.fail('phone-mode desktop tests cannot run here: '+fakeWorker))
 async function pilot(t,args,{env={},python=true}={}){
   const {writeFile,mkdir,chmod,readFile}=await import('node:fs/promises')
   const dir=await mkdtemp(join(tmpdir(),'kitchen-phone-'))
