@@ -3,7 +3,8 @@ setlocal EnableDelayedExpansion
 rem Resolve node.exe from PATH or Program Files only, before changing into this folder, so a
 rem node.exe inside the checkout can never run (#97 F6). where $PATH: never searches the current folder.
 set "NODE="
-for /f "delims=" %%N in ('where $PATH:node.exe 2^>nul') do if not defined NODE set "NODE=%%N"
+rem where.exe is called by its absolute System32 path, so a where.* in the clone never runs (#98 N2).
+for /f "delims=" %%N in ('"%SystemRoot%\System32\where.exe" $PATH:node.exe 2^>nul') do if not defined NODE (set "CANDIDATE=%%N" & if "!CANDIDATE:~1,2!"==":\" set "NODE=%%N")
 if not defined NODE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE=%ProgramFiles%\nodejs\node.exe"
 if not defined NODE (
   echo Node.js 24 is needed. See DESKTOP.md. No system changes were made.
