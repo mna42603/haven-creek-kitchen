@@ -134,6 +134,37 @@ const ROOT_REQUIRED='Process information is unreadable, so it is unknown whether
 const denied=code=>code==='EACCES' || code==='EPERM'
 const gone=code=>code==='ENOENT' || code==='ESRCH'
 
+function readProcText(path){
+  try{return readFileSync(path,'utf8')}catch{return null}
+}
+
+function parseUidMap(text){
+  if(typeof text!=='string' || text.includes('\0')) return null
+  const lines=text.split('\n').map(line=>line.trim()).filter(Boolean)
+  if(!lines.length) return null
+  const rows=[]
+  for(const line of lines){
+    const fields=line.split(/\s+/)
+    if(fields.length!==3 || fields.some(field=>!/^(0|[1-9][0-9]*)$/.test(field))) return null
+    rows.push(fields)
+  }
+  return rows
+}
+
+// euid 0 inside a user namespace is not root over /proc. CapEff there
+// includes CAP_SYS_PTRACE locally and is not the initial namespace's set,
+// so it is not consulted. That capability belongs only to a process in
+// the initial user namespace, whose uid_map is the single identity extent
+// 0 0 4294967295. Any other map fails both alternatives. A child given
+// that exact extent also passes the map clause; writing it takes privilege
+// in the parent. A uid_map that cannot be read or parsed is neither
+// condition and fails closed.
+export function hasInitialProcAccess(procRoot='/proc'){
+  const rows=parseUidMap(readProcText(join(procRoot,'self','uid_map')))
+  if(!rows || rows.length!==1) return false
+  return rows[0][0]==='0' && rows[0][1]==='0' && rows[0][2]==='4294967295'
+}
+
 // stat() of a /proc fd entry follows the open file, including across a bind mount.
 // A thread can keep its own descriptor table after unshare(CLONE_FILES), so the
 // scan covers /proc/<pid>/fd and /proc/<pid>/task/<tid>/fd. One unreadable
@@ -199,6 +230,7 @@ function activeLease(dbPath){
 export function assertServiceQuiet(dirs,{serviceStopped=false,procRoot='/proc'}={}){
   if(serviceStopped) return
   if(typeof process.geteuid==='function' && process.geteuid()!==0) throw Error(ROOT_REQUIRED)
+  if(!hasInitialProcAccess(procRoot)) throw Error(ROOT_REQUIRED)
   const dbPath=join(dirs.data,'kitchen.sqlite')
   if(!existsSync(dbPath)) return
   const scan=databaseHolders(dbPath,procRoot)
