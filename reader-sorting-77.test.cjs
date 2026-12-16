@@ -234,9 +234,10 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
  });
 
  await t.test('#119 N4: a direction sentence that starts with Serves or Makes is not the yield',async()=>{
-  const f=await fields(['Gift Cookies','2 cups flour','Bake 10 minutes','Makes a lovely gift for friends','Makes sure the pan is greased','Serves well with ice cream'].map(r=>line(r)));
+  const sentences=['Makes a lovely gift for friends','Makes sure the pan is greased','Serves well with ice cream','Makes a great topping','Serves as a side dish','Makes the house smell wonderful','Makes it crispier'];
+  const f=await fields(['Gift Cookies','2 cups flour','Bake 10 minutes',...sentences].map(r=>line(r)));
   assert.equal(f.yield,'');
-  assert.deepEqual(f.instructions,['Bake 10 minutes','Makes a lovely gift for friends','Makes sure the pan is greased','Serves well with ice cream']);
+  assert.deepEqual(f.instructions,['Bake 10 minutes',...sentences]);
  });
 
  await t.test('#119 N4: real yield lines after the directions still go to yield',async()=>{
@@ -249,6 +250,14 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
   const g=await fields(['Serves 4','Tomato Soup','2 tomatoes'].map(r=>line(r)));
   assert.equal(g.yield,'Serves 4');
   assert.equal(g.title,'Tomato Soup');
+ });
+
+ await t.test('#119 N4: widened amounts after the directions go to yield',async()=>{
+  for(const y of ['Makes enough for 6','Makes enough for four','Makes several dozen cookies','Serves many','Makes plenty for a crowd','Makes lots of leftovers','Makes ~4','Makes twenty cookies','Serves thirteen','Serves a family of 4','Serves the whole family']){
+   const f=await fields(['Tomato Soup','2 tomatoes','Simmer 20 minutes',y].map(r=>line(r)));
+   assert.equal(f.yield,y,y);
+   assert.deepEqual(f.instructions,['Simmer 20 minutes'],y);
+  }
  });
 
  assert.deepEqual(errors,[]);

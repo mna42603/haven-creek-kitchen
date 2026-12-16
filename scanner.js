@@ -411,8 +411,10 @@ function numberedStep(text){
 const isYieldLine=text=>/^(serves|yield|makes)\b/i.test(text);
 // For a yield line after the directions (#113 F2), "Serves" or "Makes" must be followed by an amount,
 // so a direction sentence such as "Makes a lovely gift for friends" is not taken as the yield (#119 N4).
-// "Yield" lines are taken as before.
-const YIELD_AMOUNT=/^(?:yield\b|(?:serves|makes)\s*:?\s*(?:about\s+|approx\.?\s+)?(?:\d|[\u00bc-\u00be\u2150-\u215e]|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|a\s+(?:dozen|couple)\b))/i;
+// The owner kept that narrower rule and widened the amount list (Dec 16, 2026): enough, several,
+// plenty, many, lots, a leading ~, number words above twelve, and the serving phrases
+// "a family" and "the whole family". "Yield" lines are taken as before.
+const YIELD_AMOUNT=/^(?:yield\b|(?:serves|makes)\s*:?\s*(?:about\s+|approx\.?\s+)?(?:~\s*)?(?:\d|[\u00bc-\u00be\u2150-\u215e]|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|thirteen\b|fourteen\b|fifteen\b|sixteen\b|seventeen\b|eighteen\b|nineteen\b|twenty\b|thirty\b|forty\b|fifty\b|sixty\b|seventy\b|eighty\b|ninety\b|hundred\b|enough\b|several\b|plenty\b|many\b|lots\b|a\s+(?:dozen|couple|family)\b|the\s+whole\s+family\b))/i;
 const isLateYieldLine=text=>isYieldLine(text)&&YIELD_AMOUNT.test(text.trim());
 function readerFlags(e,text){
  const flags=[];
