@@ -89,7 +89,15 @@ def main(argv=None) -> int:
     if not url:
         raise SystemExit("set HCK_SERVER_URL")
     page, region = build_engines()
-    w = Worker(JobClient(url, token), default_state_dir(), page, region)
+    from .client import ResolveError, ServerAddressRefused
+
+    try:
+        client = JobClient(url, token)
+    except (ResolveError, ServerAddressRefused, ValueError) as exc:
+        # One clear line instead of a traceback when the server cannot be used (#79 F5).
+        print(f"Cannot start the worker: {exc}", file=sys.stderr)
+        return 2
+    w = Worker(client, default_state_dir(), page, region)
     if args.command == "once":
         print(w.run_once())
     else:
