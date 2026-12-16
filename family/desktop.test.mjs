@@ -381,3 +381,128 @@ test('desktop pilot starts the reader with the text and private vision engines, 
 
 // Live pilot launcher (#96): same serial step in CI.
 import './live.test.mjs'
+
+// #91: carry-over hardening. These do not need the python test double, so they run on Windows too.
+const carryPlatform=process.platform==='win32'||process.platform==='linux'?false:'profile layout not covered on this platform'
+async function carryHome(t){
+  const {mkdir}=await import('node:fs/promises')
+  const home=await mkdtemp(join(tmpdir(),'kitchen-carry91-'))
+  t.after(()=>rm(home,{recursive:true,force:true}))
+  const share=process.platform==='win32'?join(home,'FarmKitchen'):join(home,'.local','share','FarmKitchen')
+  const v2=join(share,'DesktopPilot-v2'),v3=join(share,'DesktopPilot-v3')
+  await mkdir(v2,{recursive:true})
+  const run=async()=>{
+    const child=spawn(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'--pilot','--origin-file'],{
+      env:{...process.env,HOME:home,LOCALAPPDATA:home,KITCHEN_PILOT_ORIGIN:'',KITCHEN_CONFIG:'missing.json'}
+    })
+    const exit=once(child,'exit')
+    let output=''
+    child.stdout.on('data',s=>output+=s)
+    child.stderr.on('data',s=>output+=s)
+    const started=Date.now()
+    let timer
+    const ended=await Promise.race([
+      exit.then(([code])=>({code})),
+      new Promise(ok=>{timer=setTimeout(()=>ok(null),8000)})
+    ])
+    clearTimeout(timer)
+    if(!ended){
+      // Still running: it started serving, or it hung. Stop it either way.
+      child.kill()
+      const [code]=await exit
+      return {output,code,serving:/Ctrl\+C/.test(output),hung:!/Ctrl\+C/.test(output),ms:Date.now()-started}
+    }
+    return {output,code:ended.code,serving:false,hung:false,ms:Date.now()-started}
+  }
+  return {home,v2,v3,old:join(v2,'public-origin.txt'),next:join(v3,'public-origin.txt'),run}
+}
+
+test('#91 carry-over refuses an oversized or non-file v2 public-origin.txt',{timeout:30000,skip:carryPlatform},async t=>{
+  const {writeFile,mkdir,stat}=await import('node:fs/promises')
+  const h=await carryHome(t)
+  // Larger than 1024 bytes, even though the text starts with a valid origin.
+  await writeFile(h.old,phone+'\n'+' '.repeat(1100))
+  let r=await h.run()
+  assert.equal(r.serving,false,r.output)
+  assert.notEqual(r.code,0)
+  assert.match(r.output,/not a small plain file/)
+  assert.equal(await stat(h.next).catch(()=>null),null)
+  // Exactly 1025 bytes is over the cap too.
+  await writeFile(h.old,phone+' '.repeat(1025-phone.length))
+  r=await h.run()
+  assert.notEqual(r.code,0)
+  assert.equal(await stat(h.next).catch(()=>null),null)
+  // A directory in place of the file is refused with the same message, quickly.
+  const {rm:remove}=await import('node:fs/promises')
+  await remove(h.old)
+  await mkdir(h.old)
+  r=await h.run()
+  assert.equal(r.hung,false,r.output)
+  assert.notEqual(r.code,0)
+  assert.match(r.output,/not a small plain file/)
+  assert.equal(await stat(h.next).catch(()=>null),null)
+})
+
+test('#91 carry-over validates the v2 value before writing v3, and never prints the profile path',{timeout:30000,skip:carryPlatform},async t=>{
+  const {writeFile,stat,readFile}=await import('node:fs/promises')
+  const h=await carryHome(t)
+  for(const bad of ['http://pilot.example.invalid:8449\n',phone+'\nhttps://other.example.invalid\n','not a url\n',phone+'/scan.html\n']){
+    await writeFile(h.old,bad)
+    const r=await h.run()
+    assert.equal(r.serving,false,bad)
+    assert.notEqual(r.code,0,bad)
+    assert.equal(await stat(h.next).catch(()=>null),null,'invalid v2 value was copied: '+JSON.stringify(bad))
+    assert.doesNotMatch(r.output,/Copied/)
+    assert.ok(!r.output.includes(h.home),'profile path printed: '+r.output)
+    assert.doesNotMatch(r.output,/pilot\.example\.invalid|other\.example\.invalid/)
+  }
+  // A valid value with BOM and CRLF still carries over, byte for byte, owner-only.
+  const text='\uFEFF'+phone+'\r\n'
+  await writeFile(h.old,text)
+  const r=await h.run()
+  assert.equal(r.serving,true,r.output)
+  assert.equal(await readFile(h.next,'utf8'),text)
+  if(process.platform!=='win32')assert.equal((await stat(h.next)).mode&0o777,0o600)
+})
+
+test('#91 carry-over refuses a linked v2 file by assertion, not by timeout',{timeout:30000,skip:carryPlatform},async t=>{
+  const {writeFile,symlink,stat}=await import('node:fs/promises')
+  const h=await carryHome(t)
+  await writeFile(join(h.home,'elsewhere.txt'),phone+'\n')
+  try{await symlink(join(h.home,'elsewhere.txt'),h.old,'file')}
+  catch(e){
+    if(process.platform==='win32'&&(e.code==='EPERM'||e.code==='ENOSYS')){t.skip('this Windows account cannot create symlinks');return}
+    throw e
+  }
+  const r=await h.run()
+  assert.equal(r.hung,false,'linked file was not refused promptly: '+r.output)
+  assert.equal(r.serving,false,r.output)
+  assert.notEqual(r.code,0)
+  assert.match(r.output,/not a small plain file/)
+  assert.equal(await stat(h.next).catch(()=>null),null)
+})
+
+test('#91 carry-over never replaces a link already at the v3 path, and creates the file exclusively and owner-only',{timeout:30000,skip:carryPlatform},async t=>{
+  const {writeFile,readFile,symlink,stat,rm:remove,mkdir}=await import('node:fs/promises')
+  const h=await carryHome(t)
+  await writeFile(h.old,phone+'\n')
+  await mkdir(h.v3,{recursive:true})
+  // A dangling link at the v3 path counts as present: nothing is written through it.
+  const target=join(h.home,'missing-target.txt')
+  let linked=true
+  try{await symlink(target,h.next,'file')}catch(e){if(e.code==='EPERM')linked=false;else throw e}
+  if(linked){
+    const r=await h.run()
+    assert.doesNotMatch(r.output,/Copied/)
+    assert.equal(await stat(target).catch(()=>null),null,'wrote through the v3 link')
+    assert.equal((await (await import('node:fs/promises')).lstat(h.next)).isSymbolicLink(),true)
+    await remove(h.next)
+  }
+  // Source guard: the create is exclusive (wx) and asks for mode 0600. The process umask 077
+  // would hide a dropped mode, so the flags are checked in the source as well.
+  const source=await readFile(fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'utf8')
+  assert.match(source,/writeFileSync\(originFile,bytes,\{flag:'wx',mode:0o600\}\)/)
+  const r=await h.run()
+  assert.equal(r.serving,true,r.output)
+  assert.equal(await readFile(h.next,'utf8'),phone+'\n')
+})
