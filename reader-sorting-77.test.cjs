@@ -1,0 +1,104 @@
+'use strict';
+// Regression tests for #77 (sorting and fill notes from the #74 review).
+// Optional. Supply playwright-core on NODE_PATH and CHROME_PATH if using system Chrome.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {createServer}=require('node:http');
+const {once}=require('node:events');
+const {readFile}=require('node:fs/promises');
+const {join,extname}=require('node:path');
+let chromium;
+try{({chromium}=require('playwright-core'))}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e}
+
+async function serve(t){
+ const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  const allowed=/^\/(?:scan\.html|[\w-]+\.css|(?:recipe-sources|scanner|header-menu|printed-reader|capture-[\w-]+|assets\/ocrad)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2))$/;
+  if(req.method==='GET'&&allowed.test(path)){
+   const file=await readFile(join(__dirname,path)).catch(()=>null);
+   if(file)return res.writeHead(200,{'Content-Type':types[extname(path)]}).end(file);
+  }
+  res.writeHead(404).end();
+ });
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ t.after(()=>server.close());
+ return 'http://127.0.0.1:'+server.address().port+'/scan.html';
+}
+
+const line=(raw,extra={})=>({raw,pageId:'p1',box:[0,0,1,0.1],...extra});
+
+test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply playwright-core to run'},async t=>{
+ const url=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);
+ const fields=rows=>page.evaluate(rows=>readerFields(rows.map(e=>({e,text:readerText(e)}))),rows);
+ const all=f=>[f.title,f.yield||'',...f.ingredients,...f.instructions,...f.notes];
+
+ await t.test('note 1: a struck line is flagged in the panel',async()=>{
+  const flags=await page.evaluate(()=>[
+   readerFlags({struck:true},'1 cup sugar'),
+   readerFlags({struck:false},'1 cup sugar'),
+   readerFlags({},'1 cup sugar')
+  ]);
+  assert.ok(flags[0].includes('Crossed out on the card, not filled in'),JSON.stringify(flags));
+  assert.ok(!flags[1].includes('Crossed out on the card, not filled in'));
+  assert.ok(!flags[2].includes('Crossed out on the card, not filled in'));
+ });
+
+ await t.test('note 2: the heading path keeps yield and moves unplaced lines to notes',async()=>{
+  const rows=['Oatmeal Cookies','From Aunt May','Makes 24 cookies','Ingredients','1 cup oats','Directions','Mix well.','Nutrition','Calories 100'].map(r=>line(r));
+  const f=await fields(rows);
+  assert.equal(f.title,'Oatmeal Cookies');
+  assert.equal(f.yield,'Makes 24 cookies');
+  assert.deepEqual(f.ingredients,['1 cup oats']);
+  assert.deepEqual(f.instructions,['Mix well.']);
+  assert.ok(f.notes.includes('From Aunt May'),JSON.stringify(f));
+  assert.ok(f.notes.includes('Calories 100'),JSON.stringify(f));
+  for(const r of rows.map(e=>e.raw).filter(r=>!/^(ingredients|directions|nutrition)$/i.test(r)))
+   assert.ok(all(f).includes(r),'lost: '+r+' in '+JSON.stringify(f));
+ });
+
+ await t.test('note 2: yield with extra info keeps both parts',async()=>{
+  const f=await fields(['Tea Bread','Serves 8 | warm','Ingredients','2 cups flour'].map(r=>line(r)));
+  assert.equal(f.yield,'Serves 8');
+  assert.ok(f.notes.includes('warm'),JSON.stringify(f));
+  assert.deepEqual(f.ingredients,['2 cups flour']);
+ });
+
+ await t.test('note 2: confirming fills the yield field',async()=>{
+  await page.evaluate(rows=>{
+   readerSuggestions=rows.map(e=>({e,text:readerText(e)}));
+   for(const k of ['title','yield','ingredients','instructions','notes'])document.getElementById(k).value='';
+  },['Oatmeal Cookies','Makes 24 cookies','Ingredients','1 cup oats'].map(r=>line(r)));
+  page.once('dialog',d=>d.accept());
+  await page.evaluate(()=>document.getElementById('use-reader-suggestions').click());
+  await page.waitForFunction(()=>document.getElementById('ingredients').value!=='');
+  assert.equal(await page.inputValue('#yield'),'Makes 24 cookies');
+ });
+
+ await t.test('note 3: numbered steps go to directions',async()=>{
+  const f=await fields(['Weeknight Soup','1 onion','1. Preheat the oven','2) Mix well','3. Serve warm'].map(r=>line(r)));
+  assert.equal(f.title,'Weeknight Soup');
+  assert.deepEqual(f.ingredients,['1 onion']);
+  assert.deepEqual(f.instructions,['1. Preheat the oven','2) Mix well','3. Serve warm']);
+ });
+
+ await t.test('note 3: numbered amounts are still ingredients',async()=>{
+  const f=await fields(['Cake','1.5 cups flour','2 1/2 cups sugar','1/2 tsp salt'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['1.5 cups flour','2 1/2 cups sugar','1/2 tsp salt']);
+  assert.deepEqual(f.instructions,[]);
+ });
+
+ await t.test('note 5: help text says saving a new version hides old suggestions',async()=>{
+  const text=await page.textContent('#reader-suggestions-note');
+  assert.match(text,/save a new version, these suggestions are hidden/);
+ });
+
+ assert.deepEqual(errors,[]);
+});

@@ -392,8 +392,11 @@ const QUANTITY_UNIT=/^(?:cups?|c|tbsp|tbs|tablespoons?|tsp|teaspoons?|oz|ounces?
 const DIRECTION_VERB=/^(?:bake|mix|stir|cook|preheat|add|combine|whisk|heat|pour|serve|knead|fold|beat|place|put|let|remove|cool|boil|simmer|chop|cut|season|blend|roll|spread|cream|sift|grease|cover|drain|melt|bring|reduce|transfer|refrigerate|chill|slice|dice|sprinkle|toss|brush|set|turn|shape|drop|press|fry|roast|grill|mash|peel|wash|rinse|divide|spoon|top|garnish|store|keep|allow|repeat|continue|using|in a)\b/i;
 function readerText(e){return typeof e.raw==='string'?e.raw.trim():'';}
 function startsWithAmount(text){return /^(?:\d|[\u00bc-\u00be\u2150-\u215e]|[lI|](?=\s))/.test(text);}
+// "1. Preheat" or "2) Mix well" is a step number, not an amount (#77 note 3).
+function startsWithStepNumber(text){return /^\d+[.)]\s+\p{L}/u.test(text);}
 function readerFlags(e,text){
  const flags=[];
+ if(e.struck===true)flags.push('Crossed out on the card, not filled in');
  if(e.abstain===true)flags.push('Reader could not read this line');
  if(e.uncertain===true)flags.push('Reader marked this line uncertain');
  if(typeof e.reason==='string'&&e.reason.trim())flags.push('Reader note: '+e.reason.trim());
@@ -594,18 +597,44 @@ function showReaderSuggestions(job){
  if(!lines.length)list.append(element('li','The reader returned no lines. Type the recipe from the original.'));
  root.hidden=false;
 }
+// Heading path: keep splitText's yield, and put every line splitText leaves out into notes,
+// so the fill never loses text (#77 note 2). Headings themselves are not content.
+function readerHeadingFields(rows){
+ const p=splitText(rows.join('\n'));
+ const notes=[...p.notes];
+ const placed=new Map();
+ const count=t=>placed.set(t,(placed.get(t)||0)+1);
+ if(p.title)count(p.title);
+ if(p.yield)count(p.yield);
+ for(const k of ['ingredients','instructions','notes'])for(const t of p[k])count(t);
+ let section=null;
+ for(const row of rows){
+  if(/^(?:.+\s+\/\s+)?recipe collection$/i.test(row))continue;
+  if(/^ingredients\s*:?$/i.test(row)){section='ingredients';continue;}
+  if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';continue;}
+  if(/^(notes|tips|serving suggestions)\s*:?$/i.test(row)){section='notes';continue;}
+  if(/^nutrition\s*:?$/i.test(row)){section=null;continue;}
+  if(!section&&/^(serves|yield|makes)\b/i.test(row)){
+   // splitText keeps the part before " | " as the yield and the rest as notes.
+   const [amount,...info]=row.split(/\s*\|\s*/);
+   if(placed.get(amount)){placed.set(amount,placed.get(amount)-1);continue;}
+  }
+  if(placed.get(row)){placed.set(row,placed.get(row)-1);continue;}
+  notes.push(row);
+ }
+ return {title:p.title,yield:p.yield,ingredients:p.ingredients,instructions:p.instructions,notes};
+}
 function readerFields(lines){
  const rows=lines.filter(l=>l.text&&!l.e.struck).map(l=>markPrint(l.text));
- if(rows.some(r=>/^ingredients\s*:?$/i.test(r))){
-  const p=splitText(rows.join('\n'));
-  return {title:p.title,ingredients:p.ingredients,instructions:p.instructions,notes:p.notes};
- }
- const fields={title:'',ingredients:[],instructions:[],notes:[]};
+ if(rows.some(r=>/^ingredients\s*:?$/i.test(r)))return readerHeadingFields(rows);
+ const fields={title:'',yield:'',ingredients:[],instructions:[],notes:[]};
  let section='ingredients';
  rows.forEach((row,i)=>{
   if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';return;}
   if(/^(notes|tips)\s*:?$/i.test(row)){section='notes';return;}
+  if(section==='ingredients'&&!fields.yield&&/^(serves|yield|makes)\b/i.test(row)){fields.yield=row;return;}
   if(i===0&&!startsWithAmount(row)&&!DIRECTION_VERB.test(row)){fields.title=row;return;}
+  if(section!=='notes'&&startsWithStepNumber(row)){fields.instructions.push(row);return;}
   if(section==='ingredients'&&!startsWithAmount(row)&&DIRECTION_VERB.test(row)){fields.instructions.push(row);return;}
   fields[section].push(row);
  });
@@ -614,7 +643,7 @@ function readerFields(lines){
 if($('use-reader-suggestions')?.addEventListener)$('use-reader-suggestions').addEventListener('click',()=>{
  if(!readerSuggestions||busy)return;
  const p=readerFields(readerSuggestions);
- const fields={title:p.title,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
+ const fields={title:p.title,yield:p.yield,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
  const changes=Object.keys(fields).filter(k=>fields[k]);
  if(!changes.length){setStatus('The reader suggestions have no text to fill in.');return;}
  // Always ask: reader lines are never applied without the owner confirming.
