@@ -1,5 +1,6 @@
 @echo off
-setlocal EnableDelayedExpansion
+rem Delayed expansion starts off, so a path or argument containing ! is seen as written (#101 N2).
+setlocal DisableDelayedExpansion
 rem Resolve node.exe from PATH or Program Files only, before changing into this folder, so a
 rem node.exe inside the checkout can never run (#97 F6). where $PATH: never searches the current folder.
 set "NODE="
@@ -14,6 +15,24 @@ cd /d "%~dp0"
 title Farm Kitchen - Live Pilot
 set "NODE_OPTIONS="
 set "NODE_PATH="
+rem With delayed expansion, ! in the clone path, the node path, %ProgramFiles% or an argument would be
+rem removed and node would not start. Refuse early with a clear message instead (#101 N2).
+set "BANG_FOUND="
+set "CHECK=%~dp0"
+if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"
+set "CHECK=%NODE%"
+if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"
+set "CHECK=%ProgramFiles%"
+if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"
+set "CHECK=%*"
+if defined CHECK if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"
+if defined BANG_FOUND (
+  echo The live launcher cannot start because a folder path, the Node.js path or an argument contains "!".
+  echo Move the clone to a folder without "!" in its name, or remove "!" from the argument. Nothing was started.
+  pause
+  exit /b 1
+)
+setlocal EnableDelayedExpansion
 "%NODE%" -e "process.exit(process.versions.node.split('.')[0]==='24'?0:1)" >nul 2>&1
 if errorlevel 1 (
   echo Node.js 24 is needed. See DESKTOP.md. No system changes were made.

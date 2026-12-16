@@ -706,3 +706,33 @@ test('Start-Farm-Kitchen-Live.cmd keeps node\'s exit code through pause (#99; st
   assert.doesNotMatch(cmd,/%code%/i,'%code% would be expanded before node runs')
   assert.doesNotMatch(cmd,/live\.mjs" %\* & pause/,'pause must not run between node and saving the code')
 })
+
+// #101: launcher P3 follow-ups from the #100 review (static checks; not run on Windows).
+test('#101 N1: the launch line is the last non-empty line of Start-Farm-Kitchen-Live.cmd and ends with exit /b',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  const lines=cmd.split(/\r?\n/).filter(l=>l.trim())
+  const last=lines.at(-1).trim()
+  assert.match(last,/^"%NODE%" "%~dp0family\\live\.mjs" %\*/,'the last line launches the launcher')
+  assert.match(last,/exit \/b !code!$|\bexit \/b [^&]*$/,'the last line ends with exit /b')
+  assert.equal(lines.filter(l=>l.includes('family\\live.mjs')).length,1,'only one launch line')
+})
+
+test('#101 N2: the .cmd refuses a path or argument containing ! before delayed expansion is turned on',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  const off=cmd.indexOf('setlocal DisableDelayedExpansion')
+  const on=cmd.indexOf('setlocal EnableDelayedExpansion')
+  assert.ok(off>=0&&on>off,'delayed expansion is off while paths are checked')
+  for(const v of ['%~dp0','%NODE%','%ProgramFiles%','%*'])
+    assert.ok(cmd.includes('set "CHECK='+v+'"'),'checks '+v)
+  const checks=[...cmd.matchAll(/if (?:defined CHECK )?if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"|if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"/g)].map(m=>m.index)
+  assert.equal(checks.length,4)
+  assert.ok(checks.every(i=>i>off&&i<on),'checks run with delayed expansion off')
+  assert.match(cmd,/if defined BANG_FOUND \(\r?\n\s+echo The live launcher cannot start because [^\r\n]*"!"/)
+  assert.ok(cmd.indexOf('if defined BANG_FOUND')<cmd.indexOf('family\\live.mjs" %*'),'refusal happens before the launch')
+})
+
+test('#101 N3: DESKTOP.md uses a <phone-port> placeholder for the phone-mode HTTPS port',()=>{
+  const doc=readFileSync(new URL('../DESKTOP.md',import.meta.url),'utf8')
+  assert.doesNotMatch(doc,/:8449\b|port 8449\b/)
+  assert.match(doc,/<phone-port>/)
+})
