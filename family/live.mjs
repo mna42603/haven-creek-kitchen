@@ -29,11 +29,15 @@ if(!base||!isAbsolute(base)||base.startsWith('\\\\'))fail('Local profile directo
 const real=join(base,'FarmKitchen','DesktopPilot-v3')
 const preview=!!(opts.pr||opts.branch)
 const profile=preview?join(base,'FarmKitchen',previewFolder):real
-mkdirSync(profile,{recursive:true,mode:0o700})
-if(preview&&seedPreviewOrigin(real,profile))
-  console.log('Copied the phone address into '+previewFolder+'. Your real pilot data is not used in preview.')
+// Preview data is created only after the draft check and the confirm, inside runLive (#99).
+if(!preview)mkdirSync(profile,{recursive:true,mode:0o700})
+const preparePreview=()=>{
+  mkdirSync(profile,{recursive:true,mode:0o700})
+  if(seedPreviewOrigin(real,profile))
+    console.log('Copied the phone address into '+previewFolder+'. Your real pilot data is not used in preview.')
+}
 let live
-try{live=await runLive({clone,opts,profile})}
+try{live=await runLive({clone,opts,profile,preparePreview:preview?preparePreview:null})}
 catch(err){fail(err instanceof Refusal?err.message:'Live pilot could not start: '+err.message)}
 let stopping=false
 async function shutdown(signal){
