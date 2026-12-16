@@ -636,7 +636,7 @@ async function refusedPreview(t,args,{draft=false}={}){
   writeFileSync(join(share,'DesktopPilot-v3','public-origin.txt'),'https://pilot.example.invalid:8449\n')
   const repo=fileURLToPath(new URL('..',import.meta.url))
   mkdirSync(join(r.clone,'family'),{recursive:true})
-  for(const f of ['live.mjs','live-core.mjs','pilot.js'])writeFileSync(join(r.clone,'family',f),readFileSync(join(repo,'family',f)))
+  for(const f of ['live.mjs','live-core.mjs','pilot.js','pilot-folder.mjs','pilot-folder.ps1'])writeFileSync(join(r.clone,'family',f),readFileSync(join(repo,'family',f)))
   // Only change in the copy: fetches go to the temp origin instead of GitHub.
   const core=join(r.clone,'family','live-core.mjs')
   const src=readFileSync(core,'utf8')

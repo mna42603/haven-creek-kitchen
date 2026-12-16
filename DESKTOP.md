@@ -50,7 +50,7 @@ The launcher writes `live-status.json` in the data folder in use: `%LOCALAPPDATA
 
 Phone sign-ins now survive restarts of the desktop pilot. The pilot database keeps a SHA-256 of each sign-in cookie (never the cookie or a PIN) with its original 12-hour end. Signing out, removing a member, and expiry still end a sign-in, across restarts too. A build that changes the session version signs every phone out. To sign every phone out yourself, stop the pilot and delete `pilot.sqlite` in that folder; that also clears the pilot's synthetic data.
 
-On Windows these folders are private through the permissions they inherit from `%LOCALAPPDATA%` (you, SYSTEM and Administrators); the launcher sets no extra permissions on them. Only the `captures` folder gets the stricter owner-only check (#70).
+On Windows the app does not trust permissions inherited from `%LOCALAPPDATA%`. When it creates `DesktopPilot-v3` or `DesktopPilot-v3-preview`, it sets the new folder's own permissions: inheritance off, and full control for you, SYSTEM and Administrators only (#102). Files the pilot writes there get the same. At each start the pilot checks its folder and prints a warning if it is a link, is owned by another account, or gives access to anyone else. The warning shows only kinds and counts, never account names or IDs. The app never changes an existing folder; fixing one is a manual step for the owner. The `captures` folder keeps its stricter owner-only check (#70).
 
 ## Checks
 
