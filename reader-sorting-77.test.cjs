@@ -100,5 +100,57 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
   assert.match(text,/save a new version, these suggestions are hidden/);
  });
 
+
+ await t.test('note 4: a title that starts with a verb is the title',async()=>{
+  const f=await fields(['Bake Sale Brownies','1 cup flour','2 eggs','Mix well','Bake at 350 F'].map(r=>line(r)));
+  assert.equal(f.title,'Bake Sale Brownies');
+  assert.deepEqual(f.ingredients,['1 cup flour','2 eggs']);
+  assert.deepEqual(f.instructions,['Mix well','Bake at 350 F']);
+ });
+
+ await t.test('note 4: a first line that starts with an amount or ends in a period is not the title',async()=>{
+  let f=await fields(['2 cups flour','Stir well'].map(r=>line(r)));
+  assert.equal(f.title,'');
+  assert.deepEqual(f.ingredients,['2 cups flour']);
+  f=await fields(['Preheat oven to 350.','Mix flour and sugar'].map(r=>line(r)));
+  assert.equal(f.title,'');
+  assert.deepEqual(f.instructions,['Preheat oven to 350.','Mix flour and sugar']);
+ });
+
+ await t.test('note 4: after a direction line, later lines stay in directions until a notes heading',async()=>{
+  const f=await fields(['Oat Bars','2 cups oats','Stir until smooth','Into the pan for 20 minutes','Until golden on top','Notes','Keeps 3 days'].map(r=>line(r)));
+  assert.equal(f.title,'Oat Bars');
+  assert.deepEqual(f.ingredients,['2 cups oats']);
+  assert.deepEqual(f.instructions,['Stir until smooth','Into the pan for 20 minutes','Until golden on top']);
+  assert.deepEqual(f.notes,['Keeps 3 days']);
+ });
+
+ await t.test('note 4: a directions heading still starts directions, and later lines follow it',async()=>{
+  const f=await fields(['Rolls','3 cups flour','Directions','Shape the dough','Onto a greased tray'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['3 cups flour']);
+  assert.deepEqual(f.instructions,['Shape the dough','Onto a greased tray']);
+ });
+
+ await t.test('#105: numbered ingredient lists stay in ingredients',async()=>{
+  const f=await fields(['Fruit Salad','12) eggs','3. apples','2. bananas'].map(r=>line(r)));
+  assert.equal(f.title,'Fruit Salad');
+  assert.deepEqual(f.ingredients,['12) eggs','3. apples','2. bananas']);
+  assert.deepEqual(f.instructions,[]);
+ });
+
+ await t.test('#105: numbered steps still go to directions, and later lines follow them',async()=>{
+  const f=await fields(['Pear Crisp','4 pears','1. Preheat the oven','Spread in dish','2) Bake 30 minutes'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['4 pears']);
+  assert.deepEqual(f.instructions,['1. Preheat the oven','Spread in dish','2) Bake 30 minutes']);
+ });
+
+ await t.test('#105: a leading yield line does not take the title',async()=>{
+  const f=await fields(['Serves 4','Tomato Soup','2 tomatoes','Simmer 20 minutes'].map(r=>line(r)));
+  assert.equal(f.yield,'Serves 4');
+  assert.equal(f.title,'Tomato Soup');
+  assert.deepEqual(f.ingredients,['2 tomatoes']);
+  assert.deepEqual(f.instructions,['Simmer 20 minutes']);
+ });
+
  assert.deepEqual(errors,[]);
 });

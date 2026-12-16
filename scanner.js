@@ -394,6 +394,13 @@ function readerText(e){return typeof e.raw==='string'?e.raw.trim():'';}
 function startsWithAmount(text){return /^(?:\d|[\u00bc-\u00be\u2150-\u215e]|[lI|](?=\s))/.test(text);}
 // "1. Preheat" or "2) Mix well" is a step number, not an amount (#77 note 3).
 function startsWithStepNumber(text){return /^\d+[.)]\s+\p{L}/u.test(text);}
+// A numbered list item is a step only when the text after the number starts with a direction verb,
+// so numbered ingredient lists such as "12) eggs" or "3. apples" stay ingredients (#105).
+function numberedStep(text){
+ const m=/^\d+[.)]\s+(\p{L}.*)$/u.exec(text);
+ return !!m&&DIRECTION_VERB.test(m[1]);
+}
+const isYieldLine=text=>/^(serves|yield|makes)\b/i.test(text);
 function readerFlags(e,text){
  const flags=[];
  if(e.struck===true)flags.push('Crossed out on the card, not filled in');
@@ -629,13 +636,18 @@ function readerFields(lines){
  if(rows.some(r=>/^ingredients\s*:?$/i.test(r)))return readerHeadingFields(rows);
  const fields={title:'',yield:'',ingredients:[],instructions:[],notes:[]};
  let section='ingredients';
+ // #77 note 4 (approved rule): the first line is the title when it does not start with an amount
+ // and does not end in a period, even if it starts with a verb. Yield lines before it are skipped,
+ // so a leading "Serves 4" does not take the title's place (#105).
+ const titleAt=rows.findIndex(r=>!isYieldLine(r));
  rows.forEach((row,i)=>{
   if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';return;}
   if(/^(notes|tips)\s*:?$/i.test(row)){section='notes';return;}
-  if(section==='ingredients'&&!fields.yield&&/^(serves|yield|makes)\b/i.test(row)){fields.yield=row;return;}
-  if(i===0&&!startsWithAmount(row)&&!DIRECTION_VERB.test(row)){fields.title=row;return;}
-  if(section!=='notes'&&startsWithStepNumber(row)){fields.instructions.push(row);return;}
-  if(section==='ingredients'&&!startsWithAmount(row)&&DIRECTION_VERB.test(row)){fields.instructions.push(row);return;}
+  if(section==='ingredients'&&!fields.yield&&isYieldLine(row)){fields.yield=row;return;}
+  if(i===titleAt&&!startsWithAmount(row)&&!/\.$/.test(row)){fields.title=row;return;}
+  // Once a line goes to Directions, later lines stay there until a Notes or Tips heading (#77 note 4).
+  if(section==='ingredients'&&numberedStep(row)){fields.instructions.push(row);section='instructions';return;}
+  if(section==='ingredients'&&!startsWithAmount(row)&&DIRECTION_VERB.test(row)){fields.instructions.push(row);section='instructions';return;}
   fields[section].push(row);
  });
  return fields;
