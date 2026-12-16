@@ -381,6 +381,8 @@ test('desktop pilot starts the reader with the text and private vision engines, 
 
 // Live pilot launcher (#96): same serial step in CI.
 import './live.test.mjs'
+// Carry-over race and error paths (#111), with an injected file system: same serial step in CI.
+import './carry-over.test.mjs'
 
 // #91: carry-over hardening. These do not need the python test double, so they run on Windows too.
 const carryPlatform=process.platform==='win32'||process.platform==='linux'?false:'profile layout not covered on this platform'
@@ -500,7 +502,7 @@ test('#91 carry-over never replaces a link already at the v3 path, and creates t
   }
   // Source guard: the create is exclusive (wx) and asks for mode 0600. The process umask 077
   // would hide a dropped mode, so the flags are checked in the source as well.
-  const source=await readFile(fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'utf8')
+  const source=await readFile(fileURLToPath(new URL('./carry-over.mjs',import.meta.url)),'utf8')
   assert.match(source,/writeFileSync\(originFile,bytes,\{flag:'wx',mode:0o600\}\)/)
   const r=await h.run()
   assert.equal(r.serving,true,r.output)
