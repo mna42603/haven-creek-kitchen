@@ -84,7 +84,9 @@ def main(argv=None) -> int:
     from .client import JobClient
     from .worker import Worker
 
-    url = os.environ.get("HCK_SERVER_URL")
+    # Surrounding whitespace (a trailing newline from an env file) is dropped; spaces or
+    # control characters inside the URL are refused by JobClient (#107 N1).
+    url = (os.environ.get("HCK_SERVER_URL") or "").strip()
     token = os.environ.get("HCK_WORKER_TOKEN", "")
     if not url:
         raise SystemExit("set HCK_SERVER_URL")

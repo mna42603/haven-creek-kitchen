@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Optional
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlsplit
 
 from .netguard import is_loopback_host, loopback_only, normalize_ip
 
@@ -58,17 +58,25 @@ def allow_public_server(environ=None) -> bool:
     return env.get("HCK_ALLOW_PUBLIC_SERVER", "").strip() == "1"
 
 
+_NOT_LOCAL_NETWORKS = (ipaddress.ip_network("64:ff9b:1::/48"), ipaddress.ip_network("240.0.0.0/4"))
+
+
 def is_local_address(ip: str) -> bool:
     """Loopback, private (RFC 1918, ULA) or link-local. Documentation ranges count as private.
 
     Unspecified addresses (0.0.0.0, ::) and IPv6 transition addresses that embed an
     IPv4 address (6to4 2002::/16, Teredo 2001::/32) are not local, even though
-    ipaddress reports them as private (#79 F4).
+    ipaddress reports them as private (#79 F4). The same goes for the NAT64 local-use
+    range 64:ff9b:1::/48, which can embed a public IPv4 address, and the reserved
+    240.0.0.0/4 range (including 255.255.255.255), which is not a usable local network (#107 N3).
+    A server at one of these addresses needs HCK_ALLOW_PUBLIC_SERVER=1.
     """
     addr = ipaddress.ip_address(ip.split("%", 1)[0])
     if addr.is_unspecified:
         return False
     if isinstance(addr, ipaddress.IPv6Address) and (addr.sixtofour is not None or addr.teredo is not None):
+        return False
+    if any(addr in net for net in _NOT_LOCAL_NETWORKS):
         return False
     return addr.is_loopback or addr.is_private or addr.is_link_local
 
@@ -138,18 +146,25 @@ class Response:
 
 class JobClient:
     def __init__(self, base_url: str, token: str, timeout: float = 60.0, max_source_bytes: int = 12 * 1024 * 1024, max_result_bytes: int = 3 * 1024 * 1024):
-        p = urlparse(base_url)
+        # Fragments, whitespace and control characters are refused, not normalized: urlsplit
+        # silently drops tabs and newlines, and a "#fragment" would replace the job path (#107 N1).
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in base_url):
+            raise ValueError("no spaces, tabs, newlines or control characters in the server URL")
+        p = urlsplit(base_url)
+        if "#" in base_url:
+            raise ValueError("no fragment (#) in the server URL")
         # RFC 6874 writes a link-local zone as %25 in a URL, e.g. [fe80::1%25eth0] (#79 F3).
         url_host = p.hostname.replace("%25", "%") if p.hostname else p.hostname
         if not url_host:
             raise ValueError("server URL needs a host")
         if p.scheme != "https" and not (p.scheme == "http" and is_loopback_host(url_host)):
             raise ValueError("server URL must be https (plain http only for loopback mocks)")
-        if p.username or p.password or p.query:
+        if p.username or p.password or p.query or "?" in base_url:
             raise ValueError("no credentials or query strings in the server URL")
         if not token:
             raise ValueError("worker token missing (set HCK_WORKER_TOKEN)")
         self.base = base_url.rstrip("/")
+        self._base_path = p.path.rstrip("/")
         self.host = url_host
         self.scheme = p.scheme
         self.port = p.port or (443 if p.scheme == "https" else 80)
@@ -194,10 +209,8 @@ class JobClient:
         """URLs to try: the configured URL, or one URL per pinned IP with the name kept in Host."""
         if not self._pinned_targets:
             return [self.base + path]
-        prefix = self.scheme + "://"
-        rest = self.base[len(prefix):]
-        tail = rest[len(urlparse(self.base).netloc):]  # optional base path
-        return [prefix + self._authority(ip) + tail + path for ip in self._pinned_targets]
+        # Built from parsed parts (scheme, pinned IP, port, base path), never by slicing the URL text (#107 N1).
+        return [self.scheme + "://" + self._authority(ip) + self._base_path + path for ip in self._pinned_targets]
 
     def _request(self, method: str, path: str, body: Optional[dict] = None, headers: Optional[dict] = None, limit: Optional[int] = None) -> Response:
         targets = self._targets(path)
@@ -205,8 +218,11 @@ class JobClient:
             try:
                 return self._request_url(method, url, body, headers, limit)
             except (urllib.error.URLError, OSError) as exc:
-                # Only a failed connection moves to the next pinned address; anything
-                # answered by the server is returned by _request_url.
+                # Any failure without an HTTP answer moves to the next pinned address:
+                # a refused or failed connection, a TLS or certificate failure, a timeout,
+                # or a network-guard block. Every attempt still goes only to a pinned IP,
+                # never to the hostname. An HTTP answer (including a refused redirect or a
+                # rejected token) is returned or raised at once (#107 N4).
                 if isinstance(exc, urllib.error.HTTPError) or i == len(targets) - 1:
                     raise
         raise AssertionError("unreachable")
