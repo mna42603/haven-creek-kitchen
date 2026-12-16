@@ -197,5 +197,59 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
   assert.equal(await page.evaluate(()=>typeof startsWithStepNumber),'undefined');
  });
 
+
+ await t.test('#119 N1: short numbered steps that start with a preposition go to directions',async()=>{
+  const f=await fields(['Oven Fries','2 potatoes','1. Into oven','2. In bowl','3. Until golden','4. On rack'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['2 potatoes']);
+  assert.deepEqual(f.instructions,['1. Into oven','2. In bowl','3. Until golden','4. On rack']);
+  // The lead-word check uses a real word boundary, not a backspace character.
+  assert.equal(await page.evaluate(()=>STEP_LEAD_WORD.source.includes('\x08')),false);
+  assert.equal(await page.evaluate(()=>STEP_LEAD_WORD.test('Into oven')&&!STEP_LEAD_WORD.test('Inside out')),true);
+ });
+
+ await t.test('#119 N1: short numbered ingredient lines still stay in ingredients',async()=>{
+  const f=await fields(['Fruit Bowl','12) eggs','3. apples','1. ripe banana','2) cups flour'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['12) eggs','3. apples','1. ripe banana','2) cups flour']);
+  assert.deepEqual(f.instructions,[]);
+ });
+
+ await t.test('#119 N2: known limit, some numbered ingredient lines go to directions',async()=>{
+  // Recorded as a known limit: short ingredient phrases with a comma, phrases of 4 or more words,
+  // and later numbered ingredients that follow them. Nothing fills until the owner confirms.
+  let f=await fields(['Scone Mix','1. flour, sifted','2. raisins','3. butter, cold','4. nuts, optional'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,[]);
+  assert.deepEqual(f.instructions,['1. flour, sifted','2. raisins','3. butter, cold','4. nuts, optional']);
+  f=await fields(['Tomato Salad','1. large ripe red tomatoes','2. Salt and pepper to taste'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,[]);
+  assert.deepEqual(f.instructions,['1. large ripe red tomatoes','2. Salt and pepper to taste']);
+  // On their own, short phrases without a comma stay in ingredients.
+  f=await fields(['Tomato Salad','2 tomatoes','1. Salt and pepper','2. pepper'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['2 tomatoes','1. Salt and pepper','2. pepper']);
+ });
+
+ await t.test('#119 N3: known limit, short numbered steps without a verb or lead word stay in ingredients',async()=>{
+  const f=await fields(['Bread','500 g flour','1. Dough into pan','2. Overnight rest','3. Enjoy!'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['500 g flour','1. Dough into pan','2. Overnight rest','3. Enjoy!']);
+  assert.deepEqual(f.instructions,[]);
+ });
+
+ await t.test('#119 N4: a direction sentence that starts with Serves or Makes is not the yield',async()=>{
+  const f=await fields(['Gift Cookies','2 cups flour','Bake 10 minutes','Makes a lovely gift for friends','Makes sure the pan is greased','Serves well with ice cream'].map(r=>line(r)));
+  assert.equal(f.yield,'');
+  assert.deepEqual(f.instructions,['Bake 10 minutes','Makes a lovely gift for friends','Makes sure the pan is greased','Serves well with ice cream']);
+ });
+
+ await t.test('#119 N4: real yield lines after the directions still go to yield',async()=>{
+  for(const y of ['Serves 4','Serves 4-6','Serves about 6','Makes 2 dozen','Makes 24 cookies','Makes one 9-inch pie','Yield: 12 cookies','Yield 12']){
+   const f=await fields(['Tomato Soup','2 tomatoes','Simmer 20 minutes',y].map(r=>line(r)));
+   assert.equal(f.yield,y,y);
+   assert.deepEqual(f.instructions,['Simmer 20 minutes'],y);
+  }
+  // Before the directions, the ingredients-section yield rule is unchanged.
+  const g=await fields(['Serves 4','Tomato Soup','2 tomatoes'].map(r=>line(r)));
+  assert.equal(g.yield,'Serves 4');
+  assert.equal(g.title,'Tomato Soup');
+ });
+
  assert.deepEqual(errors,[]);
 });

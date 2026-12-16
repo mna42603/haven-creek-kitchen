@@ -397,7 +397,7 @@ function startsWithAmount(text){return /^(?:\d|[\u00bc-\u00be\u2150-\u215e]|[lI|
 // most three words with no direction verb, comma or leading preposition ("12) eggs", "3. apples").
 // Numbered steps without a listed verb go to Directions again (#113 F1), and numbered ingredient
 // lists stay in Ingredients (#105).
-const STEP_LEAD_WORD=/^(?:in|into|on|onto|at|for|with|until|over|to|from|after|before|when|while|then|once|if|by|under)/i;
+const STEP_LEAD_WORD=/^(?:in|into|on|onto|at|for|with|until|over|to|from|after|before|when|while|then|once|if|by|under)\b/i;
 function numberedStep(text){
  const m=/^\d+[.)]\s+(\p{L}.*)$/u.exec(text);
  if(!m)return false;
@@ -409,6 +409,11 @@ function numberedStep(text){
  return !shortPhrase;
 }
 const isYieldLine=text=>/^(serves|yield|makes)\b/i.test(text);
+// For a yield line after the directions (#113 F2), "Serves" or "Makes" must be followed by an amount,
+// so a direction sentence such as "Makes a lovely gift for friends" is not taken as the yield (#119 N4).
+// "Yield" lines are taken as before.
+const YIELD_AMOUNT=/^(?:yield\b|(?:serves|makes)\s*:?\s*(?:about\s+|approx\.?\s+)?(?:\d|[\u00bc-\u00be\u2150-\u215e]|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|a\s+(?:dozen|couple)\b))/i;
+const isLateYieldLine=text=>isYieldLine(text)&&YIELD_AMOUNT.test(text.trim());
 function readerFlags(e,text){
  const flags=[];
  if(e.struck===true)flags.push('Crossed out on the card, not filled in');
@@ -653,7 +658,8 @@ function readerFields(lines){
   if(/^(notes|tips)\s*:?$/i.test(row)){section='notes';return;}
   // A yield line goes to Yield before the sticky Directions rule, so "Serves 4" after the
   // directions is not filed as a direction (#113 F2). Lines after a Notes heading stay notes.
-  if(section!=='notes'&&!fields.yield&&isYieldLine(row)){fields.yield=row;return;}
+  if(section==='instructions'&&!fields.yield&&isLateYieldLine(row)){fields.yield=row;return;}
+  if(section==='ingredients'&&!fields.yield&&isYieldLine(row)){fields.yield=row;return;}
   if(i===titleAt&&!startsWithAmount(row)&&!/\.$/.test(row)){fields.title=row;return;}
   // Once a line goes to Directions, later lines stay there until a Notes or Tips heading (#77 note 4).
   if(section==='ingredients'&&numberedStep(row)){fields.instructions.push(row);section='instructions';return;}
