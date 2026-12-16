@@ -1,7 +1,8 @@
 import {randomBytes} from 'node:crypto'
 import {createInterface} from 'node:readline'
 import {spawn} from 'node:child_process'
-import {closeSync,constants,existsSync,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,readSync,realpathSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdirSync,realpathSync} from 'node:fs'
+import {originFromFile} from './carry-over.mjs'
 import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -61,70 +62,12 @@ if(folder.startsWith('\\\\')||(!isAbsolute(rel)&&!rel.startsWith('..'+sep)))thro
 const originFile=join(folder,'public-origin.txt')
 // One-time carry-over of the phone address from DesktopPilot-v2. The old folder is only read.
 const legacyOriginFile=join(base,'FarmKitchen','DesktopPilot-v2','public-origin.txt')
-const legacyMessage='The DesktopPilot-v2 public-origin.txt is not a small plain file. Put the phone origin in public-origin.txt in the local profile folder first.'
-// Reads the v2 file through one handle: opened without following a link where the platform
-// supports it, checked with fstat on that handle, and read from the same handle with a cap (#91).
-function readLegacyOrigin(){
-  const noFollow=constants.O_NOFOLLOW||0
-  let before
-  try{before=lstatSync(legacyOriginFile,{throwIfNoEntry:false})}
-  catch{throw Error('The DesktopPilot-v2 public-origin.txt could not be checked. Put the phone origin in public-origin.txt in the local profile folder first.')}
-  if(!before)return null
-  if(before.isSymbolicLink()||!before.isFile())throw Error(legacyMessage)
-  let fd
-  try{fd=openSync(legacyOriginFile,constants.O_RDONLY|noFollow)}
-  catch(e){
-    if(e.code==='ENOENT')return null
-    if(e.code==='ELOOP')throw Error(legacyMessage)
-    throw Error('The DesktopPilot-v2 public-origin.txt could not be read. Put the phone origin in public-origin.txt in the local profile folder first.')
-  }
-  try{
-    const st=fstatSync(fd)
-    if(!st.isFile()||st.size>1024)throw Error(legacyMessage)
-    // Without O_NOFOLLOW (Windows), make sure the opened file is the one lstat saw.
-    if(!noFollow&&(st.ino!==before.ino||st.dev!==before.dev||st.size!==before.size))throw Error(legacyMessage)
-    const buf=Buffer.alloc(1025)
-    let n=0
-    while(n<buf.length){
-      const got=readSync(fd,buf,n,buf.length-n,n)
-      if(!got)break
-      n+=got
-    }
-    if(n>1024)throw Error(legacyMessage)
-    return buf.subarray(0,n)
-  }finally{closeSync(fd)}
-}
-function carryOver(){
-  if(build?.review||lstatSync(originFile,{throwIfNoEntry:false}))return
-  const bytes=readLegacyOrigin()
-  if(bytes===null)return
-  // Validate before writing, so an invalid v2 value is never copied into v3 (#91).
-  const text=bytes.toString('utf8').replace(/^\uFEFF/,'').trim()
-  if(/[\r\n]/.test(bytes.toString('utf8').replace(/^\uFEFF/,'').trim()))throw Error('The DesktopPilot-v2 public-origin.txt has more than one line. Put the phone origin in public-origin.txt in the local profile folder first.')
-  try{publicOrigin(text)}
-  catch{throw Error('The DesktopPilot-v2 public-origin.txt is not a valid phone origin. Put the phone origin in public-origin.txt in the local profile folder first.')}
-  try{writeFileSync(originFile,bytes,{flag:'wx',mode:0o600})}
-  catch(e){
-    // Another start created the v3 file first: keep it. Any other error stays generic, with no path.
-    if(e.code==='EEXIST')return
-    throw Error('The phone origin could not be copied from DesktopPilot-v2. Put the phone origin in public-origin.txt in the local profile folder first.')
-  }
-  console.log('Copied public-origin.txt from DesktopPilot-v2. That folder is left unchanged.')
-}
-function originFromFile(){
-  try{carryOver()}
-  catch(e){
-    // Carry-over errors are reported as one generic line, never a raw error with the profile path (#91).
-    if(e instanceof Error&&!e.code&&/public-origin|phone origin/.test(e.message))throw e
-    throw Error('The phone origin could not be carried over from DesktopPilot-v2. Put the phone origin in public-origin.txt in the local profile folder first.')
-  }
-  try{return readFileSync(originFile,'utf8').replace(/^\uFEFF/,'').trim()}
-  catch{throw Error('Put the phone origin in public-origin.txt in the local profile folder first.')}
-}
+// The carry-over itself, with its race checks, is in carry-over.mjs (#91, #108, #111).
+const fromFile=()=>originFromFile({originFile,legacyFile:legacyOriginFile,review:!!build?.review})
 const sources=[
   originFlag,
   process.env.KITCHEN_PILOT_ORIGIN||undefined,
-  flags.has('--origin-file')?originFromFile():undefined
+  flags.has('--origin-file')?fromFile():undefined
 ].filter(s=>s!==undefined)
 if(sources.length>1)throw Error('Choose one origin: --origin, --origin-file or KITCHEN_PILOT_ORIGIN.')
 const phone=sources.length?publicOrigin(sources[0]):null
