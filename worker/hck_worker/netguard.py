@@ -45,7 +45,17 @@ def normalize_ip(host: str, scope_id: int | None = None) -> str:
         ip = ip.ipv4_mapped
     text = str(ip)
     if isinstance(ip, ipaddress.IPv6Address) and ip.is_link_local:
-        scope = zone or (str(scope_id) if scope_id else "")
+        # The numeric scope_id from the sockaddr is authoritative; a textual zone is
+        # only used when there is none, mapped to its index when the name is known (#79 F2).
+        if scope_id:
+            scope = str(scope_id)
+        elif zone.isdigit() or not zone:
+            scope = zone
+        else:
+            try:
+                scope = str(socket.if_nametoindex(zone))
+            except (OSError, ValueError):
+                scope = zone
         if scope:
             text += "%" + scope
     return text

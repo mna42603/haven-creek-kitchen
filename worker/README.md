@@ -53,6 +53,10 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 - A named `HCK_SERVER_URL` host is resolved once at startup, and the worker only connects to those addresses on the configured port. The pinned addresses are logged once at startup.
 - The server needs a fixed address. If its address changes, the worker refuses the new address (`NetworkBlocked`) and keeps backing off. Restart the worker to pin the new address (#58 N7).
 - Link-local IPv6 addresses are pinned with their interface scope.
+- Each request connects straight to a pinned address, so the name is not resolved again and a slow resolver cannot stall a request. The request still sends the configured name as `Host` and as the TLS server name, and the certificate is checked against that name (#79 F1).
+- A link-local server may be written with an RFC 6874 zone, for example `https://[fe80::1%25eth0]:8443`. Zone names are compared by interface index (#79 F2, F3).
+- Unspecified addresses (`0.0.0.0`, `::`) and 6to4 or Teredo addresses count as public and need `HCK_ALLOW_PUBLIC_SERVER=1` (#79 F4).
+- If the server URL is invalid, cannot be resolved, or resolves to a refused address, the worker prints one line starting with `Cannot start the worker:` and exits with code 2 (#79 F5).
 - Transport errors are logged by exception class only, for example `URLError/ConnectionResetError`. Messages, URLs and tokens are never logged.
 
 ## Safety rules enforced in code
