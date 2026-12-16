@@ -152,5 +152,50 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
   assert.deepEqual(f.instructions,['Simmer 20 minutes']);
  });
 
+
+ await t.test('#113 F1: numbered steps without a listed verb go to directions',async()=>{
+  let f=await fields(['Butter Cookies','2 cups flour','1 cup butter','1. In large bowl, cream butter','2. Add flour slowly'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['2 cups flour','1 cup butter']);
+  assert.deepEqual(f.instructions,['1. In large bowl, cream butter','2. Add flour slowly']);
+  f=await fields(['Drop Biscuits','2 cups flour','1. Into the oven for 10 minutes','2. Cool on rack'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['2 cups flour']);
+  assert.deepEqual(f.instructions,['1. Into the oven for 10 minutes','2. Cool on rack']);
+  f=await fields(['Quick Slaw','1 cabbage','1. Shredded cabbage goes into a large bowl with the dressing'].map(r=>line(r)));
+  assert.deepEqual(f.instructions,['1. Shredded cabbage goes into a large bowl with the dressing'])
+ });
+
+ await t.test('#113 F1: numbered ingredient lists still stay in ingredients (#105)',async()=>{
+  const f=await fields(['Fruit Bowl','12) eggs','3. apples','2) cups flour','1. ripe banana','4. large red onions'].map(r=>line(r)));
+  assert.deepEqual(f.ingredients,['12) eggs','3. apples','2) cups flour','1. ripe banana','4. large red onions']);
+  assert.deepEqual(f.instructions,[]);
+ });
+
+ await t.test('#113 F2: a yield line after the directions goes to yield',async()=>{
+  const f=await fields(['Tomato Soup','2 tomatoes','Simmer 20 minutes','Serves 4'].map(r=>line(r)));
+  assert.equal(f.yield,'Serves 4');
+  assert.deepEqual(f.instructions,['Simmer 20 minutes']);
+  // Only the first yield line is used; a later one stays where it was.
+  const g=await fields(['Stew','1 onion','Simmer 1 hour','Serves 4','Makes 2 quarts'].map(r=>line(r)));
+  assert.equal(g.yield,'Serves 4');
+  assert.deepEqual(g.instructions,['Simmer 1 hour','Makes 2 quarts']);
+  // After a Notes heading, a yield-like line stays in Notes.
+  const h=await fields(['Stew','1 onion','Notes','Makes great leftovers'].map(r=>line(r)));
+  assert.equal(h.yield,'');
+  assert.deepEqual(h.notes,['Makes great leftovers']);
+ });
+
+ await t.test('#113 F3: title edge cases keep the approved note 4 rule (unchanged, pending the owner)',async()=>{
+  // A title ending in a period is not a title under the approved rule.
+  let f=await fields(["Grandma's Pie.",'2 cups flour'].map(r=>line(r)));
+  assert.equal(f.title,'');
+  // On a card with no title, a first line that starts with a verb is taken as the title.
+  f=await fields(['Mix well','2 cups flour'].map(r=>line(r)));
+  assert.equal(f.title,'Mix well');
+ });
+
+ await t.test('#113 F4: the unused startsWithStepNumber helper is gone',async()=>{
+  assert.equal(await page.evaluate(()=>typeof startsWithStepNumber),'undefined');
+ });
+
  assert.deepEqual(errors,[]);
 });
