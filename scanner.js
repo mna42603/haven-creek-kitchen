@@ -392,13 +392,21 @@ const QUANTITY_UNIT=/^(?:cups?|c|tbsp|tbs|tablespoons?|tsp|teaspoons?|oz|ounces?
 const DIRECTION_VERB=/^(?:bake|mix|stir|cook|preheat|add|combine|whisk|heat|pour|serve|knead|fold|beat|place|put|let|remove|cool|boil|simmer|chop|cut|season|blend|roll|spread|cream|sift|grease|cover|drain|melt|bring|reduce|transfer|refrigerate|chill|slice|dice|sprinkle|toss|brush|set|turn|shape|drop|press|fry|roast|grill|mash|peel|wash|rinse|divide|spoon|top|garnish|store|keep|allow|repeat|continue|using|in a)\b/i;
 function readerText(e){return typeof e.raw==='string'?e.raw.trim():'';}
 function startsWithAmount(text){return /^(?:\d|[\u00bc-\u00be\u2150-\u215e]|[lI|](?=\s))/.test(text);}
-// "1. Preheat" or "2) Mix well" is a step number, not an amount (#77 note 3).
-function startsWithStepNumber(text){return /^\d+[.)]\s+\p{L}/u.test(text);}
-// A numbered list item is a step only when the text after the number starts with a direction verb,
-// so numbered ingredient lists such as "12) eggs" or "3. apples" stay ingredients (#105).
+// A numbered line ("1. Preheat", "2) Into the oven") is a step, unless the text after the number
+// looks like an ingredient: it starts with a unit ("2) cups flour"), or it is a short phrase of at
+// most three words with no direction verb, comma or leading preposition ("12) eggs", "3. apples").
+// Numbered steps without a listed verb go to Directions again (#113 F1), and numbered ingredient
+// lists stay in Ingredients (#105).
+const STEP_LEAD_WORD=/^(?:in|into|on|onto|at|for|with|until|over|to|from|after|before|when|while|then|once|if|by|under)/i;
 function numberedStep(text){
  const m=/^\d+[.)]\s+(\p{L}.*)$/u.exec(text);
- return !!m&&DIRECTION_VERB.test(m[1]);
+ if(!m)return false;
+ const rest=m[1].trim();
+ if(DIRECTION_VERB.test(rest))return true;
+ const words=rest.split(/\s+/);
+ if(QUANTITY_UNIT.test(words[0].replace(/[^\p{L}]/gu,'')))return false;
+ const shortPhrase=words.length<=3&&!/[,;:]/.test(rest)&&!STEP_LEAD_WORD.test(rest);
+ return !shortPhrase;
 }
 const isYieldLine=text=>/^(serves|yield|makes)\b/i.test(text);
 function readerFlags(e,text){
@@ -643,7 +651,9 @@ function readerFields(lines){
  rows.forEach((row,i)=>{
   if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';return;}
   if(/^(notes|tips)\s*:?$/i.test(row)){section='notes';return;}
-  if(section==='ingredients'&&!fields.yield&&isYieldLine(row)){fields.yield=row;return;}
+  // A yield line goes to Yield before the sticky Directions rule, so "Serves 4" after the
+  // directions is not filed as a direction (#113 F2). Lines after a Notes heading stay notes.
+  if(section!=='notes'&&!fields.yield&&isYieldLine(row)){fields.yield=row;return;}
   if(i===titleAt&&!startsWithAmount(row)&&!/\.$/.test(row)){fields.title=row;return;}
   // Once a line goes to Directions, later lines stay there until a Notes or Tips heading (#77 note 4).
   if(section==='ingredients'&&numberedStep(row)){fields.instructions.push(row);section='instructions';return;}
