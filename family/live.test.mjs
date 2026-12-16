@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
+import {once} from 'node:events'
 import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -528,7 +529,7 @@ test('setup and start scripts: fast-forward only, absolute git and node, no tool
   const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
   assert.ok(!/runtime\\node\.exe/i.test(cmd),'no node.exe from the checkout')
   assert.ok(cmd.indexOf('where $PATH:node.exe')>=0&&cmd.indexOf('where $PATH:node.exe')<cmd.indexOf('cd /d'),'node resolved before entering the checkout')
-  assert.match(cmd,/^"%NODE%" "%~dp0family\\live\.mjs" %\* & pause & exit \/b\r?$/m)
+  assert.match(cmd,/^"%NODE%" "%~dp0family\\live\.mjs" %\* & set "code=!ERRORLEVEL!" & pause & exit \/b !code!\r?$/m)
   const attributes=readFileSync(new URL('../.gitattributes',import.meta.url),'utf8')
   for(const rule of ['*.cmd text eol=crlf','*.ps1 text eol=crlf','* text=auto eol=lf'])assert.ok(attributes.includes(rule),rule)
 })
@@ -622,4 +623,86 @@ test('a review build of the real desktop pilot keeps its data in DesktopPilot-v3
   assert.match(strict.lastError,/public-origin\.txt/)
   assert.equal(existsSync(join(share,previewFolder,'public-origin.txt')),false)
   assert.equal(existsSync(join(share,'DesktopPilot-v3')),false)
+})
+
+// #99: a refused preview must leave no DesktopPilot-v3-preview folder and copy nothing.
+async function refusedPreview(t,args,{draft=false}={}){
+  const {spawn}=await import('node:child_process')
+  const r=repos(t)
+  const home=mkdtempSync(join(tmpdir(),'kitchen-live-home-'))
+  t.after(()=>rmSync(home,{recursive:true,force:true}))
+  const share=join(home,'.local','share','FarmKitchen')
+  mkdirSync(join(share,'DesktopPilot-v3'),{recursive:true})
+  writeFileSync(join(share,'DesktopPilot-v3','public-origin.txt'),'https://pilot.example.invalid:8449\n')
+  const repo=fileURLToPath(new URL('..',import.meta.url))
+  mkdirSync(join(r.clone,'family'),{recursive:true})
+  for(const f of ['live.mjs','live-core.mjs','pilot.js'])writeFileSync(join(r.clone,'family',f),readFileSync(join(repo,'family',f)))
+  // Only change in the copy: fetches go to the temp origin instead of GitHub.
+  const core=join(r.clone,'family','live-core.mjs')
+  const src=readFileSync(core,'utf8')
+  assert.equal(src.split("export const repoUrl='https://github.com/'+repoSlug+'.git'").length,2)
+  writeFileSync(core,src.replace("export const repoUrl='https://github.com/'+repoSlug+'.git'","export const repoUrl="+JSON.stringify(r.origin)))
+  G(r.clone,'remote','set-url','origin','https://github.com/mna42603/haven-creek-kitchen.git')
+  G(r.seed,'push','-q','origin',r.first+':refs/pull/7/head')
+  const shim=join(r.root,'api-shim.mjs')
+  writeFileSync(shim,"globalThis.fetch=async url=>{\n  if(!/\\/repos\\/mna42603\\/haven-creek-kitchen\\/pulls\\/7$/.test(String(url)))throw Error('unexpected request')\n  return new Response(JSON.stringify({number:7,state:'open',draft:"+draft+",title:'Synthetic',user:{login:'synthetic-author'},"+
+    "head:{sha:"+JSON.stringify(r.first)+",repo:{full_name:'mna42603/haven-creek-kitchen'}},base:{repo:{full_name:'mna42603/haven-creek-kitchen'}}}),{status:200,headers:{'content-type':'application/json'}})\n}\n")
+  const env={...process.env,HOME:home,LOCALAPPDATA:home}
+  const child=spawn(process.execPath,['--import',shim,join(r.clone,'family','live.mjs'),...args],{env,stdio:['ignore','pipe','pipe']})
+  let out=''
+  child.stdout.on('data',d=>out+=d)
+  child.stderr.on('data',d=>out+=d)
+  const [code]=await once(child,'exit')
+  return {code,out,share,preview:join(share,previewFolder),review:reviewPath(r.clone)}
+}
+
+test('a preview refused at the confirm leaves no preview folder and copies nothing (#99)',{timeout:40000,skip:posix},async t=>{
+  const x=await refusedPreview(t,['-PR','7'])
+  assert.equal(x.code,1,x.out)
+  assert.match(x.out,/Not confirmed\. Nothing ran\./)
+  assert.equal(existsSync(x.preview),false,'no DesktopPilot-v3-preview folder')
+  assert.equal(existsSync(x.review),false,'no review folder')
+})
+
+test('a draft preview refused without -AllowDraft leaves no preview folder and copies nothing (#99)',{timeout:40000,skip:posix},async t=>{
+  const x=await refusedPreview(t,['-PR','7'],{draft:true})
+  assert.equal(x.code,1,x.out)
+  assert.match(x.out,/is a draft/)
+  assert.equal(existsSync(x.preview),false,'no DesktopPilot-v3-preview folder')
+})
+
+test('runLive: refused previews never prepare preview data; a confirmed preview prepares it once, after the confirm (#99)',{timeout:40000,skip:posix},async t=>{
+  const r=await liveRepo(t)
+  const head=r.commit('PR work',{'README.md':'pr\n'},null)
+  G(r.seed,'push','-q','origin',head+':refs/pull/7/head')
+  const profile=join(r.root,previewFolder)
+  let prepared=0
+  const pr={sha:head,state:'open',draft:false,head:repoSlug}
+  const base={clone:r.clone,profile,url:r.origin,port:r.port,graceMs:1500,startTimeoutMs:10000,env:r.env,log:()=>{},warn:()=>{},
+    setTitle:()=>{},getJson:prApi(pr),preparePreview:()=>{prepared++;mkdirSync(profile,{recursive:true})}}
+  await refusedLive(runLive({...base,opts:{pr:7,interval:3600},confirm:async()=>false}),'not-confirmed')
+  pr.draft=true
+  await refusedLive(runLive({...base,opts:{pr:7,interval:3600},confirm:async()=>true}),'draft')
+  pr.draft=false
+  pr.head='someone/haven-creek-kitchen'
+  await refusedLive(runLive({...base,opts:{pr:7,interval:3600},confirm:async()=>true}),'fork')
+  assert.equal(prepared,0)
+  assert.equal(existsSync(profile),false,'no preview folder or status file')
+  pr.head=repoSlug
+  const live=await runLive({...base,opts:{pr:7,interval:3600},confirm:async()=>{assert.equal(prepared,0,'not before the confirm');return true}})
+  t.after(()=>live.stop())
+  assert.equal(prepared,1)
+  assert.ok(existsSync(join(profile,'live-status.json')))
+  await live.stop()
+})
+
+test('Start-Farm-Kitchen-Live.cmd keeps node\'s exit code through pause (#99; static check, not run on Windows)',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  assert.match(cmd,/^setlocal EnableDelayedExpansion\r?$/m,'delayed expansion, so !code! is read when the line runs')
+  const line=cmd.split(/\r?\n/).find(l=>l.includes('family\\live.mjs'))
+  assert.ok(line,'launch line')
+  assert.match(line,/^"%NODE%" "%~dp0family\\live\.mjs" %\* & set "code=!ERRORLEVEL!" & pause & exit \/b !code!$/,
+    'node, then save ERRORLEVEL, then pause, then exit with the saved code, all on one line')
+  assert.doesNotMatch(cmd,/%code%/i,'%code% would be expanded before node runs')
+  assert.doesNotMatch(cmd,/live\.mjs" %\* & pause/,'pause must not run between node and saving the code')
 })

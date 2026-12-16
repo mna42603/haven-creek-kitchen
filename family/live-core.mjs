@@ -314,9 +314,10 @@ export function createRunner({port=pilotPort,graceMs=10000,onEvent=()=>{}}={}){
 }
 
 // Status for Bill and Mike: no tokens, PINs, emails, hosts, paths or recipe text.
+// The folder is created on the first write, so a refused preview leaves no folder behind (#99).
 export function statusWriter(file){
-  mkdirSync(dirname(file),{recursive:true,mode:0o700})
   return status=>{
+    mkdirSync(dirname(file),{recursive:true,mode:0o700})
     const tmp=file+'.'+process.pid+'.tmp'
     writeFileSync(tmp,JSON.stringify(status,null,2)+'\n',{mode:0o600})
     for(let i=0;;i++){
@@ -334,7 +335,7 @@ export function visionJoined(engines){
 // The watch loop. Returns {check, status, runner, stop()}. All side effects go through the injected functions.
 // Follow mode fast-forwards the checkout and restarts unattended. Review modes (-PR, -Branch) run
 // one confirmed commit from a separate worktree and data folder and never advance on their own.
-export async function runLive({clone,opts,profile,getJson=githubJson,log=console.log,warn=console.error,
+export async function runLive({clone,opts,profile,getJson=githubJson,log=console.log,warn=console.error,preparePreview=null,
   confirm=info=>askConfirm(info),setTitle=title=>{process.title=title},url=repoUrl,
   port=pilotPort,graceMs=10000,startTimeoutMs=120000,retryMs=300000,busyWaitMs=180000,env=process.env}){
   const kind=opts.pr?'pr':opts.branch?'branch':'follow'
@@ -488,6 +489,8 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
         throw new Refusal('no-preview-folder','This code predates the separate '+previewFolder+' data folder, so it would use your real pilot data. Merge intake/38-loopback-pilot into it first. Nothing ran.')
       }
       setTitle('UNREVIEWED CODE: '+what+' '+short(t.sha))
+      // Only a confirmed preview may create the preview data folder or copy the phone address (#99).
+      await preparePreview?.()
       Object.assign(status.update,{result:'updated',from:null,to:short(t.sha)})
       log('Confirmed. Running '+what+' at '+t.sha+'. New commits will not run until you restart and confirm again.')
     }else{
@@ -500,8 +503,9 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
   }catch(err){
     if(!(err instanceof Refusal))throw err
     Object.assign(status.update,{result:'refused',reason:err.reason,message:err.message})
-    save()
+    // A refused preview leaves no preview folder or status file behind (#99).
     if(preview)throw err
+    save()
     warn(err.message+' Starting the build already checked out.')
   }
   await launch()

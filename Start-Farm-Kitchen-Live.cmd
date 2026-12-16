@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 rem Resolve node.exe from PATH or Program Files only, before changing into this folder, so a
 rem node.exe inside the checkout can never run (#97 F6). where $PATH: never searches the current folder.
 set "NODE="
@@ -22,4 +22,5 @@ if errorlevel 1 (
 )
 rem Follows this clone's branch, or -PR <number> [-AllowDraft] / -Branch <name>. See DESKTOP.md.
 rem Keep the launch on one line: an update may rewrite this file while it runs.
-"%NODE%" "%~dp0family\live.mjs" %* & pause & exit /b
+rem Save node's exit code before pause (which resets it), so refusals exit nonzero (#99).
+"%NODE%" "%~dp0family\live.mjs" %* & set "code=!ERRORLEVEL!" & pause & exit /b !code!
