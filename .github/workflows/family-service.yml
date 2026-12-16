@@ -39,5 +39,10 @@ jobs:
             node --test capture-browser.test.cjs capture-documents.test.cjs capture-quality.test.cjs
           fi
           if test -f publication.test.cjs; then node --test publication.test.cjs; fi
+          if test -f reader-sorting-77.test.cjs; then
+            node --test --test-reporter=tap reader-sorting-77.test.cjs > "$RUNNER_TEMP/reader-sorting-77.tap" || { cat "$RUNNER_TEMP/reader-sorting-77.tap"; exit 1; }
+            cat "$RUNNER_TEMP/reader-sorting-77.tap"
+            if grep -Eq '# SKIP|# skipped [1-9]' "$RUNNER_TEMP/reader-sorting-77.tap"; then echo 'reader-sorting-77.test.cjs skipped a test'; exit 1; fi
+          fi
       - name: Desktop tests
         run: if test -f family/desktop.test.mjs; then node --test --test-concurrency=1 family/desktop.test.mjs; else echo 'desktop.test.mjs not present; skipping'; fi
