@@ -401,7 +401,7 @@ test('live loop -PR: refuses forks, drafts and unconfirmed runs; runs only the c
   pr.sha=next
   await live.check()
   await live.check()
-  assert.equal(logs.filter(l=>l.startsWith('New commit '+next.slice(0,7)+' by Test on PR #7.')).length,1,logs.join('\n'))
+  assert.equal(logs.filter(l=>l.startsWith('New commit '+next.slice(0,7)+' by commit author (unverified) Test on PR #7.')).length,1,logs.join('\n'))
   assert.equal(r.runs().length,1,'no restart')
   assert.equal(G(review,'rev-parse','HEAD'),head,'still the confirmed commit')
   s=live.status
@@ -528,7 +528,7 @@ test('setup and start scripts: fast-forward only, absolute git and node, no tool
   assert.doesNotMatch(ps,/(^|[\s(&])git(\.exe)?\s+(-C|clone|fetch)/im,'every git call goes through Invoke-Git and the absolute path')
   const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
   assert.ok(!/runtime\\node\.exe/i.test(cmd),'no node.exe from the checkout')
-  assert.ok(cmd.indexOf('where $PATH:node.exe')>=0&&cmd.indexOf('where $PATH:node.exe')<cmd.indexOf('cd /d'),'node resolved before entering the checkout')
+  assert.ok(cmd.indexOf('%SystemRoot%\\System32\\where.exe" $PATH:node.exe')>=0&&cmd.indexOf('%SystemRoot%\\System32\\where.exe" $PATH:node.exe')<cmd.indexOf('cd /d'),'node resolved before entering the checkout')
   assert.match(cmd,/^"%NODE%" "%~dp0family\\live\.mjs" %\* & set "code=!ERRORLEVEL!" & pause & exit \/b !code!\r?$/m)
   const attributes=readFileSync(new URL('../.gitattributes',import.meta.url),'utf8')
   for(const rule of ['*.cmd text eol=crlf','*.ps1 text eol=crlf','* text=auto eol=lf'])assert.ok(attributes.includes(rule),rule)
@@ -707,6 +707,61 @@ test('Start-Farm-Kitchen-Live.cmd keeps node\'s exit code through pause (#99; st
   assert.doesNotMatch(cmd,/live\.mjs" %\* & pause/,'pause must not run between node and saving the code')
 })
 
+// #98: launcher P3 hardening from the #97 review.
+test('#98 N1: taskkill is called by its absolute System32 path',async ()=>{
+  const src=readFileSync(new URL('./live-core.mjs',import.meta.url),'utf8')
+  assert.doesNotMatch(src,/spawnSync\('taskkill'/)
+  assert.match(src,/spawnSync\(winSystem32\('taskkill\.exe'\)/)
+  assert.equal((await import('./live-core.mjs')).winSystem32('taskkill.exe',{SystemRoot:'D:\\WinRoot'}),'D:\\WinRoot\\System32\\taskkill.exe')
+  assert.equal((await import('./live-core.mjs')).winSystem32('taskkill.exe',{}),'C:\\Windows\\System32\\taskkill.exe')
+  assert.equal((await import('./live-core.mjs')).winSystem32('taskkill.exe',{SystemRoot:'relative'}),'C:\\Windows\\System32\\taskkill.exe')
+})
+
+test('#98 N2: the .cmd calls where.exe from System32 and skips relative results (static check)',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  assert.doesNotMatch(cmd,/\('where\s/i,'no bare where')
+  assert.match(cmd,/"%SystemRoot%\\System32\\where\.exe" \$PATH:node\.exe/)
+  assert.match(cmd,/do if not defined NODE call :pick_node "%%N"/,'each where.exe result is checked in the subroutine')
+  assert.match(cmd,/^:pick_node\r?\nset "CANDIDATE=%~1"\r?\nif "%CANDIDATE:~1,2%"==":\\" set "NODE=%CANDIDATE%"\r?\nexit \/b 0\r?$/m,'only drive-letter absolute results are used, without delayed expansion')
+  assert.match(cmd,/^goto :main\r?$/m,'normal flow skips the subroutine')
+})
+
+test('#98 N3: plain() removes line separators, zero-width characters, the Arabic letter mark and BOM',()=>{
+  for(const ch of ['\u2028','\u2029','\u200b','\u200c','\u200d','\u061c','\ufeff'])
+    assert.equal(plain('Safe'+ch+'title'),'Safe title',JSON.stringify(ch))
+  assert.equal(plain('Still\u001b[31m cleaned'),'Still [31m cleaned')
+})
+
+test('#98 N3: update log lines from git are cleaned before printing',async t=>{
+  if(posix){t.skip(posix);return}
+  const r=repos(t)
+  writeFileSync(join(r.clone,'README.md'),'evil\n')
+  G(r.clone,'commit','-q','-am','Bad \u001b[2Jsubject\u2028split')
+  const evil=G(r.clone,'rev-parse','HEAD')
+  G(r.clone,'reset','-q','--hard','HEAD~1')
+  const result=advance(r.clone,evil,{attached:'pilot',label:'origin/pilot'})
+  assert.equal(result.result,'updated')
+  assert.doesNotMatch(result.log,/[\u001b\u2028]/,JSON.stringify(result.log))
+  assert.match(result.log,/Bad +\[2Jsubject split/)
+})
+
+test('#98 N4: branch mode labels the git author as unverified',async()=>{
+  let shown=''
+  const output={write:s=>{shown+=s}}
+  const input={isTTY:true}
+  // No TTY answer is needed: the prompt text is written before the answer is read, and no TTY cancels.
+  input.isTTY=false
+  await askConfirm({kind:'branch',branch:'review-branch',sha:'a'.repeat(40),author:'Someone',title:'Subject'},{input,output,requireTTY:true})
+  assert.match(shown,/Last commit author \(unverified\): Someone/)
+  assert.doesNotMatch(shown,/Last commit by:/)
+})
+
+test('#98 N6: status rename retries do not busy-wait',()=>{
+  const src=readFileSync(new URL('./live-core.mjs',import.meta.url),'utf8')
+  assert.doesNotMatch(src,/while\(Date\.now\(\)<until\)\{\}/)
+  assert.match(src,/Atomics\.wait\(retryPause/)
+})
+
 // #101: launcher P3 follow-ups from the #100 review (static checks; not run on Windows).
 test('#101 N1: the launch line is the last non-empty line of Start-Farm-Kitchen-Live.cmd and ends with exit /b',()=>{
   const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
@@ -735,4 +790,34 @@ test('#101 N3: DESKTOP.md uses a <phone-port> placeholder for the phone-mode HTT
   const doc=readFileSync(new URL('../DESKTOP.md',import.meta.url),'utf8')
   assert.doesNotMatch(doc,/:8449\b|port 8449\b/)
   assert.match(doc,/<phone-port>/)
+})
+
+// #109 F4: after #110, delayed expansion is off until just before the launch line. A !variable!
+// used before that point is read literally and silently breaks, as !CANDIDATE:~1,2! did.
+// Literal ! characters are allowed only in these known places, where they are text, not variables:
+//  - rem comment lines (never executed);
+//  - the #101 refusal checks, %CHECK:!=%, where ! is the character being removed;
+//  - the refusal message's echo lines, which show "!" in quotes.
+// Anything else of the form !name! or !name:~n,m! before setlocal EnableDelayedExpansion fails.
+test('#109 F4: no delayed-expansion variable use before delayed expansion is enabled in the .cmd',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  const lines=cmd.split(/\r?\n/)
+  const enable=lines.findIndex(l=>/^setlocal EnableDelayedExpansion\s*$/i.test(l))
+  assert.ok(enable>0,'delayed expansion is enabled somewhere')
+  assert.equal(lines.filter(l=>/^setlocal EnableDelayedExpansion\s*$/i.test(l)).length,1,'enabled once')
+  const launch=lines.findIndex(l=>l.includes('family\\live.mjs" %*'))
+  assert.equal(enable,launch-1,'delayed expansion is enabled on the line right before the launch line')
+  const bangVar=/![A-Za-z_][A-Za-z0-9_]*(?::[~,]?[-\w,]*)?!|![A-Za-z_][\w]*:[^!\r\n]*!/
+  const allowed=l=>/^\s*rem\b/i.test(l)||/%CHECK:!=%/.test(l)||/^\s*echo .*"!"/.test(l)
+  const bad=[]
+  lines.slice(0,enable).forEach((l,i)=>{
+    if(!l.includes('!'))return
+    // rem lines are never executed, so any ! in them is harmless text.
+    if(/^\s*rem\b/i.test(l))return
+    if(bangVar.test(l)){bad.push((i+1)+': '+l);return}
+    if(!allowed(l))bad.push((i+1)+': '+l)
+  })
+  assert.deepEqual(bad,[],'literal or delayed ! before delayed expansion is enabled')
+  // The enabled region uses delayed expansion only on the launch line.
+  assert.match(lines[launch],/set "code=!ERRORLEVEL!" & pause & exit \/b !code!$/)
 })

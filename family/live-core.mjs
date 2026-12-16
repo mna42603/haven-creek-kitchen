@@ -142,7 +142,8 @@ export function advance(cwd,target,{attached=null,label='origin'}={}){
     throw new Refusal('not-fast-forward','Not updating: '+label+' moved to '+short(target)+', which does not build on the running '+short(from)+' (history was rewritten). Nothing was changed.')
   const applied=attached?git(cwd,['merge','--ff-only','--quiet',target]):git(cwd,['-c','advice.detachedHead=false','checkout','--quiet','--detach',target])
   if(!applied.ok)throw new Refusal('apply-failed','Could not move to '+short(target)+' (a local file may be in the way). Nothing was changed.')
-  const log=git(cwd,['log','--oneline','--no-decorate','-n','20',from+'..'+target]).out
+  // Commit subjects are printed in the console: clean each line like other shown text (#98 N3).
+  const log=git(cwd,['log','--oneline','--no-decorate','-n','20',from+'..'+target]).out.split(/\r?\n/).filter(l=>l.trim()).map(l=>plain(l,200)).join('\n')
   const self=git(cwd,['diff','--name-only',from,target,'--','family/live.mjs','family/live-core.mjs','Start-Farm-Kitchen-Live.cmd']).out
   return {result:'updated',from,to:target,log,launcherChanged:!!self}
 }
@@ -169,7 +170,8 @@ export async function resolvePR(n,{getJson=githubJson}={}){
 }
 // Text from GitHub or git shown in the console: no control or bidi characters, bounded length.
 export function plain(text,max=120){
-  return String(text??'').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,max)||'(none)'
+  // Also line/paragraph separators, zero-width characters, the Arabic letter mark and BOM (#98 N3).
+  return String(text??'').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,' ').trim().slice(0,max)||'(none)'
 }
 // Fetch the PR head and pin it to the commit the API reported. Returns the PR details too.
 export async function prTarget(cwd,n,{getJson,url=repoUrl}={}){
@@ -193,7 +195,7 @@ export async function askConfirm(info,{input=process.stdin,output=process.stdout
   const expected=info.kind==='pr'?String(info.pr):info.branch
   const lines=['','==================== UNREVIEWED CODE ====================',
     ...(info.kind==='pr'?['PR:      #'+info.pr+'  '+info.title,'Author:  '+info.author,'Draft:   '+(info.draft?'YES':'no')]
-      :['Branch:  '+info.branch,'Last commit by: '+info.author,'Subject: '+info.title]),
+      :['Branch:  '+info.branch,'Last commit author (unverified): '+info.author,'Subject: '+info.title]),
     'Commit:  '+info.sha,
     'This code has not been reviewed. It will run as your Windows user and can read what you can.',
     'It uses the separate '+previewFolder+' data folder, not your real pilot data.',
@@ -254,8 +256,14 @@ export async function portFree(port,timeoutMs=15000){
     await sleep(250)
   }
 }
+// Windows tools by absolute path under %SystemRoot%\System32, never by bare name, because the
+// current folder (the clone) is searched first (#98 N1).
+export function winSystem32(exe,env=process.env){
+  const root=env.SystemRoot||env.SYSTEMROOT||env.windir||''
+  return (/^[A-Za-z]:[\\/]/.test(root)?root.replace(/[\\/]+$/,''):'C:\\Windows')+'\\System32\\'+exe
+}
 function killTree(pid){
-  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(pid),'/T','/F'],{stdio:'ignore',windowsHide:true})
+  if(process.platform==='win32')spawnSync(winSystem32('taskkill.exe'),['/PID',String(pid),'/T','/F'],{stdio:'ignore',windowsHide:true})
   else try{process.kill(-pid,'SIGKILL')}catch{}
 }
 
@@ -315,6 +323,9 @@ export function createRunner({port=pilotPort,graceMs=10000,onEvent=()=>{}}={}){
 
 // Status for Bill and Mike: no tokens, PINs, emails, hosts, paths or recipe text.
 // The folder is created on the first write, so a refused preview leaves no folder behind (#99).
+// Rename retries pause the thread with Atomics.wait instead of a busy loop, so the CPU is not
+// spun for up to about 0.5 s, and the write still finishes before save() returns (#98 N6).
+const retryPause=new Int32Array(new SharedArrayBuffer(4))
 export function statusWriter(file){
   return status=>{
     mkdirSync(dirname(file),{recursive:true,mode:0o700})
@@ -323,8 +334,7 @@ export function statusWriter(file){
     for(let i=0;;i++){
       try{renameSync(tmp,file);return}
       catch(err){if(i>=4||!['EPERM','EBUSY','EACCES'].includes(err.code))throw err}
-      const until=Date.now()+50*(i+1)
-      while(Date.now()<until){}
+      Atomics.wait(retryPause,0,0,50*(i+1))
     }
   }
 }
@@ -439,7 +449,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
           return await halt('not-fast-forward',what+' was rewritten (now '+short(t.sha)+').')
         const who=kind==='pr'?commitInfo(clone,t.sha).author:t.author
         Object.assign(status.update,{result:'pending-restart',reason:null,message:'New commit '+short(t.sha)+'. Restart to review and run it.',from:short(running),to:short(t.sha)})
-        if(noticed!==t.sha){noticed=t.sha;log('New commit '+short(t.sha)+' by '+who+' on '+what+'. Still running the confirmed '+short(running)+'. Restart this window to review and run it.')}
+        if(noticed!==t.sha){noticed=t.sha;log('New commit '+short(t.sha)+' by commit author (unverified) '+who+' on '+what+'. Still running the confirmed '+short(running)+'. Restart this window to review and run it.')}
         await retryOrReport()
         return
       }

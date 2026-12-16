@@ -63,7 +63,7 @@ try {
           if ($LASTEXITCODE -ne 0) { Fail "Could not switch to $Branch. Nothing was changed." }
         }
         Invoke-Git -C $Path merge-base --is-ancestor HEAD $target
-        if ($LASTEXITCODE -ne 0) { Fail "Not updating: GitHub's $Branch does not build on your local $Branch (history was rewritten, or there are local commits). Nothing was changed." }
+        if ($LASTEXITCODE -ne 0) { Fail "Not updating: GitHub's $Branch does not build on your local $Branch (history was rewritten, or there are local commits). No files were changed. If this clone was on another branch, it is now on $Branch." }
         Invoke-Git -C $Path merge --ff-only --quiet $target
         if ($LASTEXITCODE -ne 0) { Fail "Could not fast-forward $Branch. Nothing was changed." }
       } else {
