@@ -721,7 +721,9 @@ test('#98 N2: the .cmd calls where.exe from System32 and skips relative results 
   const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
   assert.doesNotMatch(cmd,/\('where\s/i,'no bare where')
   assert.match(cmd,/"%SystemRoot%\\System32\\where\.exe" \$PATH:node\.exe/)
-  assert.match(cmd,/if "!CANDIDATE:~1,2!"==":\\" set "NODE=%%N"/,'only drive-letter absolute results are used')
+  assert.match(cmd,/do if not defined NODE call :pick_node "%%N"/,'each where.exe result is checked in the subroutine')
+  assert.match(cmd,/^:pick_node\r?\nset "CANDIDATE=%~1"\r?\nif "%CANDIDATE:~1,2%"==":\\" set "NODE=%CANDIDATE%"\r?\nexit \/b 0\r?$/m,'only drive-letter absolute results are used, without delayed expansion')
+  assert.match(cmd,/^goto :main\r?$/m,'normal flow skips the subroutine')
 })
 
 test('#98 N3: plain() removes line separators, zero-width characters, the Arabic letter mark and BOM',()=>{
@@ -758,4 +760,64 @@ test('#98 N6: status rename retries do not busy-wait',()=>{
   const src=readFileSync(new URL('./live-core.mjs',import.meta.url),'utf8')
   assert.doesNotMatch(src,/while\(Date\.now\(\)<until\)\{\}/)
   assert.match(src,/Atomics\.wait\(retryPause/)
+})
+
+// #101: launcher P3 follow-ups from the #100 review (static checks; not run on Windows).
+test('#101 N1: the launch line is the last non-empty line of Start-Farm-Kitchen-Live.cmd and ends with exit /b',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  const lines=cmd.split(/\r?\n/).filter(l=>l.trim())
+  const last=lines.at(-1).trim()
+  assert.match(last,/^"%NODE%" "%~dp0family\\live\.mjs" %\*/,'the last line launches the launcher')
+  assert.match(last,/exit \/b !code!$|\bexit \/b [^&]*$/,'the last line ends with exit /b')
+  assert.equal(lines.filter(l=>l.includes('family\\live.mjs')).length,1,'only one launch line')
+})
+
+test('#101 N2: the .cmd refuses a path or argument containing ! before delayed expansion is turned on',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  const off=cmd.indexOf('setlocal DisableDelayedExpansion')
+  const on=cmd.indexOf('setlocal EnableDelayedExpansion')
+  assert.ok(off>=0&&on>off,'delayed expansion is off while paths are checked')
+  for(const v of ['%~dp0','%NODE%','%ProgramFiles%','%*'])
+    assert.ok(cmd.includes('set "CHECK='+v+'"'),'checks '+v)
+  const checks=[...cmd.matchAll(/if (?:defined CHECK )?if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"|if not "%CHECK%"=="%CHECK:!=%" set "BANG_FOUND=1"/g)].map(m=>m.index)
+  assert.equal(checks.length,4)
+  assert.ok(checks.every(i=>i>off&&i<on),'checks run with delayed expansion off')
+  assert.match(cmd,/if defined BANG_FOUND \(\r?\n\s+echo The live launcher cannot start because [^\r\n]*"!"/)
+  assert.ok(cmd.indexOf('if defined BANG_FOUND')<cmd.indexOf('family\\live.mjs" %*'),'refusal happens before the launch')
+})
+
+test('#101 N3: DESKTOP.md uses a <phone-port> placeholder for the phone-mode HTTPS port',()=>{
+  const doc=readFileSync(new URL('../DESKTOP.md',import.meta.url),'utf8')
+  assert.doesNotMatch(doc,/:8449\b|port 8449\b/)
+  assert.match(doc,/<phone-port>/)
+})
+
+// #109 F4: after #110, delayed expansion is off until just before the launch line. A !variable!
+// used before that point is read literally and silently breaks, as !CANDIDATE:~1,2! did.
+// Literal ! characters are allowed only in these known places, where they are text, not variables:
+//  - rem comment lines (never executed);
+//  - the #101 refusal checks, %CHECK:!=%, where ! is the character being removed;
+//  - the refusal message's echo lines, which show "!" in quotes.
+// Anything else of the form !name! or !name:~n,m! before setlocal EnableDelayedExpansion fails.
+test('#109 F4: no delayed-expansion variable use before delayed expansion is enabled in the .cmd',()=>{
+  const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
+  const lines=cmd.split(/\r?\n/)
+  const enable=lines.findIndex(l=>/^setlocal EnableDelayedExpansion\s*$/i.test(l))
+  assert.ok(enable>0,'delayed expansion is enabled somewhere')
+  assert.equal(lines.filter(l=>/^setlocal EnableDelayedExpansion\s*$/i.test(l)).length,1,'enabled once')
+  const launch=lines.findIndex(l=>l.includes('family\\live.mjs" %*'))
+  assert.equal(enable,launch-1,'delayed expansion is enabled on the line right before the launch line')
+  const bangVar=/![A-Za-z_][A-Za-z0-9_]*(?::[~,]?[-\w,]*)?!|![A-Za-z_][\w]*:[^!\r\n]*!/
+  const allowed=l=>/^\s*rem\b/i.test(l)||/%CHECK:!=%/.test(l)||/^\s*echo .*"!"/.test(l)
+  const bad=[]
+  lines.slice(0,enable).forEach((l,i)=>{
+    if(!l.includes('!'))return
+    // rem lines are never executed, so any ! in them is harmless text.
+    if(/^\s*rem\b/i.test(l))return
+    if(bangVar.test(l)){bad.push((i+1)+': '+l);return}
+    if(!allowed(l))bad.push((i+1)+': '+l)
+  })
+  assert.deepEqual(bad,[],'literal or delayed ! before delayed expansion is enabled')
+  // The enabled region uses delayed expansion only on the launch line.
+  assert.match(lines[launch],/set "code=!ERRORLEVEL!" & pause & exit \/b !code!$/)
 })
