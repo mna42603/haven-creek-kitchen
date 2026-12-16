@@ -6,6 +6,7 @@ import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
+import {ensurePilotFolder} from './pilot-folder.mjs'
 import {autoReader,buildLabel,loopbackOrigin,pilotBase,previewFolder,publicOrigin,sessionVersion} from './pilot.js'
 
 // This entry point is separate from start.js, the service image and private config.
@@ -47,7 +48,8 @@ process.umask(0o077)
 // v3: owner-only capture storage (#70) refuses the older DesktopPilot-v2 captures folder.
 // A review build from the live launcher uses DesktopPilot-v3-preview and never touches the real data.
 const directory=join(base,'FarmKitchen',build?.review?previewFolder:'DesktopPilot-v3')
-mkdirSync(directory,{recursive:true,mode:0o700})
+// Owner-only on Windows when created; extra entries on an existing folder are only warned about (#102).
+ensurePilotFolder(directory)
 const folder=realpathSync(directory)
 const python=windows?join(base,'HavenCreekWorker','venv','Scripts','python.exe'):'python3'
 if(reader&&windows&&!existsSync(python))throw Error('Install the desktop worker with worker/setup/setup-windows.ps1 first.')

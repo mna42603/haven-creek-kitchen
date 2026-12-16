@@ -381,6 +381,8 @@ test('desktop pilot starts the reader with the text and private vision engines, 
 
 // Live pilot launcher (#96): same serial step in CI.
 import './live.test.mjs'
+// Owner-only pilot data folders on Windows (#102), with a stand-in helper: same serial step in CI.
+import './pilot-folder.test.mjs'
 
 // #91: carry-over hardening. These do not need the python test double, so they run on Windows too.
 const carryPlatform=process.platform==='win32'||process.platform==='linux'?false:'profile layout not covered on this platform'

@@ -2,7 +2,8 @@
 // Follow mode tracks the pilot branch, fast-forward only, and restarts the desktop pilot in this
 // console. -PR <n> and -Branch <name> run one confirmed, unreviewed commit from a separate folder
 // with separate preview data. Status: live-status.json in the data folder in use.
-import {mkdirSync,realpathSync} from 'node:fs'
+import {realpathSync} from 'node:fs'
+import {ensurePilotFolder} from './pilot-folder.mjs'
 import {homedir} from 'node:os'
 import {isAbsolute,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -30,9 +31,10 @@ const real=join(base,'FarmKitchen','DesktopPilot-v3')
 const preview=!!(opts.pr||opts.branch)
 const profile=preview?join(base,'FarmKitchen',previewFolder):real
 // Preview data is created only after the draft check and the confirm, inside runLive (#99).
-if(!preview)mkdirSync(profile,{recursive:true,mode:0o700})
+// Created owner-only on Windows (#102). The pilot itself checks the folder at start.
+if(!preview)ensurePilotFolder(profile,{check:false})
 const preparePreview=()=>{
-  mkdirSync(profile,{recursive:true,mode:0o700})
+  ensurePilotFolder(profile,{check:false})
   if(seedPreviewOrigin(real,profile))
     console.log('Copied the phone address into '+previewFolder+'. Your real pilot data is not used in preview.')
 }
