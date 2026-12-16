@@ -15,6 +15,10 @@ const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('hex')
 const minute = 60000
+// Per email, not per client. 100 is above a full burst of PIN tries (5 sends × 5
+// tries); the 5 tries on the PIN remain the guessing cap. 1000/10min is a flood
+// backstop for each route. maxEntries bounds unknown-address keys; see charge().
+export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:1000,window:10*minute,maxEntries:512}
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
@@ -139,10 +143,31 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     return reply(200,{members:list()})
   }
   const cookie=secure?'__Host-kitchen':'kitchen'
-  function limit(key,max,duration){
+  // Buckets are the normalized email, never the client address or a forwarded header.
+  // At the cap, evict an unknown-address key. That keeps the map bounded and leaves
+  // member keys in place. Refusing only the address that does not fit would show
+  // whether it is on the roster, and /pin stays 202 when no mail is sent. Rotation
+  // of unknown addresses bypasses a per-email count either way; the route ceiling
+  // is what stops that flood. A per-email rejection does not add to the route count,
+  // so hammering one address cannot fill the ceiling.
+  function limitEmail(key){
+    const cut=key.indexOf(':'),kind=cut<0?'':key.slice(0,cut)
+    if(kind==='pin'||kind==='verify'||kind==='send'||kind==='hour')return key.slice(cut+1)
+  }
+  function evictUnknown(){
+    for(const key of limits.keys()){
+      const email=limitEmail(key)
+      if(email!==undefined&&!byMail.has(email)){limits.delete(key);return true}
+    }
+    return false
+  }
+  function charge(key,max,duration,sticky){
     let entry=limits.get(key)
-    if(!entry) limits.set(key,entry={until:now()+duration,count:0})
-    return ++entry.count>max
+    if(!entry){
+      if(limits.size>=signInRate.maxEntries&&!evictUnknown()&&!sticky)return 'full'
+      limits.set(key,entry={until:now()+duration,count:0})
+    }
+    return ++entry.count>max?'over':'ok'
   }
   function drafts(){
     return sql('SELECT * FROM drafts').all().map(row=>{
@@ -226,9 +251,13 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(post && ['/pin','/verify'].includes(path)){
       const email=typeof b.email==='string'?b.email.trim().toLowerCase().slice(0,256):''
       const person=byMail.get(email)
-      if(limit(path,100,10*minute))return reply(429)
+      const known=!!person
       if(path==='/pin'){
-        const allowed=!limit('send:'+email,1,minute)&&!limit('hour:'+email,5,60*minute)
+        const pinLimit=charge('pin:'+email,signInRate.pinPerEmail,signInRate.window,known)
+        if(pinLimit==='over')return reply(429)
+        if(charge('route:/pin',signInRate.globalPerRoute,signInRate.window,true)==='over')return reply(429)
+        if(pinLimit==='full')return reply(202)
+        const allowed=known&&charge('send:'+email,1,minute,true)==='ok'&&charge('hour:'+email,5,60*minute,true)==='ok'
         reply(202)
         if(allowed && person){
           const code=String(randomInt(1000000)).padStart(6,'0')
@@ -241,6 +270,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         }
         return
       }
+      const verifyLimit=charge('verify:'+email,signInRate.verifyPerEmail,signInRate.window,known)
+      if(verifyLimit==='over')return reply(429)
+      if(charge('route:/verify',signInRate.globalPerRoute,signInRate.window,true)==='over')return reply(429)
       const pin=pins.get(email)
       if(!person || !pin)return reply(401)
       if(++pin.tries>=5)pins.delete(email)
@@ -327,5 +359,6 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     handle(req,res).catch(err=>{if(!res.headersSent)res.writeHead(err.code==='ENOENT'?404:500);res.end()})
   })
   server.on('close',()=>db.close())
+  Object.defineProperty(server,'signInLimits',{value:limits})
   return server
 }

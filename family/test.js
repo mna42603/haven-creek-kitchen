@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {kitchen} from './server.js'
+import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
@@ -44,7 +44,7 @@ async function fixture(t,database=':memory:',captureDirectory,workerToken,extra=
     const api=(method,path,body,type='application/json')=>call(path,body,cookie,host,method,{'X-Kitchen-Guard':guard,'Content-Type':type})
     return {boot,post,cookie,guard,api,get:path=>call(path,null,cookie)}
   }
-  return {app,call,login,inbox,tick:ms=>time+=ms}
+  return {app,call,login,inbox,tick:ms=>time+=ms,host}
 }
 
 test('unknown email, cooldown, attempt cap, expiry, replay and session expiry',async t=>{
@@ -832,4 +832,91 @@ test('a finished reader job reports only timing, page count and engine names to 
   assert.deepEqual(summaries,[{timingMs:225,pages:1,engines:[{name:'mock-region',failed:false}]}])
   const text=JSON.stringify(summaries)
   for(const e of recorded.evidence)if(e.raw)assert.ok(!text.includes(e.raw),'no recipe text')
+})
+
+test('a valid PIN is refused once that email exceeds the verify limit, and another email still signs in',async t=>{
+  assert.deepEqual(signInRate,{pinPerEmail:100,verifyPerEmail:100,globalPerRoute:1000,window:600000,maxEntries:512})
+  const {call,inbox,tick,app,host}=await fixture(t)
+  const email='one@example.invalid'
+  const verify=(address,code,headers)=>call('/verify',{email:address,code},'',host,'POST',headers)
+  await call('/pin',{email:'  One@Example.invalid'})
+  const wrong=inbox.get(email)==='123456'?'000000':'123456'
+  for(let i=0;i<signInRate.verifyPerEmail;i++){
+    const presented=i%2?email:' ONE@example.invalid '
+    assert.equal((await verify(presented,wrong,{'X-Forwarded-For':'203.0.113.'+(i%200)})).status,401)
+  }
+  // The per-email ceiling locks this address even after a new PIN. Five tries on a PIN still apply first.
+  tick(61000)
+  await call('/pin',{email})
+  const fresh=inbox.get(email)
+  assert.match(fresh,/^\d{6}$/)
+  assert.equal((await verify(email,fresh,{'X-Forwarded-For':'198.51.100.20'})).status,429)
+  for(let i=signInRate.verifyPerEmail+1;i<signInRate.globalPerRoute+5;i++)
+    assert.equal((await call('/verify',{email,code:fresh})).status,429)
+  await call('/pin',{email:'two@example.invalid'})
+  assert.equal((await call('/verify',{email:'two@example.invalid',code:inbox.get('two@example.invalid')})).status,200)
+  assert.equal((await call('/verify',{email,code:fresh})).status,429)
+  assert.equal(app.signInLimits.size,10)
+  for(const key of app.signInLimits.keys())assert.equal(key.includes('203.0.113')||key.includes('198.51.100'),false)
+})
+
+test('pin limit is per email, unknown addresses still get 202, and forwarded headers are not keys',async t=>{
+  const {call,inbox,app,host}=await fixture(t)
+  const email='one@example.invalid'
+  const open=await call('/pin',{email:'two@example.invalid'})
+  const anon=await call('/pin',{email:'  Nobody@Example.invalid '})
+  assert.equal(open.status,202)
+  assert.deepEqual(anon,open)
+  assert.equal(inbox.has('two@example.invalid'),true)
+  assert.equal(inbox.has('nobody@example.invalid'),false)
+  const posted=(address,headers)=>call('/pin',{email:address},'',host,'POST',headers)
+  for(let i=0;i<signInRate.pinPerEmail;i++){
+    const presented=i%2?email:' ONE@example.invalid '
+    assert.equal((await posted(presented,{'X-Forwarded-For':'203.0.113.'+(i%200)})).status,202)
+  }
+  const code=inbox.get(email)
+  assert.match(code,/^\d{6}$/)
+  assert.equal(inbox.size,2)
+  assert.equal((await posted(email,{'X-Forwarded-For':'198.51.100.8'})).status,429)
+  for(let i=signInRate.pinPerEmail+1;i<signInRate.globalPerRoute+5;i++)
+    assert.equal((await call('/pin',{email})).status,429)
+  assert.equal(inbox.get(email),code)
+  assert.equal((await call('/pin',{email:'two@example.invalid'})).status,202)
+  assert.deepEqual(await call('/pin',{email:'other@example.invalid'}),await call('/pin',{email:'three@example.invalid'}))
+  assert.equal(inbox.has('other@example.invalid'),false)
+  assert.equal(inbox.has('three@example.invalid'),true)
+  for(const key of app.signInLimits.keys())assert.equal(key.includes('203.0.113')||key.includes('198.51.100'),false)
+})
+
+test('rotating unknown emails stay inside the limit map until each route ceiling returns 429',async t=>{
+  const {call,inbox,app}=await fixture(t)
+  const member='one@example.invalid'
+  let pins=0
+  const pin=async email=>{
+    pins++
+    const res=await call('/pin',{email})
+    assert.ok(app.signInLimits.size<=signInRate.maxEntries)
+    return res
+  }
+  for(let i=0;i<signInRate.maxEntries+50;i++)assert.equal((await pin(`n${i}@example.invalid`)).status,202)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  assert.equal((await pin(member)).status,202)
+  assert.equal((await call('/verify',{email:member,code:inbox.get(member)})).status,200)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  while(pins<signInRate.globalPerRoute)assert.equal((await pin(`n${pins}@example.invalid`)).status,202)
+  assert.equal(pins,signInRate.globalPerRoute)
+  assert.equal((await pin('over@example.invalid')).status,429)
+  assert.equal((await pin('two@example.invalid')).status,429)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  let verifies=1
+  while(verifies<signInRate.globalPerRoute){
+    verifies++
+    const res=await call('/verify',{email:`v${verifies}@example.invalid`,code:'000000'})
+    assert.equal(res.status,401,'pin ceiling does not spend the verify ceiling')
+    assert.ok(app.signInLimits.size<=signInRate.maxEntries)
+  }
+  assert.equal(verifies,signInRate.globalPerRoute)
+  assert.equal((await call('/verify',{email:'v-over@example.invalid',code:'000000'})).status,429)
+  assert.equal((await call('/verify',{email:member,code:inbox.get(member)})).status,429)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
 })
