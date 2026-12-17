@@ -11,7 +11,7 @@ import {once} from 'node:events'
 import {fileURLToPath} from 'node:url'
 import {loopbackOrigin,previewFolder} from './pilot.js'
 import {
-  authFileWarnings,authMessages,loadDesktopAuth,mailTransportOptions,maxAuthBytes,
+  authFileWarnings,authMessages,loadDesktopAuth,mailTransportOptions,maxAuthBytes,windowsAuthRefusal,
   readAuthFile,startupLines,syntheticGroups,syntheticUsers,
 } from './local-auth.mjs'
 
@@ -205,6 +205,7 @@ test('local-auth: a private file verifies hardened SMTP options and sends the PI
   assert.equal(opts.transport,undefined)
   assert.equal(opts.tls.rejectUnauthorized,true)
   assert.equal(opts.tls.minVersion,'TLSv1.2')
+  assert.equal(opts.connectionTimeout,15000)
   assert.notEqual(opts.tls,sample().smtp.tls)
   assert.deepEqual(sent,[{
     from:'Farm Kitchen <kitchen@example.invalid>',replyTo:'owner@example.invalid',to:'cook@example.invalid',
@@ -251,7 +252,12 @@ test('local-auth: hardened options are forced even when the object tries to turn
   assert.equal(out.transport,undefined)
   assert.equal(out.tls.rejectUnauthorized,true)
   assert.equal(out.tls.minVersion,'TLSv1.2')
+  assert.equal(out.connectionTimeout,15000)
   assert.notEqual(out.tls,smtp.tls)
+  assert.equal(mailTransportOptions({host:'smtp.example.invalid',tls:{minVersion:'TLSv1.3'}}).tls.minVersion,'TLSv1.3')
+  assert.equal(mailTransportOptions({host:'smtp.example.invalid',tls:{minVersion:'TLSv1.0'}}).tls.minVersion,'TLSv1.2')
+  assert.equal(mailTransportOptions({host:'smtp.example.invalid'}).tls.minVersion,'TLSv1.2')
+  assert.equal(mailTransportOptions({host:'smtp.example.invalid',connectionTimeout:4000}).connectionTimeout,4000)
 })
 
 test('local-auth: malformed settings fail closed and do not open a transport',async t=>{
@@ -291,6 +297,9 @@ test('local-auth: malformed settings fail closed and do not open a transport',as
   add('missing from',(()=>{const v=sample();delete v.from;return v})())
   add('from without address',{...sample(),from:'Farm Kitchen'})
   add('from newline',{...sample(),from:'kitchen@example.invalid\nBcc: other@example.invalid'})
+  add('display name comma',{...sample(),from:'Kitchen, Desk <kitchen@example.invalid>'})
+  add('display name semicolon',{...sample(),from:'Kitchen; Desk <kitchen@example.invalid>'})
+  add('display name quote',{...sample(),from:'"Kitchen" <kitchen@example.invalid>'})
   add('empty replyTo',{...sample(),replyTo:''})
   add('replyTo not an address',{...sample(),replyTo:'hello'})
   add('missing smtp',(()=>{const v=sample();delete v.smtp;return v})())
@@ -456,39 +465,55 @@ test('local-auth: a swapped file, a growing read, and raw IO errors stay generic
   assert.equal(closed,1)
   const denied={...fs,lstatSync(){throw raw('EACCES')}}
   await refuses(()=>loadDesktopAuth({file,fs:denied}),authMessages.unreadable,{home:d})
-  const vanished={...fs,openSync(){const e=raw('ENOENT');throw e}}
-  const auth=await loadDesktopAuth({file,fs:vanished,importMail:async()=>{throw Error('imported')}})
-  assert.equal(auth.email,false)
-  assert.deepEqual(auth.users,syntheticUsers)
+  const vanished={...fs,openSync(){throw raw('ENOENT')}}
+  let imported=false
+  await refuses(()=>loadDesktopAuth({file,fs:vanished,importMail:async()=>{imported=true;throw Error('imported')}}),authMessages.unreadable,{home:d})
+  assert.equal(imported,false)
 })
 
-test('local-auth: Windows reports extra access as counts only and still starts',async t=>{
+test('local-auth: Windows refuses a link, another owner, or broad access and warns on the rest',async t=>{
   const d=await dir(t)
   const file=join(d,'local-auth.json')
   writePrivate(file,JSON.stringify(sample()),0o666)
+  const clean={link:false,ownerOk:true,everyone:0,capability:0,builtin:0,account:0,other:0}
+  const transport=()=>({async verify(){},async sendMail(){}})
   const warns=[]
-  let verified=false
-  const auth=await loadDesktopAuth({
-    file,platform:'win32',warn:w=>warns.push(w),
-    windowsCheck(){return {link:true,ownerOk:false,everyone:1,capability:0,builtin:2,account:0,other:0}},
-    createTransport:()=>({async verify(){verified=true},async sendMail(){}}),
+  const ok=await loadDesktopAuth({
+    file,platform:'win32',warn:w=>warns.push(w),windowsCheck:()=>clean,createTransport:transport,
   })
-  assert.equal(verified,true)
-  assert.equal(auth.email,true)
-  assert.deepEqual(warns,authFileWarnings({link:true,ownerOk:false,everyone:1,capability:0,builtin:2,account:0,other:0}))
-  assert.equal(warns.length,3)
-  for(const w of warns){
-    assert.ok(!w.includes(d)&&!w.includes(canary)&&!/S-1-/.test(w)&&!w.includes('kitchen@'))
+  assert.equal(ok.email,true)
+  assert.deepEqual(warns,[])
+  const noted=[]
+  const mixed={...clean,builtin:2,other:1}
+  const still=await loadDesktopAuth({
+    file,platform:'win32',warn:w=>noted.push(w),windowsCheck:()=>mixed,createTransport:transport,
+  })
+  assert.equal(still.email,true)
+  assert.deepEqual(noted,authFileWarnings(mixed))
+  assert.match(noted[0],/2 other built-in group entries, 1 other entry/)
+  for(const w of noted)assert.ok(!w.includes(d)&&!w.includes(canary)&&!/S-1-/.test(w))
+  const refused=[
+    [{...clean,link:true},authMessages.file],
+    [{...clean,ownerOk:false},authMessages.access],
+    [{...clean,everyone:1},authMessages.access],
+    [{...clean,account:1},authMessages.access],
+    [{...clean,capability:1},authMessages.access],
+  ]
+  for(const [report,message] of refused){
+    assert.equal(windowsAuthRefusal(report),message)
+    let called=false
+    await refuses(()=>loadDesktopAuth({
+      file,platform:'win32',windowsCheck:()=>report,createTransport(){called=true;return transport()},
+    }),message,{home:d})
+    assert.equal(called,false)
   }
-  assert.match(warns[2],/1 Everyone or Authenticated Users entry, 2 other built-in group entries/)
   const failed=[]
   await loadDesktopAuth({
     file,platform:'win32',warn:w=>failed.push(w),
     windowsCheck(){throw Error('S-1-5-21-100 '+d+' '+canary)},
-    createTransport:()=>({async verify(){},async sendMail(){}}),
+    createTransport:transport,
   })
   assert.deepEqual(failed,['Warning: could not check the permissions on local-auth.json.'])
-  assert.equal(authFileWarnings({link:false,ownerOk:true,everyone:0,capability:0,builtin:0,account:0,other:0}).length,0)
 })
 
 test('local-auth: the Windows helper only reports counts and the desktop wires the file',()=>{

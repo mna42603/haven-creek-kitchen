@@ -6,7 +6,8 @@
 // platform supports it, then checked with fstat on that handle (#91, #108, #111).
 // Group and other access is refused on POSIX. Extra hard links are refused: another
 // name would expose the same secret (the phone-origin carry-over still allows them).
-// On Windows the file is only reported, with counts and kinds, never account names or SIDs (#102).
+// On Windows a link, another owner, or Everyone, account, or capability access refuses startup.
+// Built-in and other entries are only a count, never an account name or SID (#102).
 // Errors stay generic: no profile path, address, or mail secret. This module does not
 // open, delete, or replace pilot.sqlite.
 import {execFileSync} from 'node:child_process'
@@ -41,13 +42,6 @@ export const syntheticGroups=[
 ]
 
 const warnCheck='Warning: could not check the permissions on local-auth.json.'
-const kinds=[
-  ['everyone','Everyone or Authenticated Users'],
-  ['capability','app or sandbox capability'],
-  ['builtin','other built-in group'],
-  ['account','other account or group'],
-  ['other','other'],
-]
 const count=(report,key)=>Number.isSafeInteger(report?.[key])&&report[key]>0?report[key]:0
 
 function refusal(message){
@@ -73,7 +67,8 @@ function normEmail(v){
 function sender(v){
   if(!clean(v,320)||!v.includes('@'))return null
   const m=v.match(/^(.*) <([^<>]+)>$/)
-  if(m)return m[1]&&!/[<>]/.test(m[1])&&normEmail(m[2])?v:null
+  // A comma, semicolon, or quote would let the mail parser split one header into several addresses.
+  if(m)return m[1]&&!/[<>,"';]/.test(m[1])&&normEmail(m[2])?v:null
   if(/[<>]/.test(v))return null
   return normEmail(v)?v:null
 }
@@ -106,13 +101,20 @@ export function startupLines({email,origin,phone}){
   return lines
 }
 
-// Warning lines for a Windows file report. The name is fixed. Never a path, SID, or account.
+// A normal user-owned file under the pilot folder has only the user, SYSTEM, and Administrators:
+// link is false, ownerOk is true, and everyone, account, and capability are 0. Those are refused.
+// Built-in groups and other entries stay warnings. A check that cannot run is also only a warning.
+export function windowsAuthRefusal(report){
+  if(report?.link===true)return authMessages.file
+  if(report?.ownerOk===false||count(report,'everyone')||count(report,'account')||count(report,'capability'))return authMessages.access
+  return null
+}
+
+// Warning lines for the Windows entries that do not refuse startup. Never a path, SID, or account.
 export function authFileWarnings(report){
   const lines=[]
   const tail=' The app does not change this file; fixing access is a manual step for the owner.'
-  if(report?.link===true)lines.push('Warning: local-auth.json is a link or junction.'+tail)
-  if(report?.ownerOk===false)lines.push('Warning: local-auth.json is owned by another account.'+tail)
-  const parts=kinds.map(([key,label])=>[count(report,key),label]).filter(([n])=>n)
+  const parts=[['builtin','other built-in group'],['other','other']].map(([key,label])=>[count(report,key),label]).filter(([n])=>n)
     .map(([n,label])=>n+' '+label+(n===1?' entry':' entries'))
   if(parts.length)lines.push('Warning: local-auth.json gives access beyond you, SYSTEM and Administrators ('+parts.join(', ')+').'+tail)
   return lines
@@ -147,7 +149,7 @@ export function readAuthFile(file,{fs=nodeFs,platform=process.platform,getuid=()
   let fd
   try{fd=fs.openSync(file,nodeFs.constants.O_RDONLY|noFollow|noBlock)}
   catch(e){
-    if(e&&e.code==='ENOENT')return null
+    // lstat already saw the file. A later ENOENT is a swap, not a missing config.
     if(e&&e.code==='ELOOP')throw refusal(authMessages.file)
     throw refusal(authMessages.unreadable)
   }
@@ -269,7 +271,11 @@ export function mailTransportOptions(smtp){
   const rest={...smtp}
   delete rest.tls
   for(const k of blockedSmtp)delete rest[k]
-  return {...rest,requireTLS:true,ignoreTLS:false,tls:{...tlsIn,rejectUnauthorized:true},disableFileAccess:true,disableUrlAccess:true}
+  // minVersion is set after the spread so a process-wide TLS floor cannot lower it.
+  return {...rest,requireTLS:true,ignoreTLS:false,
+    connectionTimeout:Number.isInteger(rest.connectionTimeout)?rest.connectionTimeout:15000,
+    tls:{...tlsIn,rejectUnauthorized:true,minVersion:tlsIn.minVersion==='TLSv1.3'?'TLSv1.3':'TLSv1.2'},
+    disableFileAccess:true,disableUrlAccess:true}
 }
 
 async function nodemailerFactory(importMail){
@@ -290,11 +296,16 @@ export async function loadDesktopAuth({
   const bytes=readAuthFile(file,{fs,platform,getuid})
   if(bytes===null)return syntheticSignIn()
   if(platform==='win32'){
+    let report
     try{
-      const report=windowsCheck?windowsCheck(file):windowsAuthReport(file)
+      report=windowsCheck?windowsCheck(file):windowsAuthReport(file)
       if(!isPlain(report))throw Error()
+    }catch{warn(warnCheck);report=null}
+    if(report){
+      const denied=windowsAuthRefusal(report)
+      if(denied)throw refusal(denied)
       for(const line of authFileWarnings(report))warn(line)
-    }catch{warn(warnCheck)}
+    }
   }
   const config=parseAuth(bytes)
   const factory=createTransport||await nodemailerFactory(importMail)
