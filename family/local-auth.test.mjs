@@ -40,7 +40,17 @@ function sample(){
 }
 async function dir(t){
   const d=await mkdtemp(join(tmpdir(),'kitchen-local-auth-'))
-  t.after(()=>rm(d,{recursive:true,force:true}))
+  t.after(async()=>{
+    // Windows can keep a just-closed sqlite file locked for a moment (EBUSY).
+    for(let i=0;i<25;i++){
+      try{await rm(d,{recursive:true,force:true});return}
+      catch(e){
+        if(e.code!=='EBUSY'&&e.code!=='EPERM'&&e.code!=='ENOTEMPTY')throw e
+        await new Promise(ok=>setTimeout(ok,40))
+      }
+    }
+    await rm(d,{recursive:true,force:true})
+  })
   return d
 }
 let windowsSid
@@ -610,6 +620,12 @@ function pilotFolder(home,name){
   const base=process.platform==='win32'?home:join(home,'.local','share')
   return join(base,'FarmKitchen',name)
 }
+function stopDesktop(child){
+  if(child.exitCode!==null||child.signalCode!==null)return
+  if(process.platform==='win32'){
+    spawnSync(join(process.env.SystemRoot,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true})
+  }else child.kill()
+}
 function runDesktop(t,home,extra={}){
   const env={...process.env,HOME:home,LOCALAPPDATA:home,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',KITCHEN_PILOT_ORIGIN:'',...extra}
   const child=spawn(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'--pilot'],{env})
@@ -617,7 +633,13 @@ function runDesktop(t,home,extra={}){
   child.stdout.on('data',s=>stdout+=s)
   child.stderr.on('data',s=>stderr+=s)
   const exit=once(child,'exit')
-  t.after(async()=>{if(child.exitCode===null){child.kill();await exit}})
+  t.after(async()=>{
+    stopDesktop(child)
+    await Promise.race([exit,new Promise(ok=>setTimeout(ok,5000))])
+    child.stdout.destroy()
+    child.stderr.destroy()
+    child.unref()
+  })
   return {child,exit,out:()=>stdout,err:()=>stderr,text:()=>stdout+stderr}
 }
 
@@ -640,6 +662,7 @@ test('local-auth: a review build ignores the preview file and keeps the console 
   const email='owner@example.invalid'
   const res=await fetch(origin+'/pin',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({email})})
   assert.equal(res.status,202)
+  await res.body?.cancel()
   for(let i=0;i<200&&p.child.exitCode===null&&!/PIN \d{6}/.test(p.out());i++)await new Promise(ok=>setTimeout(ok,35))
   const code=p.out().match(/PIN (\d{6})/)
   assert.ok(code,p.text().replace(/PIN \d+/g,'PIN ******'))
