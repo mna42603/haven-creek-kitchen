@@ -856,7 +856,7 @@ test('a valid PIN is refused once that email exceeds the verify limit, and anoth
   await call('/pin',{email:'two@example.invalid'})
   assert.equal((await call('/verify',{email:'two@example.invalid',code:inbox.get('two@example.invalid')})).status,200)
   assert.equal((await call('/verify',{email,code:fresh})).status,429)
-  assert.equal(app.signInLimits.size,10)
+  assert.equal(app.signInLimits.size,6)
   for(const key of app.signInLimits.keys())assert.equal(key.includes('203.0.113')||key.includes('198.51.100'),false)
 })
 
@@ -919,4 +919,47 @@ test('rotating unknown emails stay inside the limit map until each route ceiling
   assert.equal((await call('/verify',{email:'v-over@example.invalid',code:'000000'})).status,429)
   assert.equal((await call('/verify',{email:member,code:inbox.get(member)})).status,429)
   assert.equal(app.signInLimits.size,signInRate.maxEntries)
+})
+
+test('a full attempt map evicts member and unknown keys alike, and leaves send cooldowns',async t=>{
+  const {call,inbox,tick,app}=await fixture(t)
+  const member='one@example.invalid'
+  const unknown='nobody@example.invalid'
+  async function post(path,email,code='000000'){
+    const res=await call(path,{email,code})
+    assert.ok(app.signInLimits.size<=signInRate.maxEntries)
+    return res.status
+  }
+  async function exhaust(path,email,open,code){
+    for(let i=0;i<signInRate.pinPerEmail;i++)assert.equal(await post(path,email,code),open)
+    assert.equal(await post(path,email,code),429)
+  }
+  async function fill(path,label){
+    const open=path==='/pin'?202:401
+    for(let i=0;i<signInRate.maxEntries;i++)assert.equal(await post(path,`fill-${label}-${i}@example.invalid`),open)
+    assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  }
+  await exhaust('/pin',member,202)
+  const code=inbox.get(member)
+  assert.match(code,/^\d{6}$/)
+  assert.equal(inbox.size,1)
+  await exhaust('/pin',unknown,202)
+  assert.equal(inbox.has(unknown),false)
+  await fill('/pin','pin')
+  const memberPin=await post('/pin',member), unknownPin=await post('/pin',unknown)
+  assert.equal(memberPin,unknownPin)
+  assert.equal(memberPin,202)
+  assert.equal(inbox.get(member),code,'send cooldown survives the flood')
+  assert.equal(inbox.size,1)
+  const bad=code==='123456'?'000000':'123456'
+  await exhaust('/verify',member,401,bad)
+  await exhaust('/verify',unknown,401,bad)
+  await fill('/verify','verify')
+  const memberVerify=await post('/verify',member,bad), unknownVerify=await post('/verify',unknown,bad)
+  assert.equal(memberVerify,unknownVerify)
+  assert.equal(memberVerify,401)
+  for(const key of app.signInLimits.keys())assert.equal(key.startsWith('pin:')||key.startsWith('verify:')||key.startsWith('route:'),true)
+  tick(61000)
+  assert.equal(await post('/pin',member),202)
+  assert.notEqual(inbox.get(member),code)
 })
