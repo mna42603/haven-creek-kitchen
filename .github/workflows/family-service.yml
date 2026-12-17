@@ -46,3 +46,16 @@ jobs:
           fi
       - name: Desktop tests
         run: if test -f family/desktop.test.mjs; then node --test --test-concurrency=1 family/desktop.test.mjs; else echo 'desktop.test.mjs not present; skipping'; fi
+  windows-local-auth:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install family dependencies
+        run: npm ci --omit=dev --ignore-scripts
+        working-directory: family
+      - name: Windows local-auth helper
+        run: node --test family/local-auth.test.mjs

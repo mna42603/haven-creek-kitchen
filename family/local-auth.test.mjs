@@ -1,8 +1,9 @@
-// Opt-in local-auth.json. Synthetic values only. Imported by desktop.test.mjs so CI runs it
-// in the same serial step (the desktop spawn below shares port 43810).
+// Opt-in local-auth.json. Synthetic values only. Imported by desktop.test.mjs so the Ubuntu
+// job runs it in that serial step (the desktop spawn below shares port 43810). The
+// windows-local-auth job runs this file on windows-latest, including the real ACL helper.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {spawn,spawnSync} from 'node:child_process'
+import {execFileSync,spawn,spawnSync} from 'node:child_process'
 import * as fs from 'node:fs'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -12,7 +13,7 @@ import {fileURLToPath} from 'node:url'
 import {loopbackOrigin,previewFolder} from './pilot.js'
 import {
   authFileWarnings,authMessages,loadDesktopAuth,mailTransportOptions,maxAuthBytes,windowsAuthRefusal,
-  readAuthFile,startupLines,syntheticGroups,syntheticUsers,
+  readAuthFile,startupLines,syntheticGroups,syntheticUsers,windowsAuthReport,
 } from './local-auth.mjs'
 
 const canary='canary-smtp-pass'
@@ -39,13 +40,49 @@ function sample(){
 }
 async function dir(t){
   const d=await mkdtemp(join(tmpdir(),'kitchen-local-auth-'))
-  t.after(()=>rm(d,{recursive:true,force:true}))
+  t.after(async()=>{
+    // Windows can keep a just-closed sqlite file locked for a moment (EBUSY).
+    for(let i=0;i<40;i++){
+      try{await rm(d,{recursive:true,force:true});return}
+      catch(e){
+        if(e.code!=='EBUSY'&&e.code!=='EPERM'&&e.code!=='ENOTEMPTY')throw e
+        await new Promise(ok=>setTimeout(ok,50))
+      }
+    }
+    await rm(d,{recursive:true,force:true})
+  })
   return d
+}
+let windowsSid
+function currentUserSid(){
+  if(windowsSid)return windowsSid
+  const buf=execFileSync('whoami.exe',['/user','/fo','csv','/nh'],{windowsHide:true})
+  let text=buf.toString('utf8')
+  if(text.includes('\u0000'))text=buf.toString('utf16le')
+  const sid=text.replace(/^\uFEFF/,'').trim().split(',').pop().replace(/"/g,'')
+  if(!/^S-\d+(-\d+)+$/.test(sid))throw Error('Windows user id was not available')
+  windowsSid=sid
+  return sid
+}
+// A file under the Windows temp directory inherits Authenticated Users, which the helper
+// refuses. Grant this user explicitly, then remove inherited entries. Everyone is granted
+// the same way family/captures/access.test.js shares a path on windows-latest.
+function lockDown(path,directory){
+  const grant='*'+currentUserSid()+':'+(directory?'(OI)(CI)(F)':'(F)')
+  execFileSync('icacls.exe',[path,'/grant:r',grant],{stdio:'pipe',windowsHide:true})
+  execFileSync('icacls.exe',[path,'/inheritance:r'],{stdio:'pipe',windowsHide:true})
+}
+function grantEveryoneRead(path){
+  execFileSync('icacls.exe',[path,'/grant','*S-1-1-0:(R)'],{stdio:'pipe',windowsHide:true})
 }
 function writePrivate(file,text,mode=0o600){
   fs.mkdirSync(dirname(file),{recursive:true})
   fs.writeFileSync(file,text)
   fs.chmodSync(file,mode)
+  if(process.platform==='win32'){
+    lockDown(dirname(file),true)
+    lockDown(file,false)
+  }
 }
 function guard(base){
   const deny=name=>()=>{throw Error('unexpected '+name)}
@@ -546,9 +583,56 @@ test('local-auth: the Windows helper only reports counts and the desktop wires t
   assert.doesNotMatch(doc,/@[a-z0-9.-]+\.(com|net|org)\b/i)
 })
 
+test('local-auth: the real Windows helper accepts a user-only file and refuses Everyone',{skip:process.platform==='win32'?false:'needs Windows',timeout:30000},async()=>{
+  const d=await mkdtemp(join(tmpdir(),'kitchen-local-auth-win-'))
+  const text=JSON.stringify(sample())
+  const transport=()=>({async verify(){},async sendMail(){}})
+  try{
+    const locked=join(d,'private.json')
+    const shared=join(d,'shared.json')
+    fs.writeFileSync(locked,text)
+    fs.writeFileSync(shared,text)
+    lockDown(locked,false)
+    lockDown(shared,false)
+    const report=windowsAuthReport(locked)
+    assert.equal(report.link,false)
+    assert.equal(report.ownerOk,true)
+    assert.equal(report.everyone,0)
+    assert.equal(report.account,0)
+    assert.equal(report.capability,0)
+    assert.equal(readAuthFile(locked).toString('utf8'),text)
+    const auth=await loadDesktopAuth({file:locked,createTransport:transport})
+    assert.equal(auth.email,true)
+    grantEveryoneRead(shared)
+    const opened=windowsAuthReport(shared)
+    assert.ok(opened.everyone>0)
+    let called=false
+    await refuses(()=>loadDesktopAuth({
+      file:shared,createTransport(){called=true;return transport()},
+    }),authMessages.access,{home:d})
+    assert.equal(called,false)
+  }finally{
+    await rm(d,{recursive:true,force:true})
+  }
+})
+
 function pilotFolder(home,name){
   const base=process.platform==='win32'?home:join(home,'.local','share')
   return join(base,'FarmKitchen',name)
+}
+function stopDesktop(child){
+  if(child.exitCode!==null||child.signalCode!==null)return
+  if(process.platform==='win32'){
+    spawnSync(join(process.env.SystemRoot,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true})
+  }else child.kill()
+}
+async function releaseDesktop(child,exit){
+  if(!child)return
+  stopDesktop(child)
+  if(exit)await Promise.race([exit,new Promise(ok=>setTimeout(ok,5000))])
+  child.stdout.destroy()
+  child.stderr.destroy()
+  child.unref()
 }
 function runDesktop(t,home,extra={}){
   const env={...process.env,HOME:home,LOCALAPPDATA:home,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',KITCHEN_PILOT_ORIGIN:'',...extra}
@@ -557,11 +641,17 @@ function runDesktop(t,home,extra={}){
   child.stdout.on('data',s=>stdout+=s)
   child.stderr.on('data',s=>stderr+=s)
   const exit=once(child,'exit')
-  t.after(async()=>{if(child.exitCode===null){child.kill();await exit}})
-  return {child,exit,out:()=>stdout,err:()=>stderr,text:()=>stdout+stderr}
+  const release=()=>releaseDesktop(child,exit)
+  t.after(release)
+  return {child,exit,release,out:()=>stdout,err:()=>stderr,text:()=>stdout+stderr}
 }
 
 test('local-auth: a review build ignores the preview file and keeps the console PIN',{timeout:25000},async t=>{
+  // after hooks run in registration order and stop at the first throw. Register
+  // the process stop before dir()'s delete, or a locked pilot.sqlite fails the
+  // delete and the desktop process keeps the runner alive.
+  let release=async()=>{}
+  t.after(()=>release())
   const home=await dir(t)
   const folder=pilotFolder(home,previewFolder)
   const body=JSON.stringify({
@@ -571,6 +661,8 @@ test('local-auth: a review build ignores the preview file and keeps the console 
   })
   writePrivate(join(folder,'local-auth.json'),body)
   const p=runDesktop(t,home,{KITCHEN_LIVE_BUILD:JSON.stringify({sha:'c'.repeat(40),review:true})})
+  release=p.release
+  try{
   for(let i=0;i<200&&p.child.exitCode===null&&!/Ctrl\+C/.test(p.out());i++)await new Promise(ok=>setTimeout(ok,35))
   assert.match(p.out(),/No email is sent/,p.text())
   assert.match(p.out(),/Sign in as owner@example\.invalid and read the PIN here\./)
@@ -580,11 +672,13 @@ test('local-auth: a review build ignores the preview file and keeps the console 
   const email='owner@example.invalid'
   const res=await fetch(origin+'/pin',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({email})})
   assert.equal(res.status,202)
+  await res.body?.cancel()
   for(let i=0;i<200&&p.child.exitCode===null&&!/PIN \d{6}/.test(p.out());i++)await new Promise(ok=>setTimeout(ok,35))
   const code=p.out().match(/PIN (\d{6})/)
   assert.ok(code,p.text().replace(/PIN \d+/g,'PIN ******'))
   assert.ok(p.out().includes('Local sign-in for '+email+'   PIN '+code[1]))
   assert.doesNotMatch(p.err(),/PIN \d|canary|member@/)
+  }finally{await release()}
 })
 
 test('local-auth: a bad file refuses to start and leaves pilot.sqlite unchanged',{timeout:20000},async t=>{
