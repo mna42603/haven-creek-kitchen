@@ -1,16 +1,18 @@
 import {randomBytes} from 'node:crypto'
 import {createInterface} from 'node:readline'
 import {spawn} from 'node:child_process'
-import {existsSync,mkdirSync,realpathSync} from 'node:fs'
+import {existsSync,mkdirSync,realpathSync,writeSync} from 'node:fs'
 import {originFromFile} from './carry-over.mjs'
 import {homedir} from 'node:os'
 import {join,isAbsolute,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
 import {ensurePilotFolder} from './pilot-folder.mjs'
+import {loadDesktopAuth,startupLines} from './local-auth.mjs'
 import {autoReader,buildLabel,loopbackOrigin,pilotBase,previewFolder,publicOrigin,sessionVersion} from './pilot.js'
 
-// This entry point is separate from start.js, the service image and private config.
+// This entry point is separate from start.js and the service image.
+// The only private sign-in file it reads is local-auth.json in the pilot data folder, and only outside review builds.
 const usage='Use --pilot only for synthetic local tests.'
 const flags=new Set()
 let originFlag,intervalFlag
@@ -72,18 +74,21 @@ const sources=[
 if(sources.length>1)throw Error('Choose one origin: --origin, --origin-file or KITCHEN_PILOT_ORIGIN.')
 const phone=sources.length?publicOrigin(sources[0]):null
 const origin=phone||loopbackOrigin
-const users=['owner','reviewer','neighbor'].map(id=>({
-  id,name:id[0].toUpperCase()+id.slice(1),admin:id==='owner',email:id+'@example.invalid'
-}))
-// Never load production config, SMTP credentials, or a remote worker token.
+// Optional local-auth.json in this folder. Review builds stay synthetic and never read it.
+// A missing file keeps the synthetic accounts and the console PIN. KITCHEN_CONFIG is not read.
+// An existing pilot.sqlite is opened as-is and is never deleted or replaced here.
+let auth
+try{auth=await loadDesktopAuth({file:join(folder,'local-auth.json'),review:!!build?.review})}
+catch(e){
+  // Write the generic line before exiting. console.error can stay buffered on a pipe.
+  writeSync(2,(e&&e.kitchenAuth?e.message:'Desktop pilot could not start.')+'\n')
+  process.exit(1)
+}
 const app=kitchen({
   origin,workerOrigin:phone?loopbackOrigin:undefined,pilot:true,persistSessions:sessionVersion,build,
-  onJobResult:summary=>report({type:'job',...summary}),users,workerToken,groups:[
-    {id:'demo',name:'Test Kitchen',members:['owner','reviewer']},
-    {id:'second',name:'Second Kitchen',members:['neighbor']}
-  ],
+  onJobResult:summary=>report({type:'job',...summary}),users:auth.users,workerToken,groups:auth.groups,
   database:join(folder,'pilot.sqlite'),captureDirectory:join(folder,'captures'),
-  send:async (email,code)=>console.log('Local sign-in for '+email+'   PIN '+code)
+  send:auth.send
 })
 app.on('error',err=>{
   console.error(err.code==='EADDRINUSE'?'Port 43810 is busy. Leave the existing service alone and close this window.':'Desktop pilot could not start.')
@@ -125,11 +130,7 @@ function readOne(){
   })
 }
 app.listen(port,host,()=>{
-  console.log('Farm Kitchen desktop test only. Use sample data. No email is sent.')
-  console.log(origin)
-  if(phone)console.log('Phone mode: browsers must use the address above. '+loopbackOrigin+' only serves the local reader.')
-  console.log('Sign in as owner@example.invalid and read the PIN here.')
-  console.log('Keep this window open. Ctrl+C stops the pilot.')
+  for(const line of startupLines({email:auth.email,origin,phone}))console.log(line)
   report({type:'ready',reader,auto})
   if(reader){
     input=createInterface({input:process.stdin})

@@ -385,6 +385,8 @@ import './live.test.mjs'
 import './carry-over.test.mjs'
 // Owner-only pilot data folders on Windows (#102), with a stand-in helper: same serial step in CI.
 import './pilot-folder.test.mjs'
+// Opt-in local-auth.json. Same serial step in CI (the desktop spawn shares port 43810).
+import './local-auth.test.mjs'
 
 // #91: carry-over hardening. These do not need the python test double, so they run on Windows too.
 const carryPlatform=process.platform==='win32'||process.platform==='linux'?false:'profile layout not covered on this platform'
