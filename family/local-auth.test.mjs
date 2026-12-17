@@ -1,8 +1,9 @@
-// Opt-in local-auth.json. Synthetic values only. Imported by desktop.test.mjs so CI runs it
-// in the same serial step (the desktop spawn below shares port 43810).
+// Opt-in local-auth.json. Synthetic values only. Imported by desktop.test.mjs so the Ubuntu
+// job runs it in that serial step (the desktop spawn below shares port 43810). The
+// windows-local-auth job runs this file on windows-latest, including the real ACL helper.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {spawn,spawnSync} from 'node:child_process'
+import {execFileSync,spawn,spawnSync} from 'node:child_process'
 import * as fs from 'node:fs'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -12,7 +13,7 @@ import {fileURLToPath} from 'node:url'
 import {loopbackOrigin,previewFolder} from './pilot.js'
 import {
   authFileWarnings,authMessages,loadDesktopAuth,mailTransportOptions,maxAuthBytes,windowsAuthRefusal,
-  readAuthFile,startupLines,syntheticGroups,syntheticUsers,
+  readAuthFile,startupLines,syntheticGroups,syntheticUsers,windowsAuthReport,
 } from './local-auth.mjs'
 
 const canary='canary-smtp-pass'
@@ -42,10 +43,36 @@ async function dir(t){
   t.after(()=>rm(d,{recursive:true,force:true}))
   return d
 }
+let windowsSid
+function currentUserSid(){
+  if(windowsSid)return windowsSid
+  const buf=execFileSync('whoami.exe',['/user','/fo','csv','/nh'],{windowsHide:true})
+  let text=buf.toString('utf8')
+  if(text.includes('\u0000'))text=buf.toString('utf16le')
+  const sid=text.replace(/^\uFEFF/,'').trim().split(',').pop().replace(/"/g,'')
+  if(!/^S-\d+(-\d+)+$/.test(sid))throw Error('Windows user id was not available')
+  windowsSid=sid
+  return sid
+}
+// A file under the Windows temp directory inherits Authenticated Users, which the helper
+// refuses. Grant this user explicitly, then remove inherited entries. Everyone is granted
+// the same way family/captures/access.test.js shares a path on windows-latest.
+function lockDown(path,directory){
+  const grant='*'+currentUserSid()+':'+(directory?'(OI)(CI)(F)':'(F)')
+  execFileSync('icacls.exe',[path,'/grant:r',grant],{stdio:'pipe',windowsHide:true})
+  execFileSync('icacls.exe',[path,'/inheritance:r'],{stdio:'pipe',windowsHide:true})
+}
+function grantEveryoneRead(path){
+  execFileSync('icacls.exe',[path,'/grant','*S-1-1-0:(R)'],{stdio:'pipe',windowsHide:true})
+}
 function writePrivate(file,text,mode=0o600){
   fs.mkdirSync(dirname(file),{recursive:true})
   fs.writeFileSync(file,text)
   fs.chmodSync(file,mode)
+  if(process.platform==='win32'){
+    lockDown(dirname(file),true)
+    lockDown(file,false)
+  }
 }
 function guard(base){
   const deny=name=>()=>{throw Error('unexpected '+name)}
@@ -544,6 +571,39 @@ test('local-auth: the Windows helper only reports counts and the desktop wires t
   assert.match(doc,/does not delete `pilot\.sqlite`/)
   assert.match(doc,/example\.invalid/)
   assert.doesNotMatch(doc,/@[a-z0-9.-]+\.(com|net|org)\b/i)
+})
+
+test('local-auth: the real Windows helper accepts a user-only file and refuses Everyone',{skip:process.platform==='win32'?false:'needs Windows',timeout:30000},async()=>{
+  const d=await mkdtemp(join(tmpdir(),'kitchen-local-auth-win-'))
+  const text=JSON.stringify(sample())
+  const transport=()=>({async verify(){},async sendMail(){}})
+  try{
+    const locked=join(d,'private.json')
+    const shared=join(d,'shared.json')
+    fs.writeFileSync(locked,text)
+    fs.writeFileSync(shared,text)
+    lockDown(locked,false)
+    lockDown(shared,false)
+    const report=windowsAuthReport(locked)
+    assert.equal(report.link,false)
+    assert.equal(report.ownerOk,true)
+    assert.equal(report.everyone,0)
+    assert.equal(report.account,0)
+    assert.equal(report.capability,0)
+    assert.equal(readAuthFile(locked).toString('utf8'),text)
+    const auth=await loadDesktopAuth({file:locked,createTransport:transport})
+    assert.equal(auth.email,true)
+    grantEveryoneRead(shared)
+    const opened=windowsAuthReport(shared)
+    assert.ok(opened.everyone>0)
+    let called=false
+    await refuses(()=>loadDesktopAuth({
+      file:shared,createTransport(){called=true;return transport()},
+    }),authMessages.access,{home:d})
+    assert.equal(called,false)
+  }finally{
+    await rm(d,{recursive:true,force:true})
+  }
 })
 
 function pilotFolder(home,name){
