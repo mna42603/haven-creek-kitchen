@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url'
 import {once} from 'node:events'
 import {DatabaseSync} from 'node:sqlite'
 import {kitchen} from './server.js'
-import {assertEmpty, createBackup, databaseHolders, inventory, restoreBackup} from './backup.js'
+import {assertEmpty, assertServiceQuiet, createBackup, databaseHolders, hasInitialProcAccess, inventory, restoreBackup} from './backup.js'
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..')
 const node=process.execPath
@@ -326,6 +326,210 @@ test('non-root backup against the real process list refuses, and root completes 
     const allowed=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
     assert.equal(allowed.status,0,allowed.stderr)
     assert.match(allowed.stdout,/\{"ok":true/)
+    assert.equal(existsSync(archive),true)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+function kernelUidMap(first,lower,count){
+  return String(first).padStart(10,' ')+' '+String(lower).padStart(10,' ')+' '+String(count).padStart(10,' ')+'\n'
+}
+
+function writeProcUidMap(proc,body){
+  mkdirSync(join(proc,'self'),{recursive:true})
+  writeFileSync(join(proc,'self','uid_map'),body)
+}
+
+test('uid map gate accepts only the identity extent',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-uid-map-'))
+  const proc=join(dir,'proc')
+  const fullCaps='Name:\tfake\nCapEff:\t000001ffffffffff\n'
+  try{
+    assert.equal((BigInt('0x000001ffffffffff') & (1n<<19n))!==0n,true)
+    writeProcUidMap(proc,kernelUidMap(0,0,4294967295))
+    writeFileSync(join(proc,'self','status'),'CapEff:\t0000000000000000\n')
+    assert.equal(hasInitialProcAccess(proc),true)
+    writeProcUidMap(proc,kernelUidMap(0,1000,1))
+    writeFileSync(join(proc,'self','status'),fullCaps)
+    assert.equal(hasInitialProcAccess(proc),false)
+    writeProcUidMap(proc,kernelUidMap(0,0,1))
+    writeFileSync(join(proc,'self','status'),'CapEff:\t0000000000080000\n')
+    assert.equal((BigInt('0x80000') & (1n<<19n))!==0n,true)
+    assert.equal(hasInitialProcAccess(proc),false)
+    writeProcUidMap(proc,kernelUidMap(0,0,1)+kernelUidMap(1,1,4294967294))
+    assert.equal(hasInitialProcAccess(proc),false)
+    writeProcUidMap(proc,kernelUidMap(0,0,4294967295)+kernelUidMap(0,0,1))
+    assert.equal(hasInitialProcAccess(proc),false)
+    for(const body of [
+      '',
+      '\n',
+      '   \n',
+      kernelUidMap(0,0,4294967294),
+      kernelUidMap(0,0,4294967296),
+      kernelUidMap(1,1,4294967295),
+      kernelUidMap(0,1,4294967295),
+      '0 0\n',
+      '0 0 4294967295 extra\n',
+      '00 0 4294967295\n',
+      '0 0 -1\n',
+      'not a map\n',
+      '0 0 4294967295\0\n'
+    ]){
+      writeProcUidMap(proc,body)
+      assert.equal(hasInitialProcAccess(proc),false,JSON.stringify(body))
+    }
+    rmSync(join(proc,'self','uid_map'))
+    assert.equal(hasInitialProcAccess(proc),false)
+    const blocked=join(dir,'not-a-directory')
+    writeFileSync(blocked,'uid map')
+    assert.equal(hasInitialProcAccess(blocked),false)
+    mkdirSync(join(proc,'self','uid_map'))
+    assert.equal(hasInitialProcAccess(proc),false)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('readable host uid_map matches the identity rule',t=>{
+  let text
+  try{text=readFileSync('/proc/self/uid_map','utf8')}catch(err){
+    t.skip('no readable /proc/self/uid_map ('+(err.code||err.message)+')')
+    return
+  }
+  const lines=text.split('\n').map(line=>line.trim()).filter(Boolean)
+  const fields=lines.length===1?lines[0].split(/\s+/):null
+  const identity=!!fields && fields.length===3 && fields[0]==='0' && fields[1]==='0' && fields[2]==='4294967295'
+  assert.equal(hasInitialProcAccess('/proc'),identity)
+})
+
+test('unreadable uid_map fails closed',t=>{
+  if(typeof process.geteuid==='function' && process.geteuid()===0){
+    t.skip('running as root; mode 000 does not hide uid_map from root')
+    return
+  }
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-uid-hide-'))
+  const map=join(dir,'self','uid_map')
+  try{
+    writeProcUidMap(dir,kernelUidMap(0,0,4294967295))
+    chmodSync(map,0)
+    assert.equal(hasInitialProcAccess(dir),false)
+  }finally{
+    try{chmodSync(map,0o644)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('non-root live check still refuses an identity uid map',t=>{
+  if(typeof process.geteuid!=='function'){
+    t.skip('no geteuid; the non-root refusal is a POSIX check')
+    return
+  }
+  if(process.geteuid()===0){
+    t.skip('running as root; CI covers the non-root refusal with passwordless sudo')
+    return
+  }
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-uid-nonroot-'))
+  try{
+    writeProcUidMap(dir,kernelUidMap(0,0,4294967295))
+    assert.throws(()=>assertServiceQuiet({data:join(dir,'missing')},{procRoot:dir}),/Process information is unreadable/)
+    assert.throws(()=>assertServiceQuiet({data:join(dir,'missing')},{procRoot:dir}),/plain sudo on the host/)
+    assert.equal(existsSync(join(dir,'missing')),false)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('service-stopped bypasses the uid map gate',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-uid-bypass-'))
+  try{
+    writeProcUidMap(dir,'not a map\n')
+    assertServiceQuiet({data:join(dir,'missing')},{serviceStopped:true,procRoot:dir})
+    rmSync(join(dir,'self','uid_map'))
+    assertServiceQuiet({data:join(dir,'missing')},{serviceStopped:true,procRoot:dir})
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('mapped user namespace that looks like root is refused',t=>{
+  const probe=spawnSync('unshare',['-Ur','true'],{encoding:'utf8'})
+  if(probe.error){
+    t.skip('unshare is not available ('+probe.error.code+')')
+    return
+  }
+  if(probe.status!==0){
+    const detail=(probe.stderr||'').trim()||'exit '+probe.status
+    t.skip('cannot create a mapped user namespace with unshare -Ur: '+detail)
+    return
+  }
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-userns-'))
+  const script=join(dir,'check.mjs')
+  const backupJs=JSON.stringify(join(root,'family/backup.js'))
+  writeFileSync(script,[
+    "import {mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'",
+    "import {join} from 'node:path'",
+    'import {assertServiceQuiet, hasInitialProcAccess} from '+backupJs,
+    'if(typeof process.geteuid!=="function" || process.geteuid()!==0){console.error("expected euid 0 inside unshare -Ur, got "+process.geteuid()); process.exit(2)}',
+    'const map=readFileSync("/proc/self/uid_map","utf8")',
+    'const lines=map.split("\\n").map(line=>line.trim()).filter(Boolean)',
+    'const fields=lines.length===1?lines[0].split(/\\s+/):[]',
+    'const identity=fields.length===3 && fields[0]==="0" && fields[1]==="0" && fields[2]==="4294967295"',
+    'if(identity){console.error("unshare -Ur kept the identity uid map"); process.exit(3)}',
+    'const status=readFileSync("/proc/self/status","utf8")',
+    'const caps=/^CapEff:\\s*([0-9a-fA-F]+)/m.exec(status)',
+    'if(!caps || (BigInt("0x"+caps[1]) & (1n<<19n))===0n){console.error("unshare -Ur did not set namespace-local CAP_SYS_PTRACE"); process.exit(4)}',
+    'if(hasInitialProcAccess("/proc")){console.error("mapped uid map was accepted"); process.exit(5)}',
+    'let refused=false',
+    'try{assertServiceQuiet({data:"/no/such/kitchen"})}catch(err){',
+    '  refused=/ptrace capability/.test(err.message) && /plain sudo on the host/.test(err.message) && /--service-stopped/.test(err.message)',
+    '  if(!refused){console.error(err.message); process.exit(6)}',
+    '}',
+    'if(!refused){console.error("userns root was accepted"); process.exit(7)}',
+    'assertServiceQuiet({data:"/no/such/kitchen"},{serviceStopped:true})',
+    'const proc=join('+JSON.stringify(dir)+',"proc")',
+    'mkdirSync(join(proc,"self"),{recursive:true})',
+    'writeFileSync(join(proc,"self","uid_map"),"         0          0 4294967295\\n")',
+    'writeFileSync(join(proc,"self","status"),"CapEff:\\t000001ffffffffff\\n")',
+    'if(!hasInitialProcAccess(proc)){console.error("identity extent was refused"); process.exit(8)}',
+    'assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})',
+    'writeFileSync(join(proc,"self","uid_map"),"not a map\\n")',
+    'let malformed=false',
+    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){',
+    '  malformed=/ptrace capability/.test(err.message)',
+    '  if(!malformed){console.error(err.message); process.exit(9)}',
+    '}',
+    'if(!malformed){console.error("malformed uid_map was accepted"); process.exit(10)}',
+    'rmSync(join(proc,"self","uid_map"))',
+    'let missing=false',
+    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){missing=/ptrace capability/.test(err.message)}',
+    'if(!missing){console.error("missing uid_map was accepted"); process.exit(11)}',
+    'writeFileSync(join(proc,"self","uid_map"),"         0       1000          1\\n")',
+    'let mapped=false',
+    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){mapped=/ptrace capability/.test(err.message)}',
+    'if(!mapped){console.error("mapped uid_map was accepted from euid 0"); process.exit(12)}',
+    'assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{serviceStopped:true,procRoot:proc})',
+    'console.log("refused")'
+  ].join('\n'))
+  try{
+    const child=spawnSync('unshare',['-Ur','--',process.execPath,script],{cwd:root,encoding:'utf8'})
+    if(child.error){
+      t.skip('unshare could not run node ('+child.error.code+')')
+      return
+    }
+    if(child.status===3){
+      t.skip('unshare -Ur kept the identity uid map, so it did not create a distinct mapped user namespace')
+      return
+    }
+    if(child.status===4){
+      t.skip('unshare -Ur did not set namespace-local CAP_SYS_PTRACE, so it does not reproduce a capability that looks like host ptrace')
+      return
+    }
+    assert.equal(child.status,0,(child.stderr||'')+(child.stdout||''))
+    assert.match(child.stdout,/refused/)
+    const source=sampleVolume(join(dir,'source'))
+    const archive=join(dir,'kitchen.hckb')
+    const env={...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase}
+    const denied=spawnSync('unshare',['-Ur','--',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
+    assert.notEqual(denied.status,0,denied.stderr)
+    assert.match(denied.stderr,/ptrace capability/)
+    assert.match(denied.stderr,/plain sudo on the host/)
+    assert.equal(existsSync(archive),false)
+    const bypass=spawnSync('unshare',['-Ur','--',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive,'--service-stopped'])],{cwd:root,env,encoding:'utf8'})
+    assert.equal(bypass.status,0,bypass.stderr)
+    assert.match(bypass.stdout,/\{"ok":true/)
     assert.equal(existsSync(archive),true)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
