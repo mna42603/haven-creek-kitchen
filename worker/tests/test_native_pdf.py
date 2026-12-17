@@ -1,11 +1,9 @@
-import pytest
+import pymupdf
 
-pymupdf = pytest.importorskip("pymupdf")
+from hck_worker.engines import native_pdf
+from hck_worker.pipeline import process_native_pdf_page
 
-from hck_worker.engines import native_pdf  # noqa: E402
-from hck_worker.pipeline import process_native_pdf_page  # noqa: E402
-
-from .conftest import fixture_bytes  # noqa: E402
+from .conftest import fixture_bytes
 
 
 def test_embedded_text_is_used_before_ocr(truth):

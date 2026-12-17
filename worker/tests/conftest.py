@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FIXTURES = ROOT / "fixtures"
 
+from tests.skip_policy import SkipPolicy  # noqa: E402
+
+
+def pytest_configure(config):
+    if not config.pluginmanager.has_plugin("hck-skip-policy"):
+        config.pluginmanager.register(SkipPolicy(), "hck-skip-policy")
+
 
 @pytest.fixture(scope="session")
 def truth():

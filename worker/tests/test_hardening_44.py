@@ -58,7 +58,8 @@ def test_job_with_drive_relative_page_id_is_reported_not_written(tmp_path):
 
 # ------------------------------------------------------------ PDF render cap
 def _blank_pdf(width_pt, height_pt):
-    pymupdf = pytest.importorskip("pymupdf")
+    import pymupdf
+
     doc = pymupdf.open()
     doc.new_page(width=width_pt, height=height_pt)
     return doc.tobytes()
