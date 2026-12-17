@@ -15,6 +15,10 @@ const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('hex')
 const minute = 60000
+// Per email, not per client. 100 is above a full burst of PIN tries (5 sends × 5
+// tries); the 5 tries on the PIN remain the guessing cap. 1000/10min is a flood
+// backstop for each route. maxEntries caps pin/verify keys; send cooldowns are separate.
+export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:1000,window:10*minute,maxEntries:512}
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
@@ -58,7 +62,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const db = new DatabaseSync(database)
   db.exec('CREATE TABLE IF NOT EXISTS plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT); CREATE TABLE IF NOT EXISTS credits(recipe TEXT PRIMARY KEY, person TEXT); CREATE TABLE IF NOT EXISTS drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT)')
   const sql = q=>db.prepare(q)
-  const pins=new Map(), sessions=new Map(), limits=new Map()
+  const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map()
   // Settings seed the initial roster. Membership changes live in SQLite.
   db.exec(`CREATE TABLE IF NOT EXISTS members(
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -139,10 +143,28 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     return reply(200,{members:list()})
   }
   const cookie=secure?'__Host-kitchen':'kitchen'
-  function limit(key,max,duration){
+  // Buckets are the normalized email, never the client address or a forwarded header.
+  // pin: and verify: share `limits` with the two route keys. At the cap the oldest
+  // pin: or verify: key is dropped, member or not, so a full map cannot show who is
+  // on the roster. Route keys are never dropped. send: and hour: live in sendLimits,
+  // one pair per member who asks for a PIN, and a flood cannot clear them. A
+  // per-email rejection does not add to the route count.
+  function evictAttempt(){
+    for(const key of limits.keys()) if(key.startsWith('pin:')||key.startsWith('verify:')){limits.delete(key);return true}
+    return false
+  }
+  function charge(key,max,duration){
     let entry=limits.get(key)
-    if(!entry) limits.set(key,entry={until:now()+duration,count:0})
-    return ++entry.count>max
+    if(!entry){
+      if(limits.size>=signInRate.maxEntries&&!evictAttempt())return 'full'
+      limits.set(key,entry={until:now()+duration,count:0})
+    }
+    return ++entry.count>max?'over':'ok'
+  }
+  function chargeSend(key,max,duration){
+    let entry=sendLimits.get(key)
+    if(!entry) sendLimits.set(key,entry={until:now()+duration,count:0})
+    return ++entry.count>max?'over':'ok'
   }
   function drafts(){
     return sql('SELECT * FROM drafts').all().map(row=>{
@@ -182,7 +204,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
-    for(const map of [limits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){map.delete(k);if(map===sessions)dropped(k)}
+    for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){map.delete(k);if(map===sessions)dropped(k)}
     let b={}
     if(capture || worker || revision){
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -226,9 +248,13 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(post && ['/pin','/verify'].includes(path)){
       const email=typeof b.email==='string'?b.email.trim().toLowerCase().slice(0,256):''
       const person=byMail.get(email)
-      if(limit(path,100,10*minute))return reply(429)
+      const known=!!person
       if(path==='/pin'){
-        const allowed=!limit('send:'+email,1,minute)&&!limit('hour:'+email,5,60*minute)
+        const pinLimit=charge('pin:'+email,signInRate.pinPerEmail,signInRate.window)
+        if(pinLimit==='over')return reply(429)
+        if(charge('route:/pin',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
+        if(pinLimit==='full')return reply(202)
+        const allowed=known&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'
         reply(202)
         if(allowed && person){
           const code=String(randomInt(1000000)).padStart(6,'0')
@@ -241,6 +267,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         }
         return
       }
+      const verifyLimit=charge('verify:'+email,signInRate.verifyPerEmail,signInRate.window)
+      if(verifyLimit==='over')return reply(429)
+      if(charge('route:/verify',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
       const pin=pins.get(email)
       if(!person || !pin)return reply(401)
       if(++pin.tries>=5)pins.delete(email)
@@ -327,5 +356,6 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     handle(req,res).catch(err=>{if(!res.headersSent)res.writeHead(err.code==='ENOENT'?404:500);res.end()})
   })
   server.on('close',()=>db.close())
+  Object.defineProperty(server,'signInLimits',{value:limits})
   return server
 }

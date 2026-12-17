@@ -266,6 +266,22 @@ def test_ollama_legacy_only_layouts(tmp_path, monkeypatch):
     # Anchor pointing at a different manifest.
     lay.legacy.write_bytes(lay.anchor(hashlib.sha256(b"other").hexdigest()))
     assert mod.main(["ollama", "--digests", d]) == 1
+    # Good pointer, but the legacy copy's own ordered (type, digest) list is reversed (#63).
+    # Skipping that comparison would accept the recorded manifest blob.
+    reordered = json.loads(lay.manifest)
+    reordered["config"] = {"mediaType": "model", "digest": f"sha256:{lay.w_d}"}
+    reordered["layers"] = [
+        {"mediaType": "config", "digest": f"sha256:{lay.cfg_d}"},
+        {"mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+         "digest": f"sha256:{lay.manifest_d}", "size": len(lay.manifest)},
+    ]
+    lay.legacy.write_bytes(json.dumps(reordered, separators=(",", ":")).encode())
+    assert mod.main(["ollama", "--digests", d]) == 1
+    # Good pointer, plus an extra layer on the legacy copy (#63).
+    extra = json.loads(lay.anchor())
+    extra["layers"].insert(0, {"mediaType": "model", "digest": "sha256:" + hashlib.sha256(b"extra-layer").hexdigest()})
+    lay.legacy.write_bytes(json.dumps(extra, separators=(",", ":")).encode())
+    assert mod.main(["ollama", "--digests", d]) == 1
     # Anchor ok, but the manifest blob was tampered.
     lay.legacy.write_bytes(lay.anchor())
     (lay.blobs / f"sha256-{lay.manifest_d}").write_bytes(lay.manifest + b" ")

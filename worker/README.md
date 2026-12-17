@@ -4,6 +4,8 @@ Part of the [family recipe intake pilot](../docs/recipe-intake.md) ([tracker #19
 
 **Desktop pilot.** See [#19](https://github.com/mna42603/haven-creek-kitchen/issues/19) and [the synthetic Windows results](https://github.com/mna42603/haven-creek-kitchen/issues/23). Verify the real loopback job flow separately under [#38](https://github.com/mna42603/haven-creek-kitchen/issues/38). Keep recognition off by default. Enable it only for an explicit local test using a dedicated, revocable worker token. Use a single job at a time. Keep original files and telemetry private. No real family photos until #62 is independently verified and private testing is cleared.
 
+**Loopback bind.** For this pilot, leave `KITCHEN_BIND` unset. It defaults to `127.0.0.1`. Never set it to `0.0.0.0`, `::`, or a LAN address. The [#38](https://github.com/mna42603/haven-creek-kitchen/issues/38) launcher listens only at `http://127.0.0.1:43810`. Any access from off the desktop is decided by the owner and the team lead. It goes tailnet first, then a LAN-only port with a token plus an IP allowlist, and never the public reverse proxy. The HTTPS reverse-proxy text in the deferred runbooks does not apply until that decision.
+
 ## Layout
 
 | Path | Purpose |
@@ -36,7 +38,7 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 
 | Variable | Meaning |
 |---|---|
-| `HCK_SERVER_URL` | For the desktop pilot use `http://127.0.0.1:43810` on the same PC. Keep the address configurable. Never use a remote endpoint in this pilot. No credentials or query strings. |
+| `HCK_SERVER_URL` | For the desktop pilot use `http://127.0.0.1:43810` on the same PC, the same address as the #38 launcher. Keep the address configurable. Never use a remote endpoint in this pilot. Leave `KITCHEN_BIND` unset so the server stays on its default `127.0.0.1`. Never set `KITCHEN_BIND` to `0.0.0.0`, `::`, or a LAN address. No credentials or query strings. |
 | `HCK_WORKER_TOKEN` | Dedicated, revocable worker bearer token from #21. Never commit, log, or journal it. |
 | `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
 | `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
