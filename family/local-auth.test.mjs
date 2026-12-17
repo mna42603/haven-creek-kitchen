@@ -42,11 +42,11 @@ async function dir(t){
   const d=await mkdtemp(join(tmpdir(),'kitchen-local-auth-'))
   t.after(async()=>{
     // Windows can keep a just-closed sqlite file locked for a moment (EBUSY).
-    for(let i=0;i<25;i++){
+    for(let i=0;i<40;i++){
       try{await rm(d,{recursive:true,force:true});return}
       catch(e){
         if(e.code!=='EBUSY'&&e.code!=='EPERM'&&e.code!=='ENOTEMPTY')throw e
-        await new Promise(ok=>setTimeout(ok,40))
+        await new Promise(ok=>setTimeout(ok,50))
       }
     }
     await rm(d,{recursive:true,force:true})
@@ -626,6 +626,14 @@ function stopDesktop(child){
     spawnSync(join(process.env.SystemRoot,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true})
   }else child.kill()
 }
+async function releaseDesktop(child,exit){
+  if(!child)return
+  stopDesktop(child)
+  if(exit)await Promise.race([exit,new Promise(ok=>setTimeout(ok,5000))])
+  child.stdout.destroy()
+  child.stderr.destroy()
+  child.unref()
+}
 function runDesktop(t,home,extra={}){
   const env={...process.env,HOME:home,LOCALAPPDATA:home,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',KITCHEN_PILOT_ORIGIN:'',...extra}
   const child=spawn(process.execPath,[fileURLToPath(new URL('./desktop.mjs',import.meta.url)),'--pilot'],{env})
@@ -633,17 +641,17 @@ function runDesktop(t,home,extra={}){
   child.stdout.on('data',s=>stdout+=s)
   child.stderr.on('data',s=>stderr+=s)
   const exit=once(child,'exit')
-  t.after(async()=>{
-    stopDesktop(child)
-    await Promise.race([exit,new Promise(ok=>setTimeout(ok,5000))])
-    child.stdout.destroy()
-    child.stderr.destroy()
-    child.unref()
-  })
-  return {child,exit,out:()=>stdout,err:()=>stderr,text:()=>stdout+stderr}
+  const release=()=>releaseDesktop(child,exit)
+  t.after(release)
+  return {child,exit,release,out:()=>stdout,err:()=>stderr,text:()=>stdout+stderr}
 }
 
 test('local-auth: a review build ignores the preview file and keeps the console PIN',{timeout:25000},async t=>{
+  // after hooks run in registration order and stop at the first throw. Register
+  // the process stop before dir()'s delete, or a locked pilot.sqlite fails the
+  // delete and the desktop process keeps the runner alive.
+  let release=async()=>{}
+  t.after(()=>release())
   const home=await dir(t)
   const folder=pilotFolder(home,previewFolder)
   const body=JSON.stringify({
@@ -653,6 +661,8 @@ test('local-auth: a review build ignores the preview file and keeps the console 
   })
   writePrivate(join(folder,'local-auth.json'),body)
   const p=runDesktop(t,home,{KITCHEN_LIVE_BUILD:JSON.stringify({sha:'c'.repeat(40),review:true})})
+  release=p.release
+  try{
   for(let i=0;i<200&&p.child.exitCode===null&&!/Ctrl\+C/.test(p.out());i++)await new Promise(ok=>setTimeout(ok,35))
   assert.match(p.out(),/No email is sent/,p.text())
   assert.match(p.out(),/Sign in as owner@example\.invalid and read the PIN here\./)
@@ -668,6 +678,7 @@ test('local-auth: a review build ignores the preview file and keeps the console 
   assert.ok(code,p.text().replace(/PIN \d+/g,'PIN ******'))
   assert.ok(p.out().includes('Local sign-in for '+email+'   PIN '+code[1]))
   assert.doesNotMatch(p.err(),/PIN \d|canary|member@/)
+  }finally{await release()}
 })
 
 test('local-auth: a bad file refuses to start and leaves pilot.sqlite unchanged',{timeout:20000},async t=>{
