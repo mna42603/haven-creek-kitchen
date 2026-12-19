@@ -125,9 +125,11 @@ export function captureStore(db, directory, now=Date.now, onResult) {
         .run(uid,user,home,now(),now(),client)
       return request(user,home,'GET',path+'/'+uid,null,headers,reply)
     }
-    if (path==='/api/captures' && method==='GET') return reply(200,sql(
-      'SELECT id,version,updated FROM captures WHERE owner=? AND home=? ORDER BY updated DESC').all(user,home)
-      .map(row=>({...row,job:jobs.summary(row)})))
+    if (path==='/api/captures' && method==='GET') {
+      const captures=sql('SELECT id,version,updated FROM captures WHERE owner=? AND home=? ORDER BY updated DESC').all(user,home)
+        .map(row=>({...row,job:jobs.summary(row)}))
+      return reply(200,{captures,counts:jobs.countsFor(home)})
+    }
     if (!key(id)) fail(404)
     const c=sql('SELECT * FROM captures WHERE id=?').get(id)
     if (!c) fail(404)
@@ -152,6 +154,7 @@ export function captureStore(db, directory, now=Date.now, onResult) {
     }
     const sources=sql('SELECT id,type,name,size,sha256 FROM originals WHERE capture=? AND ready=1 ORDER BY rowid').all(id)
     if (action==='submit' && !item && method==='POST') return jobs.submit(c,sources,body,reply)
+    if (action==='job' && !item && method==='GET') return reply(200,jobs.status(c))
     if (action!==undefined) fail(404)
     if (method==='PATCH') {
       if (body.version!==c.version) fail(409)

@@ -6,7 +6,8 @@ Configuration comes from the environment (see worker/README.md):
   HCK_ENGINES      comma list: paddle,ollama (default: paddle)
   HCK_OLLAMA_PORT  Ollama port on 127.0.0.1, default 11434
   HCK_OLLAMA_URL   optional loopback URL; overrides HCK_OLLAMA_PORT
-  HCK_OLLAMA_MODEL default qwen3-vl:2b-instruct
+  HCK_OLLAMA_MODEL / HCK_VISION_MODEL default qwen3-vl:4b-instruct
+  HCK_CROSSCHECK_MODEL default qwen2.5vl:7b
   HCK_STATE_DIR    journal folder (default %LOCALAPPDATA%/HavenCreekWorker/worker-state on Windows,
                    ~/.local/state/HavenCreekWorker/worker-state elsewhere)
 """
@@ -40,9 +41,9 @@ def build_engines():
 
             page.append(PaddleEngine())
         elif n == "ollama":
-            from .engines.ollama_vision import OllamaVisionEngine, vision_model_status
+            from .engines.ollama_vision import OllamaVisionEngine, vision_model_from_env, vision_model_status
 
-            model = os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct")
+            model = vision_model_from_env()
             status = vision_model_status(model)
             if status == "ready":
                 region.append(OllamaVisionEngine(model))
@@ -54,6 +55,22 @@ def build_engines():
         else:
             raise SystemExit(f"unknown engine {n!r}")
     return page, region
+
+
+def build_four_pass():
+    """Enable the four-pass reader when the local vision model is installed."""
+    names = [n.strip() for n in os.environ.get("HCK_ENGINES", "paddle").split(",") if n.strip()]
+    pipeline = (os.environ.get("HCK_PIPELINE") or "").strip().lower()
+    if "ollama" not in names and pipeline != "four-pass":
+        return None
+    from .engines.ollama_vision import OllamaChat, vision_model_from_env, vision_model_status
+    from .four_pass import FourPassReader
+
+    model = vision_model_from_env()
+    status = vision_model_status(model)
+    if status != "ready":
+        return None
+    return FourPassReader(OllamaChat(), vision_model=model)
 
 
 def main(argv=None) -> int:
@@ -99,7 +116,7 @@ def main(argv=None) -> int:
         # One clear line instead of a traceback when the server cannot be used (#79 F5).
         print(f"Cannot start the worker: {exc}", file=sys.stderr)
         return 2
-    w = Worker(client, default_state_dir(), page, region)
+    w = Worker(client, default_state_dir(), page, region, four_pass=build_four_pass())
     if args.command == "once":
         print(w.run_once())
     else:

@@ -31,12 +31,20 @@ window.FamilyKitchen.captureAPI=(()=>{
     if (record.size!==file.size || hex!==record.sha256) throw Error('The original did not match. Retry the transfer.')
   }
   return {
-    list:()=>call('/api/captures'),
+    list:async()=>{
+      const data=await call('/api/captures')
+      return Array.isArray(data)?data:Array.isArray(data?.captures)?data.captures:[]
+    },
+    counts:async()=>{
+      const data=await call('/api/captures')
+      return data&&data.counts?data.counts:{waiting:0,active:0,readyForReview:0,completed:0}
+    },
     create:clientId=>call('/api/captures','POST',{clientId}),
     read:id=>call(path(id)),
     pending:async()=>{
-      const rows=await call('/api/captures');
-      return (Array.isArray(rows)?rows:[]).filter(row=>row&&row.job&&(row.job.state==='queued'||row.job.state==='leased'||row.job.state==='done'||row.job.state==='manual'));
+      const data=await call('/api/captures');
+      const rows=Array.isArray(data)?data:Array.isArray(data?.captures)?data.captures:[];
+      return rows.filter(row=>row&&row.job&&(row.job.state==='queued'||row.job.state==='leased'||row.job.state==='done'||row.job.state==='manual'));
     },
     save:(id,changes)=>call(path(id),'PATCH',changes),
     submit:(id,version,retry=false)=>call(path(id)+'/submit','POST',{version,retry}),

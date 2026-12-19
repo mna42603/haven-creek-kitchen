@@ -12,6 +12,7 @@ Part of the [family recipe intake pilot](../docs/recipe-intake.md) ([tracker #19
 |---|---|
 | `hck_worker/preprocess.py` | OpenCV: decode limits, manifest crop/rotation, shadow removal, deskew, binarize, line regions, strike-through and illegible-mark detection. Every derived image keeps a matrix back to original pixels. |
 | `hck_worker/engines/` | Adapters: `native_pdf` (embedded PDF text first), `paddle` (PaddleOCR), `ollama_vision` (local vision model, loopback only), `mock` (tests). |
+| `hck_worker/four_pass.py` | Four-pass handwriting reader: whole-page transcription, structured JSON, second-model quantity check, and a conditional zoomed-crop fraction check. |
 | `hck_worker/fusion.py` | Combines independent readings: quantity disagreement, noise, low confidence, and illegible marks become flags or abstentions. Never a guess. |
 | `hck_worker/evidence.py` | Evidence record: `pageId, box [x,y,w,h] normalized to the original, raw, alternatives, engine, uncertain, reason, confidence, kind, struck, abstain, cropRef`. |
 | `hck_worker/storage.py` | Write-once, read-only originals (by SHA-256), a separate derived-crop store, and a per-attempt temp folder that is always deleted. |
@@ -40,9 +41,11 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 |---|---|
 | `HCK_SERVER_URL` | For the desktop pilot use `http://127.0.0.1:43810` on the same PC, the same address as the #38 launcher. Keep the address configurable. Never use a remote endpoint in this pilot. Leave `KITCHEN_BIND` unset so the server stays on its default `127.0.0.1`. Never set `KITCHEN_BIND` to `0.0.0.0`, `::`, or a LAN address. No credentials or query strings. |
 | `HCK_WORKER_TOKEN` | Dedicated, revocable worker bearer token from #21. Never commit, log, or journal it. |
-| `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). |
+| `HCK_ENGINES` | `paddle`, `ollama`, or `paddle,ollama` (priority order). When `ollama` is selected and the vision model is installed, the worker uses the four-pass reader. |
+| `HCK_PIPELINE` | Set to `four-pass` to request the four-pass reader even if `ollama` is omitted from `HCK_ENGINES`. |
 | `HCK_OLLAMA_PORT` | Ollama port on `127.0.0.1`. Default `11434`. |
-| `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / `qwen3-vl:2b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
+| `HCK_OLLAMA_URL` / `HCK_OLLAMA_MODEL` / `HCK_VISION_MODEL` | Optional loopback URL (overrides `HCK_OLLAMA_PORT`) / vision model tag. Default `qwen3-vl:4b-instruct`. Non-loopback URLs are refused. The worker ignores Ollama's own `OLLAMA_HOST` bind setting and never changes it. |
+| `HCK_CROSSCHECK_MODEL` | Second local model for quantity/unit cross-check. Default `qwen2.5vl:7b`. If it is missing, ingredients are flagged for review and the job still finishes. |
 | `HCK_OLLAMA_KEEP_ALIVE` | How long Ollama keeps the vision model loaded after a request: whole minutes, or `30m` / `1h`. Default `30m`. `-1` keeps it loaded. Invalid values use the default. |
 | `HCK_STATE_DIR` | Journal folder (default `%LOCALAPPDATA%\HavenCreekWorker\worker-state` on Windows, `~/.local/state/HavenCreekWorker/worker-state` elsewhere; git-ignored). |
 | `HCK_ALLOW_PUBLIC_SERVER` | Set to `1` to allow a named server that resolves to a public address. By default the worker refuses to start if the configured server resolves outside loopback, private, link-local, and RFC 6598 `100.64.0.0/10` shared address space (#58 N4). |
@@ -68,6 +71,7 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 - **No external inference.** The Ollama adapter accepts only `http://` loopback endpoints, bypasses proxies, and runs inside `netguard.loopback_only()`. PaddleOCR runs with model-source checks disabled after weights are cached. The job client only connects to its configured host.
 - **Originals stay immutable.** Downloaded bytes are verified against the leased SHA-256, stored read-only by hash, and never overwritten. Crops go to a separate store. Both live in a per-attempt temp folder that is deleted after every attempt.
 - **Abstain, don't guess.** An abstention has `raw: null` and a reason. Engines disagreeing on digits/fractions, illegible marks next to a reading, struck-through text, low confidence, and gibberish are all flagged. Confidence is informational and never approval.
+- **Four-pass reader.** Pass 1 transcribes each page. Pass 2 extracts structured JSON with tolerant repair. Pass 3 cross-checks quantities with a second local model. Pass 4 zooms only when an unflagged bare fraction remains. Disagreements set `uncertain` and `review_reasons` on that ingredient. A `quality` summary (`pipeline_version`, `pass2_json_status`, `flagged_ratio`, pass-3/4 counters) is stored with the result for later optional fallback decisions.
 - **Recovery without duplicates.** Results are journaled with a stable `resultId` before posting and replayed byte-for-byte after a restart. A crash before journaling lets the lease expire and the job retry. Stale replays get 409 and are dropped. Results within 30 s of lease expiry are not posted.
 
 ## Known limits (honest list)

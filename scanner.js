@@ -602,6 +602,8 @@ function watchReader(id,job){
  const view=progressView(job);
  if(!api||!id||!job||!(job.state in READER_PROGRESS||view&&(view.ready||view.failed))){showReaderProgress(job&&(view&&(view.ready||view.failed))?job:null);return;}
  showReaderProgress(job);
+ const reviewLink=$('scan-progress-review');
+ if(reviewLink)reviewLink.href=id?'review.html?capture='+encodeURIComponent(id):'review.html';
  if(!(job.state in READER_PROGRESS))return;
  readerPollId=id;
  const started=Date.now();

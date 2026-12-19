@@ -1,6 +1,7 @@
 import {randomUUID, randomBytes, createHash, timingSafeEqual} from 'node:crypto'
 import {allowedWorkerStage, availability, estimatedWait, ONLINE_MS, pageCount,
   progressPct, stageLabel} from './progress.js'
+import {sanitizeQuality, sanitizeRecipe} from './recipe.js'
 
 const ttlMs=300000
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -77,6 +78,9 @@ export function jobQueue(db,now,checked,onResult) {
       totalPages, progressPct:progressPct(stage,page,totalPages),
       updatedAt:updated, elapsedSec:started==null?0:Math.max(0,Math.floor((time-started)/1000)),
       queuePosition:position, workerOnline, workerLastSeen,
+      counts:householdCounts(job.home),
+      queueCounts:queueCounts(job.home),
+      flaggedCount:flaggedCount(job),
       estimatedWait:estimatedWait({state:job.state,stage,workerOnline,queuePosition:position}),
       availability:availability({state:job.state,stage,workerOnline,queuePosition:position,
         retryAt:job.state==='queued'?job.available:null,now:time})
@@ -84,9 +88,64 @@ export function jobQueue(db,now,checked,onResult) {
     if (result) view.result=job.result?JSON.parse(job.result):null
     return view
   }
+  function tableExists(name) {
+    return !!sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
+  }
+  function householdJobs(home) {
+    return sql(`SELECT j.capture,j.version,j.state,j.result FROM capture_jobs j
+      JOIN captures c ON c.id=j.capture AND c.version=j.version
+      JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
+      WHERE c.home=?`).all(home)
+  }
+  function reviewConfirmed(capture,version) {
+    // completed means approved or published when review tables exist.
+    if (!tableExists('review_revisions')) return true
+    const rev=sql('SELECT id,approver FROM review_revisions WHERE capture=? AND sourceVersion=? ORDER BY rowid DESC LIMIT 1')
+      .get(capture,version)
+    if (!rev) return false
+    if (rev.approver) return true
+    if (!tableExists('review_events')) return false
+    for (const row of sql('SELECT data FROM review_events WHERE revision=?').iterate(rev.id)) {
+      try { if (JSON.parse(row.data).outcome==='published') return true } catch {}
+    }
+    return false
+  }
+  function householdCounts(home) {
+    const counts={waiting:0,active:0,readyForReview:0,completed:0}
+    if (typeof home!=='string' || !home) return counts
+    const reviews=tableExists('review_revisions')
+    for (const job of householdJobs(home)) {
+      if (job.state==='queued') counts.waiting++
+      else if (job.state==='leased') counts.active++
+      else if (job.state==='done') {
+        if (!reviews || reviewConfirmed(job.capture,job.version)) counts.completed++
+        else counts.readyForReview++
+      }
+    }
+    return counts
+  }
+  function queueCounts(home) {
+    const counts=householdCounts(home)
+    return {waiting:counts.waiting,processing:counts.active,completed:counts.completed+counts.readyForReview}
+  }
+  function flaggedCount(job) {
+    if (!job || job.state!=='done' || !job.result) return 0
+    try {
+      const result=JSON.parse(job.result)
+      if (Number.isInteger(result?.quality?.flagged_count) && result.quality.flagged_count>=0)
+        return result.quality.flagged_count
+      const items=result?.recipe?.ingredients
+      return Array.isArray(items)?items.filter(item=>item&&item.uncertain===true).length:0
+    } catch { return 0 }
+  }
   function load(c) {
-    return sql(`SELECT rowid,id,state,attempt,available,result,pages,stage,stage_page,stage_total_pages,
-      stage_updated_at,started_at FROM capture_jobs WHERE capture=? AND version=? AND pipeline='v1'`).get(c.id,c.version)
+    return sql(`SELECT j.rowid,j.id,j.capture,j.version,j.state,j.attempt,j.available,j.result,j.pages,j.stage,j.stage_page,j.stage_total_pages,
+      j.stage_updated_at,j.started_at,c.home FROM capture_jobs j JOIN captures c ON c.id=j.capture
+      WHERE j.capture=? AND j.version=? AND j.pipeline='v1'`).get(c.id,c.version)
+  }
+  function countsFor(home) {
+    expireStale(now())
+    return householdCounts(home)
   }
 
   function submit(c,sources,b,reply) {
@@ -193,6 +252,18 @@ export function jobQueue(db,now,checked,onResult) {
       Array.isArray(e.alternatives) && e.alternatives.every(a=>typeof a==='string') &&
       (e.abstain===true ? e.raw===null && e.uncertain : typeof e.raw==='string'))) return reply(400)
     const {lease:unused,...result}=b
+    if (result.recipe!==undefined) {
+      const recipe=sanitizeRecipe(result.recipe)
+      if (recipe) result.recipe=recipe
+      else delete result.recipe
+    }
+    if (result.quality!==undefined) {
+      const quality=sanitizeQuality(result.quality)
+      if (quality) result.quality=quality
+      else delete result.quality
+    }
+    if (typeof result.transcription==='string') result.transcription=result.transcription.slice(0,100000)
+    else delete result.transcription
     sql(`UPDATE capture_jobs SET state='done',receipt=?,result=?,stage='ready',
       stage_updated_at=?,lease=NULL,expires=NULL WHERE id=?`).run(hash(b),JSON.stringify(result),time,id)
     // Desktop pilot status only: engine names, timing and page count. Never recipe text.
@@ -203,5 +274,5 @@ export function jobQueue(db,now,checked,onResult) {
     } catch {}
     return reply(200)
   }
-  return {submit,status,summary,worker}
+  return {submit,status,summary,worker,countsFor}
 }

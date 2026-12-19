@@ -242,7 +242,7 @@ test('private capture recovery, revision conflicts, grants, restore and rollback
   data(await grant(500))
   data(await owner.post('/members/remove',{id:'two'}))
   assert.equal((await sibling.get(source)).status,401)
-  assert.equal(data(await owner.get('/api/captures')).length,1)
+  assert.equal(data(await owner.get('/api/captures')).captures.length,1)
   assert.ok(!(await owner.get('/recipes-preview.json')).data.includes(draft.id))
   const stop=async app=>{const closed=once(app,'close');app.close();await closed}
   await stop(f.app)
@@ -436,8 +436,9 @@ test('live scan progress persists allow-listed stages and reports queue or offli
   assert.equal(queued.job.queuePosition,0)
   assert.equal(queued.job.lease,undefined)
   const listed=ok(await owner.get('/api/captures'))
-  assert.equal(listed[0].job.stage,'queued')
-  assert.equal(listed[0].job.result,undefined)
+  assert.equal(listed.captures[0].job.stage,'queued')
+  assert.equal(listed.captures[0].job.result,undefined)
+  assert.deepEqual(listed.counts,{waiting:1,active:0,readyForReview:0,completed:0})
 
   const first=ok(await lease())
   const leased=await read()
@@ -472,6 +473,102 @@ test('live scan progress persists allow-listed stages and reports queue or offli
   assert.equal(done.job.stage,'ready')
   assert.equal(done.job.stageLabel,'Ready for review')
   assert.equal(done.job.progressPct,100)
+})
+
+test('job status exposes household queueCounts and allow-listed stage names',async t=>{
+  const {login,ok,worker,lease}=await jobFixture(t)
+  const owner=await login('one')
+  const otherHome=await login('three')
+  const make=async (session,key)=>{
+    const path='/api/captures/'+ok(await session.api('POST','/api/captures',{})).id
+    const source=ok(await session.api('PUT',path+'/sources/'+key,Buffer.from(key),'text/plain'))
+    ok(await session.api('PATCH',path,{version:1,text:'manual',pages:[{id:'p-'+key,sourceId:source.id}]}))
+    const job=ok(await session.api('POST',path+'/submit',{version:2}))
+    return {path,jobId:job.id}
+  }
+  const firstCap=await make(owner,'wait')
+  const secondCap=await make(owner,'work')
+  const thirdCap=await make(owner,'done')
+  const foreignCap=await make(otherHome,'away')
+
+  const queued=ok(await owner.get(firstCap.path))
+  assert.equal(queued.job.stage,'queued')
+  assert.equal(queued.job.stageLabel,'Waiting for the desktop reader')
+  assert.deepEqual(queued.job.queueCounts,{waiting:3,processing:0,completed:0})
+
+  const first=ok(await lease())
+  const leasedPath=[firstCap,secondCap,thirdCap].find(row=>row.jobId===first.id).path
+  const leased=ok(await owner.get(leasedPath))
+  assert.equal(leased.job.stage,'reading_pages')
+  assert.match(leased.job.stageLabel,/Reading/)
+  assert.deepEqual(leased.job.queueCounts,{waiting:2,processing:1,completed:0})
+
+  ok(await worker(first.id+'/progress',{lease:first.lease,stage:'structuring'}))
+  assert.equal(ok(await owner.get(leasedPath)).job.stage,'structuring')
+  ok(await worker(first.id+'/progress',{lease:first.lease,stage:'verifying'}))
+  assert.equal(ok(await owner.get(leasedPath)).job.stageLabel,'Verifying ingredients & quantities…')
+  ok(await worker(first.id+'/progress',{lease:first.lease,stage:'zoom_checking'}))
+  const zoom=ok(await owner.get(leasedPath))
+  assert.equal(zoom.job.stage,'zoom_checking')
+  assert.equal(zoom.job.stageLabel,'Checking fractions up close…')
+  assert.equal(zoom.job.progressPct,95)
+
+  ok(await worker(first.id+'/result',{lease:first.lease,version:first.version,hashes:first.pages.map(p=>p.sha256),
+    evidence:[{pageId:first.pages[0].id,box:[0,0,1,1],raw:'oats',alternatives:[],engine:'synthetic/1',uncertain:false,reason:null}],
+    recipe:{title:'Oat bowl',yield:'1 bowl',ingredients:[{raw:'1/2 cup oats',quantity:'1/2',unit:'cup',item:'oats',uncertain:true,review_reasons:['Confirm this measurement against the original card']}],steps:['Stir.'],uncertain_spans:[],abstained:false},
+    quality:{pipeline_version:'four-pass-1',pass2_json_status:'ok',ingredient_count:1,flagged_count:1,flagged_ratio:1,pass3_used:true,pass4_triggered:false,pass4_checked_count:0,pass4_added_flags:0,abstained:false,uncertain_spans_count:0}}))
+
+  const finished=ok(await owner.get(leasedPath))
+  assert.equal(finished.job.stage,'ready')
+  assert.deepEqual(finished.job.queueCounts,{waiting:2,processing:0,completed:1})
+  assert.equal(finished.job.result.recipe.ingredients[0].uncertain,true)
+  assert.deepEqual(finished.job.result.recipe.ingredients[0].review_reasons,['Confirm this measurement against the original card'])
+  assert.equal(finished.job.result.quality.pipeline_version,'four-pass-1')
+
+  const listed=ok(await owner.get('/api/captures'))
+  assert.ok(listed.captures.every(row=>row.job.queueCounts && Number.isInteger(row.job.queueCounts.waiting)))
+  assert.deepEqual(listed.counts,{waiting:2,active:0,readyForReview:1,completed:0})
+  assert.equal(finished.job.flaggedCount,1)
+  assert.equal(ok(await owner.get(leasedPath+'/job')).flaggedCount,1)
+  assert.equal(ok(await owner.get(secondCap.path+'/job')).flaggedCount,0)
+  const foreign=ok(await otherHome.get(foreignCap.path))
+  assert.deepEqual(foreign.job.queueCounts,{waiting:1,processing:0,completed:0})
+  const remaining=ok(await owner.get(secondCap.path))
+  assert.deepEqual(remaining.job.queueCounts,{waiting:2,processing:0,completed:1})
+  assert.equal(ok(await owner.get(thirdCap.path)).job.stage,'queued')
+  assert.equal((await otherHome.get(leasedPath+'/job')).status,404)
+})
+
+test('counts move a reviewed capture from readyForReview to completed',async t=>{
+  const {login,ok,worker,lease}=await jobFixture(t)
+  const owner=await login('one')
+  const other=await login('three')
+  const path='/api/captures/'+ok(await owner.api('POST','/api/captures',{})).id
+  const source=ok(await owner.api('PUT',path+'/sources/card',Buffer.from('oats'),'text/plain'))
+  const saved=ok(await owner.api('PATCH',path,{version:1,text:'1 cup oats',
+    fields:{title:'Oat bowl',yield:'1 bowl',ingredients:'1 cup oats',instructions:'Stir.'},
+    pages:[{id:'p1',sourceId:source.id}]}))
+  ok(await owner.api('POST',path+'/submit',{version:saved.version}))
+  const job=ok(await lease())
+  ok(await worker(job.id+'/result',{lease:job.lease,version:job.version,hashes:job.pages.map(p=>p.sha256),pipeline:'v1',
+    evidence:[{pageId:'p1',box:[0,0,1,1],raw:'1 cup oats',alternatives:[],engine:'synthetic/1',uncertain:false,reason:null}],
+    recipe:{title:'Oat bowl',ingredients:[{raw:'1 cup oats',quantity:'1',unit:'cup',item:'oats',uncertain:true,review_reasons:['Confirm the amount']}],steps:['Stir.']},
+    quality:{pipeline_version:'four-pass-1',pass2_json_status:'ok',ingredient_count:1,flagged_count:1}}))
+  const ready=ok(await owner.get(path+'/job'))
+  assert.equal(ready.flaggedCount,1)
+  assert.deepEqual(ready.counts,{waiting:0,active:0,readyForReview:1,completed:0})
+  assert.deepEqual(ok(await other.get('/api/captures')).counts,{waiting:0,active:0,readyForReview:0,completed:0})
+
+  let rev=ok(await owner.api('POST','/api/revisions',{captureId:path.slice('/api/captures/'.length),version:saved.version}))
+  for (const q of rev.questions) {
+    const line=q.kind==='ingredient'?{kind:'exact',name:'oats',quantity:'1',unit:'cup'}:undefined
+    rev=ok(await owner.api('POST','/api/revisions/'+rev.id+'/decisions',{version:rev.version,field:q.field,outcome:'yes',line}))
+  }
+  rev=ok(await owner.api('POST','/api/revisions/'+rev.id+'/approve',{version:rev.version}))
+  assert.equal(rev.approved,true)
+  const done=ok(await owner.get('/api/captures'))
+  assert.deepEqual(done.counts,{waiting:0,active:0,readyForReview:0,completed:1})
+  assert.equal(done.captures[0].job.flaggedCount,1)
 })
 
 test('queue position, worker offline timeout and lease expiry revert to queued',async t=>{

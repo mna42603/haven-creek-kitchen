@@ -1,4 +1,5 @@
 import {agrees} from './measurement.js'
+import {matchIngredientFlag} from '../captures/recipe.js'
 // Decisions belong to one immutable content snapshot. Never import a client's
 // approval flags, reviewer identity, evidence coordinates or normalized totals.
 export function reject(status=400) {
@@ -40,7 +41,15 @@ export function questions(snapshot,answers) {
   add('yield','Yield as written',fields.yield)
   const items=rows(fields.ingredients)
   if (!items.length) add('ingredients','Add ingredients, one per line','')
-  items.forEach((value,i)=>add('ingredient.'+i,'Ingredient '+(i+1),value,'ingredient'))
+  items.forEach((value,i)=>{
+    add('ingredient.'+i,'Ingredient '+(i+1),value,'ingredient')
+    const flag=matchIngredientFlag(snapshot.recipe,i,value)
+    if(flag?.uncertain){
+      const q=list[list.length-1]
+      q.uncertain=true
+      q.review_reasons=Array.isArray(flag.review_reasons)?flag.review_reasons:[]
+    }
+  })
   add('instructions','Directions, times and temperatures',fields.instructions)
   for (const [key,label] of [['source','Recipe source'],['notes','Notes'],['story','Family story']])
     if (fields[key]?.trim()) add(key,label,fields[key])

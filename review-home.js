@@ -47,7 +47,7 @@ Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'n
    const line=document.createElement('p');
    line.textContent=ready.length===1?'A scanned recipe is ready for review. ':'Scanned recipes are ready for review. ';
    const review=document.createElement('a');
-   review.href='review.html';
+   review.href=ready.length===1&&ready[0].id?'review.html?capture='+encodeURIComponent(ready[0].id):'review.html';
    review.textContent='Review recipe';
    line.append(review);
    el.append(line);

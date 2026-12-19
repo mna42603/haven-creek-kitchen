@@ -78,6 +78,23 @@ test('a read grant cannot write, reassignment revokes and capture changes invali
   assert.throws(()=>call('a',path),{status:409})
 })
 
+test('review API keeps per-ingredient uncertain flags, reasons and quality metadata',t=>{
+  const {db,start}=fixture(t)
+  db.prepare("UPDATE captures SET fields=?, text='' WHERE id='card'").run(JSON.stringify({title:'',yield:'',ingredients:'',instructions:''}))
+  db.prepare("UPDATE capture_jobs SET result=? WHERE capture='card'").run(JSON.stringify({
+    evidence:[{pageId:'p',box:[.2,.1,.3,.4],raw:'1/2 cup oats',engine:'four-pass/1',alternatives:[],uncertain:true,reason:'quantity_uncertain',review_reasons:['Confirm the amount']}],
+    recipe:{title:'Oat bowl',yield:'1 bowl',ingredients:[{raw:'1/2 cup oats',quantity:'1/2',unit:'cup',item:'oats',uncertain:true,review_reasons:['<img src=x onerror=alert(1)>']}],steps:['Stir.'],uncertain_spans:[],abstained:false},
+    quality:{pipeline_version:'four-pass-1',pass2_json_status:'ok',ingredient_count:1,flagged_count:1,flagged_ratio:1,pass3_used:true,pass4_triggered:false,pass4_checked_count:0,pass4_added_flags:0,abstained:false,uncertain_spans_count:0}
+  }))
+  const r=start()
+  assert.equal(r.fields.title,'Oat bowl')
+  assert.equal(r.fields.ingredients,'1/2 cup oats')
+  assert.equal(r.recipe.ingredients[0].uncertain,true)
+  assert.equal(r.quality.flagged_count,1)
+  const q=r.questions.find(x=>x.kind==='ingredient')
+  assert.equal(q.uncertain,true)
+  assert.deepEqual(q.review_reasons,['<img src=x onerror=alert(1)>'])
+})
 test('a multipage ingredient uses the selected original and server crop across revisions',t=>{
   const {db,start,post}=fixture(t)
   const pages=[{id:'front',sourceId:'s',crop:[0,0,1,1]},{id:'back',sourceId:'s',crop:[0,.5,1,.5]}]

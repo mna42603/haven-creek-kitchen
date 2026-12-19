@@ -23,8 +23,9 @@ export async function browsers(t) {
   const origin='http://127.0.0.1:'+port
   const inbox=new Map()
   const users=['cook','guest','other'].map(id=>({id,name:id,email:id+'@example.invalid'}))
+  const workerToken='synthetic-'.repeat(4)
   const app=kitchen({origin,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
-    send:(email,pin)=>inbox.set(email,pin),users,groups:[
+    workerToken,send:(email,pin)=>inbox.set(email,pin),users,groups:[
       {id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}]})
   app.listen(port,'127.0.0.1')
   await once(app,'listening')
@@ -50,7 +51,13 @@ export async function browsers(t) {
     await page.goto(origin+'/review.html')
     return page
   }
-  return {login,origin}
+  async function worker(path,body,headers={}) {
+    const res=await fetch(origin+'/internal/jobs/'+path,{method:body?'POST':'GET',
+      headers:{Authorization:'Bearer '+workerToken,'Content-Type':'application/json',...headers},
+      body:body?JSON.stringify(body):undefined})
+    return {status:res.status,data:res.status===204?null:await res.json().catch(()=>null)}
+  }
+  return {login,origin,worker}
 }
 
 export async function seed(page) {

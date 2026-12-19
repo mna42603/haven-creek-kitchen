@@ -22,6 +22,8 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
+import numpy as np
+
 from . import PIPELINE_VERSION, WORKER_VERSION
 import urllib.error
 
@@ -30,6 +32,7 @@ from .netguard import NetworkBlocked
 from .engines.base import label
 from .preprocess import InputRejected, decode_image
 from .pipeline import process_image, process_native_pdf_page, verify_quantities
+from . import preprocess as pp
 from .storage import (DerivedStore, IntegrityError, OriginalStore, attempt_workspace, sha256_bytes,
                        valid_page_id)
 
@@ -117,12 +120,13 @@ class Backoff:
 class Worker:
     def __init__(self, client: JobClient, state_dir: os.PathLike | str, page_engines=(), region_engines=(),
                  worker_id: str = "desktop-1", clock: Callable[[], float] = time.time, safety_ms: int = 30_000,
-                 hooks: Optional[dict] = None, warn_after: Optional[int] = None):
+                 hooks: Optional[dict] = None, warn_after: Optional[int] = None, four_pass=None):
         self.client = client
         self.state = Path(state_dir)
         self.journal = Journal(self.state / "journal")
         self.page_engines = list(page_engines)
         self.region_engines = list(region_engines)
+        self.four_pass = four_pass
         self.worker_id = worker_id
         self.clock = clock
         self.safety_ms = safety_ms
@@ -130,6 +134,7 @@ class Worker:
         self.backoff = Backoff()
         self.warn_after = failure_warn_after() if warn_after is None else warn_after
         self.consecutive_failures = 0
+        self._four_pass_result = None
 
     # -- recovery -----------------------------------------------------------
     def recover(self) -> list[tuple[str, int]]:
@@ -148,6 +153,12 @@ class Worker:
     def _engines(self) -> list[dict]:
         seen = {}
         failed = getattr(self, "_failed_engines", set())
+        extra = (self._four_pass_result or {}).get("engines") or []
+        for e in extra:
+            if isinstance(e, dict) and e.get("name"):
+                seen[e["name"]] = {"name": e["name"], "version": e.get("version") or e["name"]}
+                if e.get("failed"):
+                    seen[e["name"]]["failed"] = True
         for e in self.page_engines + self.region_engines:
             seen[e.name] = {"name": e.name, "version": e.version}
             if e.name in failed:
@@ -211,7 +222,62 @@ class Worker:
 
         return progress
 
+    def _decode_page(self, job: dict, page: dict, originals: OriginalStore, cache: dict) -> tuple:
+        if not valid_page_id(page.get("id")):
+            # Page ids become derived file names; reject anything outside [A-Za-z0-9_-] (#44).
+            raise InputRejected("bad_page_id")
+        sid = page["sourceId"]
+        if sid not in cache:
+            data = self.client.fetch_source(job["id"], sid, job["lease"])
+            if sha256_bytes(data) != page["sha256"]:
+                raise IntegrityError("hash_mismatch")
+            if "size" in page and int(page["size"]) != len(data):
+                raise IntegrityError("hash_mismatch")
+            originals.put(data, page["sha256"])  # immutable, read-only copy
+            cache[sid] = data
+        data = originals.get(page["sha256"])
+        native_text = None
+        if data[:5] == b"%PDF-":
+            from .engines import native_pdf
+
+            native = native_pdf.extract(data)
+            idx = int(page.get("index", 0))
+            if idx >= len(native):
+                raise InputRejected("bad_crop")
+            rgb = native_pdf.rasterize(data, idx)
+            if native[idx].has_text:
+                native_text = "\n".join(text for _, text in native[idx].lines)
+        else:
+            rgb = decode_image(data)
+        if rgb is not None:
+            rgb, _ = pp.apply_page_transform(rgb, page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)))
+        return data, rgb, native_text
+
+    def _recognize_four_pass(self, job: dict, workdir: Path) -> tuple[list, list]:
+        originals = OriginalStore(workdir / "originals")
+        cache: dict[str, bytes] = {}
+        decoded = []
+        total = len(job["pages"])
+        pages = []
+        for index, page in enumerate(job["pages"], start=1):
+            self._report(job, "reading_pages", index, total)
+            _data, rgb, native_text = self._decode_page(job, page, originals, cache)
+            decoded.append({"id": page["id"], "rgb": rgb, "text": native_text})
+            pages.append({"pageId": page["id"], "status": "ok"})
+            if "after_page" in self.hooks:
+                self.hooks["after_page"](job, page)
+
+        def progress(stage, page=None, total_pages=None):
+            self._report(job, stage, page, total_pages)
+
+        result = self.four_pass.read(decoded, on_progress=progress, keep_lease=self._keep_lease(job))
+        self._four_pass_result = result
+        return result["evidence"], pages
+
     def _recognize(self, job: dict, workdir: Path) -> tuple[list, list]:
+        self._four_pass_result = None
+        if self.four_pass is not None:
+            return self._recognize_four_pass(job, workdir)
         originals = OriginalStore(workdir / "originals")
         derived = DerivedStore(workdir / "derived", originals)
         cache: dict[str, bytes] = {}
@@ -272,6 +338,13 @@ class Worker:
                 evidence, pages = self._recognize(job, workdir)
             body = {**base, "engines": self._engines(), "pages": pages, "evidence": evidence,
                     "timingMs": int((time.perf_counter() - t0) * 1000)}
+            extra = self._four_pass_result or {}
+            if extra.get("recipe") is not None:
+                body["recipe"] = extra["recipe"]
+            if extra.get("quality") is not None:
+                body["quality"] = extra["quality"]
+            if extra.get("transcription"):
+                body["transcription"] = extra["transcription"]
         except IntegrityError:
             body = {**base, "error": True, "code": "hash_mismatch", "retryable": True}
         except InputRejected as exc:

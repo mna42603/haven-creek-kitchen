@@ -37,6 +37,60 @@
           "f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2"
         ]
       ]
+    },
+    "qwen3-vl:4b-instruct": {
+      "manifest": "84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318",
+      "entries": [
+        [
+          "application/vnd.docker.container.image.v1+json",
+          "a67151e7009487ea73bb4377d878c1e3d89f19c8ae05422d76e86935e3273fa6"
+        ],
+        [
+          "application/vnd.ollama.image.model",
+          "3a859c4dca6883593e389a08987f04762f2a374d475cabc1538360473a72b1da"
+        ],
+        [
+          "application/vnd.ollama.image.projector",
+          "70ac570fd36b65a64fbb99883c34d5196368c1cf8f63d8402802a34a0ed2b363"
+        ],
+        [
+          "application/vnd.ollama.image.license",
+          "7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2"
+        ],
+        [
+          "application/vnd.ollama.image.params",
+          "f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2"
+        ]
+      ]
+    },
+    "qwen2.5vl:7b": {
+      "manifest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+      "entries": [
+        [
+          "application/vnd.docker.container.image.v1+json",
+          "83b9da835d9f13632a97e550cc8fd02ff7f39b88a843f0a8923330890682977a"
+        ],
+        [
+          "application/vnd.ollama.image.model",
+          "a99b7f834d754b88f122d865f32758ba9f0994a83f8363df2c1e71c17605a025"
+        ],
+        [
+          "application/vnd.ollama.image.template",
+          "a242d8dfdc8f8c2b0586ee85fba70adb408fb633aba2836fe1b05f2c46631474"
+        ],
+        [
+          "application/vnd.ollama.image.system",
+          "75357d685f238b6afd7738be9786fdafde641eb6ca9a3be7471939715a68a4de"
+        ],
+        [
+          "application/vnd.ollama.image.license",
+          "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e"
+        ],
+        [
+          "application/vnd.ollama.image.params",
+          "52d2a7aa3a380c606bd1cd3d6f777a9c65a1c77c2e0cb091eed2968a5ef04dc3"
+        ]
+      ]
     }
   }
 }

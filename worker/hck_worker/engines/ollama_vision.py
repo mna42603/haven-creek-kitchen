@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 import numpy as np
 from PIL import Image
 
+from ..json_repair import strip_think
 from ..netguard import is_loopback_host, loopback_only
 from .base import RawRead
 
@@ -134,6 +135,63 @@ def endpoint_from_env(env=None) -> str:
     if not 1 <= port <= 65535:
         raise EndpointNotLocal("HCK_OLLAMA_PORT out of range")
     return f"http://127.0.0.1:{port}"
+
+
+DEFAULT_VISION_MODEL = "qwen3-vl:4b-instruct"
+DEFAULT_CROSSCHECK_MODEL = "qwen2.5vl:7b"
+
+
+def vision_model_from_env(env=None) -> str:
+    import os
+
+    env = os.environ if env is None else env
+    return (env.get("HCK_VISION_MODEL") or env.get("HCK_OLLAMA_MODEL") or DEFAULT_VISION_MODEL).strip() or DEFAULT_VISION_MODEL
+
+
+def crosscheck_model_from_env(env=None) -> str:
+    import os
+
+    env = os.environ if env is None else env
+    return (env.get("HCK_CROSSCHECK_MODEL") or DEFAULT_CROSSCHECK_MODEL).strip() or DEFAULT_CROSSCHECK_MODEL
+
+
+class OllamaChat:
+    """Loopback-only Ollama chat helper used by the four-pass pipeline.
+
+    Requests never include tools. Image bytes stay on the local machine.
+    """
+
+    def __init__(self, endpoint: Optional[str] = None, timeout: float = 180.0, opener=None):
+        self.endpoint = check_endpoint(endpoint) if endpoint else endpoint_from_env()
+        self.timeout = timeout
+        self._open = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+
+    def available(self, model: str) -> str:
+        return vision_model_status(model, self.endpoint, opener=self._open)
+
+    def chat(self, model: str, messages: list, options: dict, format=None, think: bool = False) -> str:
+        body = {
+            "model": model,
+            "stream": False,
+            "think": bool(think),
+            "options": options,
+            "keep_alive": keep_alive_from_env(),
+            "messages": messages,
+        }
+        if format is not None:
+            body["format"] = format
+        req = urllib.request.Request(
+            f"{self.endpoint}/api/chat",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with loopback_only():
+            with self._open(req, timeout=self.timeout) as r:
+                reply = json.loads(r.read())
+        message = reply.get("message") or {}
+        if message.get("tool_calls"):
+            return ""
+        return strip_think(message.get("content") or "")
 
 
 class OllamaVisionEngine:
