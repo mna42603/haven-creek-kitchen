@@ -172,5 +172,5 @@ export function captureStore(db, directory, now=Date.now, onResult) {
     if (method!=='GET') fail(405)
     return reply(200,{...c,fields:JSON.parse(c.fields),pages:JSON.parse(c.pages),sources,job:jobs.status(c)})
   }
-  return {request,verify,worker:jobs.worker}
+  return {request,verify,worker:jobs.worker,countsFor:jobs.countsFor,suiteScans:jobs.suiteScans}
 }

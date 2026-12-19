@@ -10,7 +10,8 @@ for(const [key,value] of Object.entries(contract)){
 for(const page of ['index.html','scan.html','review.html']){
  const html=read(page);
  const sheets=[...html.matchAll(/<link rel="stylesheet" href="([^"?]+)/g)];
- assert.equal(sheets.at(-1)[1],'mobileInteractionContracts.css',page);
+ assert.equal(sheets.at(-1)[1],'kitchen-display.css',page);
+ assert.equal(sheets.at(-2)[1],'mobileInteractionContracts.css',page);
  assert.equal((html.match(/class="phone-name"/g)||[]).length,3);
  assert.ok(!html.includes('user-scalable=no'));
 }
@@ -19,4 +20,7 @@ assert.ok(!css.includes('@import'));
 const js=read('kitchen.js');
 assert.ok(js.includes("setAttribute('aria-current','date')"));
 assert.ok(js.includes("setAttribute('aria-label','Add meal for '"));
+assert.ok(js.includes("wall-view"));
+assert.ok(read('kitchen-display.css').includes('--kitchen-touch-target: 3.5rem'));
+assert.ok(read('index.html').includes('kitchen-display.js'));
 console.log('Responsive tokens, page wiring, touch and accessibility declarations passed.');
