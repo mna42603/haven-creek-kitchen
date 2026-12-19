@@ -673,3 +673,4 @@ function publicationControls(record){
 }
 return {figure,refresh,remove,editor,questionDone,eligible,prepare,choose,dimensions,placeholder,publicationControls};
 })();
+if(typeof window!=='undefined')window.RecipeMedia=RecipeMedia;
