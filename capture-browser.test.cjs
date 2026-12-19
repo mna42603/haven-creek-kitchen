@@ -403,13 +403,22 @@ test('reader results show as suggestions and fill the draft only after confirm',
  async function savedWithResult(file,mutate){
   await page.goto(origin+'/scan.html');
   await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
+  const before=await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list()).map(row=>row.id));
   await page.setInputFiles('#camera',file);
   await items(page).first().waitFor();
   await page.click('#process-recipe');
   await page.locator('#sync-status').filter({hasText:/Saved on server|Queued/}).waitFor();
-  const id=await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list())[0].id);
+  const id=await page.evaluate(async known=>{
+   const rows=await FamilyKitchen.captureAPI.list();
+   const created=rows.find(row=>!known.includes(row.id));
+   if(created)return created.id;
+   const pending=rows.find(row=>row.job&&(row.job.state==='queued'||row.job.state==='leased'));
+   return pending?pending.id:null;
+  },before);
+  assert.ok(id,'saved capture id');
   const draft=await readDraft(id);
   const lease=await (await worker('lease',{pipelines:['v1']})).json();
+  assert.equal(lease.pages[0].id,draft.pages[0].id,'leased the capture that was just saved');
   const payload=structuredClone(recorded);
   const pageIds=lease.pages.map(p=>p.id);
   payload.hashes=lease.pages.map(p=>p.sha256);
@@ -570,7 +579,15 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  assert.match(await page.locator('#scan-tracker .pizza-tracker-live').textContent(),/Queued|Waiting for scanner|about a minute|ahead in queue/);
 
  const lease=await (await worker('lease',{pipelines:['v1']})).json();
- const id=(await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list())[0].id));
+ const id=await page.evaluate(async pageId=>{
+  const rows=await FamilyKitchen.captureAPI.list();
+  for(const row of rows){
+   const capture=await FamilyKitchen.captureAPI.read(row.id);
+   if(capture.pages?.some(page=>page.id===pageId))return row.id;
+  }
+  return null;
+ },lease.pages[0].id);
+ assert.ok(id,'leased capture id');
  await page.locator('#sync-status').filter({hasText:'Reading'}).waitFor();
  assert.match(await page.locator('#scan-tracker .pizza-tracker-live').textContent(),/Reading/);
 
