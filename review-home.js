@@ -13,44 +13,34 @@ Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'n
   el.id='scan-home-progress';
   el.className='scan-home-progress';
   el.hidden=true;
-  el.setAttribute('role','status');
-  el.setAttribute('aria-live','polite');
   if(host&&host.after)host.after(el);else document.body.append(el);
   return el;
  }
  function stop(){stopped=true;if(timer)clearTimeout(timer);timer=null;}
+ function activeRow(rows){
+  return rows.find(r=>r&&r.job&&r.job.state==='leased')
+   ||rows.find(r=>r&&r.job&&r.job.state==='queued')
+   ||rows.find(r=>r&&r.job&&r.job.state==='done')
+   ||rows.find(r=>r&&r.job&&r.job.state==='manual')
+   ||null;
+ }
  async function tick(){
   timer=null;
   if(stopped||document.hidden){if(!stopped)timer=setTimeout(tick,wait);return;}
-  let rows=[];
+  let rows=[],counts={waiting:0,active:0,readyForReview:0,completed:0};
   try{rows=await api.list();}catch{rows=[];}
-  const active=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.job&&(r.job.state==='queued'||r.job.state==='leased'));
-  const ready=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.job&&r.job.state==='done');
+  try{if(api.counts)counts=await api.counts();}catch{}
+  rows=Array.isArray(rows)?rows:[];
+  const current=activeRow(rows);
   const el=box();
-  el.replaceChildren();
-  if(!active.length&&!ready.length){el.hidden=true;wait=Math.min(12000,Math.round(wait*1.3));timer=setTimeout(tick,wait);return;}
+  if(!current){el.hidden=true;el.replaceChildren();wait=Math.min(12000,Math.round(wait*1.3));timer=setTimeout(tick,wait);return;}
   el.hidden=false;
   wait=4000;
-  for(const row of active){
-   const job=row.job,view=globalThis.ScanProgress?ScanProgress.view(job):null;
-   const line=document.createElement('p');
-   const label=view?view.stageLabel:(job.state==='leased'?'Reading now':'Queued for the reader');
-   const extra=view?view.availability:(job.availability||'');
-   line.textContent=label+(extra?'. '+extra:'')+'. ';
-   const open=document.createElement('a');
-   open.href='scan.html';
-   open.textContent='Open scan';
-   line.append(open);
-   el.append(line);
-  }
-  if(ready.length){
-   const line=document.createElement('p');
-   line.textContent=ready.length===1?'A scanned recipe is ready for review. ':'Scanned recipes are ready for review. ';
-   const review=document.createElement('a');
-   review.href=ready.length===1&&ready[0].id?'review.html?capture='+encodeURIComponent(ready[0].id):'review.html';
-   review.textContent='Review recipe';
-   line.append(review);
-   el.append(line);
+  if(globalThis.ScanProgress){
+   ScanProgress.mount(el,{
+    job:current.job,counts,uploaded:true,captureId:current.id,showAddAnother:true,
+    onBatch:drawer=>ScanProgress.fillBatch(drawer,rows)
+   });
   }
   timer=setTimeout(tick,wait);
  }

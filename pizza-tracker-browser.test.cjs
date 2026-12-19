@@ -1,0 +1,236 @@
+'use strict';
+// Photo-first capture, pizza tracker, batch chips and review confirm (#141).
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {createServer}=require('node:http');
+const {once}=require('node:events');
+const {readFile}=require('node:fs/promises');
+const {join,extname}=require('node:path');
+let chromium;
+try{({chromium}=require('playwright-core'))}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e}
+
+async function serve(t){
+ const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  const allowed=/^\/(?:scan\.html|review\.html|index\.html|[\w-]+\.css|(?:recipe-sources|scanner|scan-progress|header-menu|review|review-home|recipe-media|kitchen|ingredients|meal-choices|recipe-steps|printed-reader)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2)|recipes-preview\.json|review-data\.json)$/;
+  if(req.method==='GET'&&allowed.test(path)){
+   const file=await readFile(join(__dirname,path==='/'?'index.html':path.slice(1))).catch(()=>null);
+   if(file)return res.writeHead(200,{'Content-Type':types[extname(path)]||'application/json'}).end(file);
+  }
+  res.writeHead(404).end();
+ });
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ t.after(()=>server.close());
+ return 'http://127.0.0.1:'+server.address().port;
+}
+
+function mockFamily({job,counts}){
+ window.FamilyKitchen={
+  id:'test',name:'Synthetic Cook',key:k=>k+'-test',captures:true,recognition:true,reviews:true,guard:'g',
+  people:[],
+  captureAPI:{
+   list:async()=>window.mockRows,
+   counts:async()=>window.mockCounts,
+   create:async id=>({id,version:1,pages:[],sources:[],text:'',fields:{}}),
+   read:async id=>structuredClone(window.mockDrafts[id]),
+   upload:async(id,key,file)=>{
+    const draft=window.mockDrafts[id];
+    const record={id:key,name:file.name,size:file.size,type:file.type,sha256:'abc'+key};
+    if(!draft.sources.some(s=>s.id===key))draft.sources.push(record);
+    window.mockFiles[key]=file;
+    return record;
+   },
+   source:async(id,record)=>window.mockFiles[record.id],
+   save:async(id,changes)=>{
+    const draft=window.mockDrafts[id];
+    return structuredClone(Object.assign(draft,changes,{version:changes.version+1}));
+   },
+   submit:async id=>{
+    const draft=window.mockDrafts[id];
+    draft.job=structuredClone(window.mockJob);
+    window.mockRows=[{id,version:draft.version,updated:Date.now(),job:draft.job,title:'Card'}];
+    return draft.job;
+   }
+  }
+ };
+ window.mockDrafts={};
+ window.mockFiles={};
+ window.mockJob=job;
+ window.mockCounts=counts;
+ window.mockRows=[];
+ const origCreate=FamilyKitchen.captureAPI.create;
+ FamilyKitchen.captureAPI.create=async id=>{
+  const created=await origCreate(id);
+  window.mockDrafts[id]=created;
+  return created;
+ };
+}
+
+async function card(page,name){
+ const data=await page.evaluate(label=>{
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  canvas.width=320;canvas.height=240;
+  ctx.fillStyle='#333';ctx.fillRect(0,0,320,240);
+  ctx.fillStyle='#fff';ctx.fillRect(20,20,280,200);
+  ctx.fillStyle='black';ctx.font='28px sans-serif';ctx.fillText(label,50,90);
+  return canvas.toDataURL().split(',')[1];
+ },name);
+ return {name:name+'.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')};
+}
+
+async function fits(page){
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+ assert.ok(overflow<=0,'Horizontal overflow by '+overflow+'px');
+}
+
+test('photo-first process shows the five-step tracker and batch chips',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ t.after(async()=>{await page.close();assert.deepEqual(errors,[])});
+ await page.addInitScript(mockFamily,{job:{state:'queued',stage:'queued',workerOnline:false,flaggedCount:0},counts:{waiting:2,active:0,readyForReview:1,completed:1}});
+ await page.goto(origin+'/scan.html');
+ await page.getByRole('heading',{name:'Add a recipe'}).waitFor();
+ assert.equal(await page.getByText('Snap the card. We\'ll read it and check the measurements.').count(),1);
+ assert.equal(await page.getByText('Keep all four corners in view.').count(),1);
+ assert.equal(await page.getByRole('button',{name:'Read print'}).count(),0);
+ assert.equal(await page.locator('[style]').count(),0);
+ await page.setInputFiles('#camera',await card(page,'Oats'));
+ await page.locator('#pages figure').first().waitFor();
+ await page.getByRole('button',{name:'Process recipe'}).tap();
+ await page.locator('#scan-tracker').waitFor();
+ await page.getByText('You can leave this page. We\'ll keep going.').waitFor();
+ await page.locator('.pizza-tracker-live').filter({hasText:/Queued/}).waitFor();
+ assert.match(await page.locator('.pizza-tracker-live').textContent(),/Queued/);
+ assert.match(await page.locator('.pizza-tracker-live').textContent(),/Waiting for scanner/);
+ assert.equal(await page.locator('.pizza-tracker-live').getAttribute('aria-live'),'polite');
+ await page.getByRole('button',{name:'2 waiting'}).tap();
+ await page.locator('.pizza-batch-drawer').waitFor();
+ await page.getByRole('button',{name:'1 ready to review'}).waitFor();
+ await page.getByRole('button',{name:'1 completed'}).waitFor();
+ await page.getByRole('button',{name:'Add another recipe'}).waitFor();
+ await fits(page);
+
+ await page.evaluate(()=>{
+  window.mockJob={state:'leased',stage:'reading_pages',page:2,totalPages:3,flaggedCount:0};
+  const id=Object.keys(window.mockDrafts)[0];
+  window.mockDrafts[id].job=window.mockJob;
+ });
+ await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+  job:window.mockJob,counts:window.mockCounts,uploaded:true,captureId:Object.keys(window.mockDrafts)[0]
+ }));
+ assert.match(await page.locator('.pizza-tracker-live').textContent(),/Reading page 2 of 3/);
+
+ for(const stage of ['structuring','verifying','zoom_checking']){
+  await page.evaluate(stage=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'leased',stage,flaggedCount:0},counts:window.mockCounts,uploaded:true
+  }),stage);
+  assert.match(await page.locator('.pizza-tracker-compact').textContent(),/Checking measurements/);
+ }
+
+ await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+  job:{state:'done',stage:'ready',flaggedCount:3},counts:{waiting:0,readyForReview:1,completed:0},
+  uploaded:true,captureId:'cap-1'
+ }));
+ await page.getByRole('link',{name:'Review recipe'}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'Review recipe'}).getAttribute('href'),'review.html?capture=cap-1');
+ assert.match(await page.locator('.pizza-flag-badge').textContent(),/3 ingredients to double-check/);
+
+ await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+  job:{state:'manual',stage:'failed'},counts:window.mockCounts,uploaded:true,captureId:'cap-1',
+  onRetry:()=>{window.retried=true}
+ }));
+ await page.locator('.pizza-tracker-live').filter({hasText:"Couldn't read this one"}).waitFor();
+ await page.locator('.pizza-tracker-safe').filter({hasText:'Your photos are safe.'}).waitFor();
+ await page.getByRole('button',{name:'Try again'}).tap();
+ assert.equal(await page.evaluate(()=>window.retried),true);
+ await page.getByRole('link',{name:'Type it instead'}).waitFor();
+ await fits(page);
+});
+
+test('review confirm deep-link shows flags, decrements the counter and asks before save',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+ page.on('dialog',d=>d.accept());
+ await page.addInitScript(()=>{
+  window.FamilyKitchen={
+   id:'cook',name:'Synthetic Cook',reviews:true,captures:true,guard:'g',people:[],key:k=>k+'-test',
+   captureAPI:{
+    counts:async()=>({waiting:0,active:0,readyForReview:1,completed:0}),
+    list:async()=>[{id:'cap-9',job:{state:'done',stage:'ready',flaggedCount:1}}],
+    read:async()=>({
+     id:'cap-9',version:2,text:'1/2 cup oats',
+     fields:{title:'Oat bowl',yield:'1 bowl',ingredients:'1/2 cup oats',instructions:'Stir.'},
+     pages:[],sources:[],
+     job:{state:'done',stage:'ready',flaggedCount:1,result:{recipe:{
+      title:'Oat bowl',yield:'1 bowl',
+      ingredients:[{raw:'1/2 cup oats',uncertain:true,review_reasons:['Check the fraction']}],
+      steps:['Stir.']
+     }}}
+    })
+   }
+  };
+  const original=window.fetch;
+  window.fetch=async(url,opts)=>{
+   const path=String(url);
+   if(path.includes('/api/revisions')&&!path.includes('/api/revisions/')&&opts?.method==='POST'){
+    return new Response(JSON.stringify({
+     id:'rev-1',captureId:'cap-9',version:1,owner:true,approved:false,published:false,
+     fields:{title:'Oat bowl',yield:'1 bowl',ingredients:'1/2 cup oats',instructions:'Stir.',source:'',family:'',story:'',notes:'',type:'handwritten'},
+     text:'1/2 cup oats',pages:[],questions:[],history:[],
+     recipe:{ingredients:[{raw:'1/2 cup oats',uncertain:true,review_reasons:['Check the fraction']}],steps:['Stir.']}
+    }),{status:200,headers:{'Content-Type':'application/json'}});
+   }
+   if(path.includes('/api/revisions')&&!path.includes('/api/revisions/'))return new Response(JSON.stringify([{id:'rev-1',captureId:'cap-9',version:2,title:'Oat bowl',owner:true}]),{status:200,headers:{'Content-Type':'application/json'}});
+   if(path.includes('/api/revisions/'))return new Response(JSON.stringify({
+    id:'rev-1',captureId:'cap-9',version:1,owner:true,fields:{title:'Oat bowl',yield:'1 bowl',ingredients:'1/2 cup oats',instructions:'Stir.'},
+    text:'1/2 cup oats',pages:[],questions:[],history:[],
+    recipe:{ingredients:[{raw:'1/2 cup oats',uncertain:true,review_reasons:['Check the fraction']}]}
+   }),{status:200,headers:{'Content-Type':'application/json'}});
+   return original(url,opts);
+  };
+ });
+ await page.goto(origin+'/review.html?capture=cap-9');
+ await page.locator('#review-confirm').getByText('1 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText('Check this').waitFor();
+ await page.locator('#review-confirm').getByText('Check the fraction').waitFor();
+ assert.equal(await page.locator('[style]').count(),0);
+ await page.getByRole('button',{name:'Looks right'}).tap();
+ await page.locator('#review-confirm').getByText('0 to double-check').waitFor();
+ await page.getByText('More details').tap();
+ await fits(page);
+
+ await page.goto(origin+'/review.html?capture=cap-9');
+ await page.locator('#review-confirm').getByText('1 to double-check').waitFor();
+ await page.getByRole('button',{name:'Save to cookbook'}).tap();
+ await page.locator('#save-anyway-dialog').waitFor();
+ assert.match(await page.locator('#save-anyway-copy').textContent(),/1 item isn't checked yet. Save anyway\?/);
+ await fits(page);
+});
+
+test('scan and review stay within 360px and 390px without inline styles',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ for(const width of [360,390]){
+  const page=await browser.newPage({viewport:{width,height:800}});
+  await page.goto(origin+'/scan.html');
+  await fits(page);
+  assert.equal(await page.locator('[style]').count(),0);
+  assert.equal(await page.locator('script:not([src])').count(),0);
+  await page.close();
+ }
+});

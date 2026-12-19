@@ -571,6 +571,28 @@ test('counts move a reviewed capture from readyForReview to completed',async t=>
   assert.equal(done.captures[0].job.flaggedCount,1)
 })
 
+test('flaggedCount is derived from sanitized uncertain ingredients, not a spoofed worker count',async t=>{
+  const {login,ok,worker,lease}=await jobFixture(t)
+  const owner=await login('one')
+  const path='/api/captures/'+ok(await owner.api('POST','/api/captures',{})).id
+  const source=ok(await owner.api('PUT',path+'/sources/card',Buffer.from('oats'),'text/plain'))
+  const saved=ok(await owner.api('PATCH',path,{version:1,text:'1 cup oats',
+    fields:{title:'Oat bowl',yield:'1 bowl',ingredients:'1 cup oats',instructions:'Stir.'},
+    pages:[{id:'p1',sourceId:source.id}]}))
+  ok(await owner.api('POST',path+'/submit',{version:saved.version}))
+  const job=ok(await lease())
+  ok(await worker(job.id+'/result',{lease:job.lease,version:job.version,hashes:job.pages.map(p=>p.sha256),pipeline:'v1',
+    evidence:[{pageId:'p1',box:[0,0,1,1],raw:'1 cup oats',alternatives:[],engine:'synthetic/1',uncertain:false,reason:null}],
+    recipe:{title:'Oat bowl',ingredients:[
+      {raw:'1 cup oats',quantity:'1',unit:'cup',item:'oats',uncertain:true,review_reasons:['Confirm the amount']},
+      {raw:'1 tsp salt',quantity:'1',unit:'tsp',item:'salt',uncertain:false}
+    ],steps:['Stir.']},
+    quality:{pipeline_version:'four-pass-1',pass2_json_status:'ok',ingredient_count:2,flagged_count:99}}))
+  const ready=ok(await owner.get(path+'/job'))
+  assert.equal(ready.flaggedCount,1)
+  assert.equal(ready.result.quality.flagged_count,2)
+})
+
 test('queue position, worker offline timeout and lease expiry revert to queued',async t=>{
   const {login,ok,lease,tick}=await jobFixture(t)
   const owner=await login('one')

@@ -456,25 +456,36 @@ class FourPassReader:
                 transcripts.append(strip_think(native))
                 continue
             jpeg = jpeg_bytes(page["rgb"], PASS1_MAX_EDGE)
-            reply = self._call(
-                self.vision_model,
-                _image_message(PASS1_PROMPT, jpeg),
-                {"temperature": 0.0, "seed": 7, "repeat_penalty": 1.15, "num_predict": 1536, "num_ctx": 3072},
-            )
-            transcripts.append(strip_think(reply))
+            try:
+                reply = self._call(
+                    self.vision_model,
+                    _image_message(PASS1_PROMPT, jpeg),
+                    {"temperature": 0.0, "seed": 7, "repeat_penalty": 1.15, "num_predict": 1536, "num_ctx": 3072},
+                )
+            except Exception as exc:
+                log.warning("pass 1 transcription failed (%s); keeping an empty page transcript", type(exc).__name__)
+                reply = ""
+            transcripts.append(strip_think(reply if isinstance(reply, str) else ""))
         transcription = stitch_pages(transcripts)
 
         if on_progress:
             on_progress("structuring", total, total)
         if keep_lease:
             keep_lease()
-        raw_json = self._call(
-            self.vision_model,
-            [{"role": "user", "content": PASS2_PROMPT + transcription}],
-            {"temperature": 0.0, "seed": 7, "repeat_penalty": 1.1, "num_predict": 3072, "num_ctx": 4096},
-            format="json",
-        )
-        parsed, pass2_status = loads_object(raw_json)
+        try:
+            raw_json = self._call(
+                self.vision_model,
+                [{"role": "user", "content": PASS2_PROMPT + transcription}],
+                {"temperature": 0.0, "seed": 7, "repeat_penalty": 1.1, "num_predict": 3072, "num_ctx": 4096},
+                format="json",
+            )
+        except Exception as exc:
+            log.warning("pass 2 structuring failed (%s); treating the JSON as unreadable", type(exc).__name__)
+            raw_json = ""
+        try:
+            parsed, pass2_status = loads_object(raw_json if isinstance(raw_json, str) else "")
+        except RecursionError:
+            parsed, pass2_status = None, "failed"
         if parsed is None:
             parsed = {"title": None, "yield": None, "oven_temp_f": None, "ingredients": [], "steps": [],
                       "uncertain_spans": [], "abstained": True}

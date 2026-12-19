@@ -21,8 +21,8 @@
        for the owner to run. If OLLAMA_HOST is set it prints a neutral note when
        that setting is not loopback-only. It never sets, changes or unsets
        OLLAMA_HOST and does not assume which interfaces Ollama binds to.
-    5. Pulls the vision model ONLY with -PullModel (downloads ~2 GB for
-       qwen3-vl:2b-instruct; larger models are a separate decision). Checks the
+    5. Pulls the vision model ONLY with -PullModel (qwen3-vl:4b-instruct by
+       default, matching the four-pass reader). Checks the
        model manifest against the digest recorded in setup\model-digests.json.
     6. Caches PaddleOCR model weights (one-time download of public weights) and
        checks them against the recorded digests.
@@ -36,7 +36,7 @@
 [CmdletBinding()]
 param(
   [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'HavenCreekWorker'),
-  [string]$Model = 'qwen3-vl:2b-instruct',
+  [string]$Model = 'qwen3-vl:4b-instruct',
   [string]$PythonVersion = '3.12',
   [ValidateRange(1, 65535)]
   [int]$OllamaPort = 11434,

@@ -1,0 +1,147 @@
+/* Shared Domino-style recipe tracker. No inline styles. */
+.pizza-tracker{
+ container-type:inline-size;
+ display:grid;
+ gap:.75rem;
+ margin:.75rem 0;
+ padding:.9rem 1rem;
+ border:1px solid #d8c6a7;
+ border-radius:.7rem;
+ background:#fffdf7;
+ color:#123333;
+}
+.pizza-tracker-compact{
+ margin:0;
+ font-weight:700;
+ font-size:1.05rem;
+}
+.pizza-tracker-steps{
+ display:grid;
+ grid-template-columns:repeat(5,minmax(0,1fr));
+ gap:.35rem;
+ list-style:none;
+ margin:0;
+ padding:0;
+}
+.pizza-step{
+ position:relative;
+ display:grid;
+ justify-items:center;
+ gap:.3rem;
+ min-width:0;
+ text-align:center;
+}
+.pizza-step-dot{
+ display:grid;
+ place-items:center;
+ width:2.75rem;
+ height:2.75rem;
+ border-radius:50%;
+ border:2px solid #8a7a62;
+ background:#f4ebdb;
+ color:#123333;
+ font-weight:800;
+ font-size:1rem;
+}
+.pizza-step-label{
+ font-size:.82rem;
+ line-height:1.25;
+ color:#3f3428;
+ overflow-wrap:anywhere;
+}
+.pizza-step-status{
+ position:absolute;
+ width:1px;
+ height:1px;
+ overflow:hidden;
+ clip:rect(0 0 0 0);
+}
+.pizza-step-done .pizza-step-dot{
+ background:#244a33;
+ border-color:#244a33;
+ color:#fffdf7;
+}
+.pizza-step-done .pizza-step-label{color:#244a33;font-weight:700}
+.pizza-step-current .pizza-step-dot{
+ width:3.1rem;
+ height:3.1rem;
+ background:#9a4320;
+ border-color:#9a4320;
+ color:#fffdf7;
+}
+.pizza-step-current .pizza-step-label{font-weight:800;color:#123333}
+.pizza-step-upcoming .pizza-step-dot,
+.pizza-step-upcoming .pizza-step-label{color:#5c5146}
+.pizza-step-failed .pizza-step-dot{
+ background:#9a4320;
+ border-color:#9a4320;
+ color:#fffdf7;
+}
+.pizza-tracker-live,.pizza-tracker-leave,.pizza-tracker-safe{
+ margin:0;
+ font-size:1rem;
+ line-height:1.45;
+ color:#3f3428;
+}
+.pizza-tracker-leave{color:#574c3f}
+.pizza-batch-chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.pizza-chip{
+ min-height:2.75rem;
+ padding:.45rem .85rem;
+ border-radius:2rem;
+ border:1px solid #123333;
+ background:#fffdf7;
+ color:#123333;
+ font-weight:700;
+}
+.pizza-batch-drawer{
+ border:1px solid #d8c6a7;
+ border-radius:.55rem;
+ padding:.65rem .8rem;
+ background:#f4ebdb;
+}
+.pizza-batch-list{list-style:none;margin:0;padding:0;display:grid;gap:.55rem}
+.pizza-batch-list li{display:grid;gap:.2rem}
+.pizza-batch-list a,.pizza-tracker-actions a,.pizza-tracker-actions button{
+ min-height:2.75rem;
+ display:inline-flex;
+ align-items:center;
+}
+.pizza-tracker-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.pizza-flag-badge{
+ display:inline-flex;
+ align-items:center;
+ min-height:2.75rem;
+ padding:.25rem .7rem;
+ border-radius:2rem;
+ border:1px solid #9a4320;
+ background:#faf2e4;
+ color:#5c2d16;
+ font-weight:700;
+}
+@media (prefers-reduced-motion:no-preference){
+ .pizza-step-current .pizza-step-dot{animation:pizza-pulse 1.6s ease-in-out infinite}
+}
+@keyframes pizza-pulse{
+ 0%,100%{transform:scale(1)}
+ 50%{transform:scale(1.06)}
+}
+@media (prefers-reduced-motion:reduce){
+ .pizza-step-current .pizza-step-dot{animation:none}
+}
+@container (max-width:24rem){
+ .pizza-tracker-steps{grid-template-columns:1fr;gap:.45rem}
+ .pizza-step{
+  grid-template-columns:2.75rem minmax(0,1fr);
+  justify-items:start;
+  align-items:center;
+  text-align:left;
+  column-gap:.65rem;
+ }
+ .pizza-step-label{font-size:1rem}
+ .pizza-step-current .pizza-step-dot{width:2.75rem;height:2.75rem}
+ .pizza-tracker-compact{display:block}
+}
+@media (max-width:24rem){
+ .pizza-tracker-steps{grid-template-columns:1fr}
+}

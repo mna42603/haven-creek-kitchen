@@ -232,6 +232,28 @@ def test_four_pass_reader_triggers_pass4_for_bare_fraction():
     assert any("Pass-4" in reason for reason in salt["review_reasons"])
 
 
+def test_json_repair_recursion_error_is_failed_not_raised(monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise RecursionError("nested reply")
+
+    monkeypatch.setattr("hck_worker.json_repair.json.loads", boom)
+    data, status = loads_object('{"title":"Cake"}')
+    assert data is None
+    assert status == "failed"
+
+
+def test_four_pass_reader_survives_malformed_pass1_and_pass2_replies():
+    chat = ScriptedChat([
+        ValueError("Ollama returned non-JSON"),
+        RecursionError("bad json"),
+    ])
+    reader = FourPassReader(chat_fn=chat, vision_model="qwen3-vl:4b-instruct", crosscheck_model="qwen2.5vl:7b")
+    result = reader.read([{"id": "p1", "rgb": _page()}])
+    assert result["quality"]["pass2_json_status"] == "failed"
+    assert result["recipe"]["abstained"] is True
+    assert "Page 1" in result["transcription"]
+
+
 def test_four_pass_reader_survives_truncated_pass2_json():
     chat = ScriptedChat([
         "Cake\n1 cup flour\nBake.",

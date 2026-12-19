@@ -6,7 +6,7 @@ const source=fs.readFileSync(__dirname+'/../scanner.js','utf8');
 const elements=new Map(),store=new Map();
 const el=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',disabled:false,checked:false,append(){},replaceChildren(){}});return elements.get(id)};
 let seq=0;
-const api=new Function('document','localStorage','crypto','confirm',source+'\nreturn {splitText,recipe,queue:()=> $(\'queue\').onclick(),setPages:n=>{pages=Array.from({length:n},()=>({}));}}')({getElementById:el,createElement:()=>el('created')},{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},{randomUUID:()=>`test-${++seq}`},()=>true);
+const api=new Function('document','localStorage','crypto','confirm','RecipeSources',source+'\nreturn {splitText,recipe,queue:()=> $(\'queue\').onclick(),setPages:n=>{pages=Array.from({length:n},()=>({key:"p"+n,file:{type:"image/png"}}));}}')({getElementById:el,createElement:()=>el('created'),querySelectorAll:()=>[]},{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},{randomUUID:()=>`test-${++seq}`},()=>true,{storage:async()=>{}});
 const fixtures=[
 {id:'plain',raw:'Pancakes\nIngredients\n1 cup flour\n1 egg\nDirections\nMix and cook.',ingredients:2,steps:1,gap:'No quantity/unit/name fields'},
 {id:'components',raw:'Pie\nIngredients\nFilling: 1 cup sugar; 2 cups apples\nCrust\n1 cup flour\nDirections\nMix filling. Bake.',ingredients:3,steps:1,gap:'Compound ingredient and heading emitted as rows'},

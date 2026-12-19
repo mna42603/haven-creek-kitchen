@@ -357,6 +357,9 @@ class Worker:
                 raise
             log.warning("job %s: source unavailable (%s); letting the lease expire", job["id"], error_label(exc))
             return None
+        except Exception as exc:
+            log.warning("job %s: reader failed (%s); reporting a retryable error", job["id"], type(exc).__name__)
+            body = {**base, "error": True, "code": "engine_unavailable", "retryable": True}
         expires = int(job.get("expires", 0))
         if "ttlMs" in job and not expires:
             expires = self._now_ms() + int(job["ttlMs"])
