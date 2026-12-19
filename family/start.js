@@ -1,4 +1,5 @@
 import {kitchen} from './server.js'
+import {pinMail} from './pin-mail.js'
 import {appendFileSync, mkdirSync, readFileSync} from 'node:fs'
 import {dirname} from 'node:path'
 import nodemailer from 'nodemailer'
@@ -15,8 +16,7 @@ const mail=createMail(config)
 await mail.verify()
 const port=config.port||3080
 const server=kitchen({...config,send:(to,code)=>mail.sendMail({
-  from:config.from,replyTo:config.replyTo,to,subject:'Your Farm Kitchen sign-in code',
-  text:'Your Haven Creek Farm Kitchen PIN is '+code+'. It expires in 10 minutes and works once. Never share this code. If you did not request it, ignore this email.'
+  from:config.from,replyTo:config.replyTo,to,...pinMail(code)
 })})
 server.on('error',()=>{console.error('kitchen-listen-failed');process.exit(1)})
 server.listen(port,process.env.KITCHEN_BIND || '127.0.0.1',()=>{
@@ -39,8 +39,8 @@ function createMail(config){
     console.log('kitchen-mail log')
     return {
       async verify(){},
-      async sendMail({to,text}){
-        appendFileSync(file,JSON.stringify({to,text})+'\n',{mode:0o600})
+      async sendMail({to,subject,text,html}){
+        appendFileSync(file,JSON.stringify({to,subject,text,html})+'\n',{mode:0o600})
       }
     }
   }

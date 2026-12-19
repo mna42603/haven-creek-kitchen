@@ -15,11 +15,12 @@ import {
   authFileWarnings,authMessages,loadDesktopAuth,mailTransportOptions,maxAuthBytes,windowsAuthRefusal,
   readAuthFile,startupLines,syntheticGroups,syntheticUsers,windowsAuthReport,
 } from './local-auth.mjs'
+import {pinMail as buildPinMail} from './pin-mail.js'
 
 const canary='canary-smtp-pass'
 const member='member@example.invalid'
 const posix=process.platform==='win32'?'needs POSIX file types':false
-const pinMail='Your Haven Creek Farm Kitchen PIN is 246810. It expires in 10 minutes and works once. Never share this code. If you did not request it, ignore this email.'
+const pinMail=buildPinMail('246810')
 
 function sample(){
   return {
@@ -246,7 +247,7 @@ test('local-auth: a private file verifies hardened SMTP options and sends the PI
   assert.notEqual(opts.tls,sample().smtp.tls)
   assert.deepEqual(sent,[{
     from:'Farm Kitchen <kitchen@example.invalid>',replyTo:'owner@example.invalid',to:'cook@example.invalid',
-    subject:'Your Farm Kitchen sign-in code',text:pinMail,
+    ...pinMail,
   }])
   const log=watch.leaked.join('\n')
   assert.equal(log.includes('246810'),false)
@@ -271,6 +272,9 @@ test('local-auth: replyTo may be omitted, and a leading BOM is ignored',async t=
   await auth.send('owner@example.invalid','246810')
   assert.equal(sent.replyTo,undefined)
   assert.equal(sent.from,'Farm Kitchen <kitchen@example.invalid>')
+  assert.equal(sent.subject,pinMail.subject)
+  assert.equal(sent.text,pinMail.text)
+  assert.equal(sent.html,pinMail.html)
 })
 
 test('local-auth: hardened options are forced even when the object tries to turn them off',()=>{
