@@ -22,7 +22,7 @@ export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:100
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
-const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|printed-reader|review-home|review|print|family\/client|family\/login)\.js)$/
+const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
   const week=w=>record(w)&&Array.isArray(w.plan)&&w.plan.every(p=>
@@ -282,7 +282,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
       return reply(200)
     }
-    if(!post && (path==='/family/login.js'||path==='/assets/haven-creek-logo.png'))return reply(200,read(path.slice(1)),types[extname(path)])
+    if(!post && (path==='/family/login.js'||path==='/family/webmail.js'||path==='/assets/haven-creek-logo.png'))return reply(200,read(path.slice(1)),types[extname(path)])
     const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
     const session=sessions.get(key)
     if(!session){

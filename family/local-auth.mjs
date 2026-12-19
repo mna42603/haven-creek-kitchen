@@ -14,6 +14,7 @@ import {execFileSync} from 'node:child_process'
 import * as nodeFs from 'node:fs'
 import {join} from 'node:path'
 import {loopbackOrigin} from './pilot.js'
+import {pinMail} from './pin-mail.js'
 
 export const maxAuthBytes=64*1024
 export const authMessages={
@@ -24,8 +25,6 @@ export const authMessages={
   mail:'Email sign-in needs the nodemailer package. Nothing was started.',
   verify:'Email sign-in could not be checked. Nothing was started.',
 }
-const pinText='Your Haven Creek Farm Kitchen PIN is '
-const pinTail='. It expires in 10 minutes and works once. Never share this code. If you did not request it, ignore this email.'
 const blockedSmtp=['transport','sendmail','streamTransport','jsonTransport','direct','url','path','debug','logger','transactionLog','send','json','stream']
 const smtpKeys=new Set(['host','port','secure','auth','tls','name','connectionTimeout','greetingTimeout','socketTimeout','authMethod','requireTLS','ignoreTLS','disableFileAccess','disableUrlAccess','pool','maxConnections','maxMessages'])
 const tlsKeys=new Set(['rejectUnauthorized','servername','minVersion','maxVersion'])
@@ -321,8 +320,7 @@ export async function loadDesktopAuth({
     email:true,users:config.users,groups:config.groups,
     async send(to,code){
       await mail.sendMail({
-        from,replyTo,to,subject:'Your Farm Kitchen sign-in code',
-        text:pinText+code+pinTail,
+        from,replyTo,to,...pinMail(code),
       })
     },
   }
