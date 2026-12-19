@@ -1,12 +1,23 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createServer} from 'node:http'
+import {spawn} from 'node:child_process'
+import {createServer as createHttpServer} from 'node:http'
+import {createServer as createNetServer} from 'node:net'
 import {once} from 'node:events'
-import {readFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {dirname,join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
-import {createMockSms,maskEmail,maskPhone,normalizePhone,pinSmsText} from './pin-delivery.js'
+import {
+  createMockSms,maskEmail,maskPhone,normalizePhone,parseSmsAllowedNumbers,pinDeliveryMax,
+  pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,pinSmsText,prunePinDeliveries,resolveSmsAllowlist,
+  smsEnabledFlag
+} from './pin-delivery.js'
 import {createRustybee,createRustybeePinSms,normalizeRustybeeState} from './rustybee.js'
 import {bindLogin} from './login.js'
+
+const root=join(dirname(fileURLToPath(import.meta.url)),'..')
 
 const host='https://kitchen.example.invalid'
 const phoneA='+15555550101'
@@ -286,7 +297,7 @@ test('sign-in client requests SMS without sending a phone number and falls back 
 
 test('Rustybee client uses bearer auth, treats 202 as queued, and never returns PIN bodies',async t=>{
   const seen=[]
-  const server=createServer((req,res)=>{
+  const server=createHttpServer((req,res)=>{
     const auth=req.headers.authorization||''
     seen.push({url:req.url,auth,method:req.method})
     if(req.url==='/api/v1/health'){
@@ -345,7 +356,7 @@ test('Rustybee client uses bearer auth, treats 202 as queued, and never returns 
 
 test('Rustybee timeout is ambiguous and is not retried by the client',async t=>{
   let posts=0
-  const server=createServer((req,res)=>{
+  const server=createHttpServer((req,res)=>{
     if(req.method==='POST')posts++
     setTimeout(()=>{res.writeHead(202);res.end('{}')},400)
   })
@@ -462,7 +473,7 @@ test('logs, errors, and client responses redact keys, phones, PINs, and provider
 
 test('Rustybee refuses redirects, oversized bodies, disabled devices, and non-202 sends',async t=>{
   const seen=[]
-  const server=createServer((req,res)=>{
+  const server=createHttpServer((req,res)=>{
     seen.push({url:req.url,redirect:req.headers.location||null})
     if(req.url==='/api/v1/devices'){
       res.writeHead(200,{'Content-Type':'application/json'})
@@ -496,4 +507,246 @@ test('Rustybee refuses redirects, oversized bodies, disabled devices, and non-20
   await assert.rejects(()=>client.getMessage('msg_1'),err=>err.unavailable===true)
   assert.equal(normalizeRustybeeState('sent',200),'sent')
   assert.equal(normalizeRustybeeState('delivered',202),'queued')
+})
+
+test('KITCHEN_SMS_ENABLED overrides JSON sms.enabled when the env var is set',()=>{
+  assert.equal(smsEnabledFlag(true,{}),true)
+  assert.equal(smsEnabledFlag(false,{}),false)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:'0'}),false)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:'false'}),false)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:'no'}),false)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:'off'}),false)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:' FALSE '}),false)
+  assert.equal(smsEnabledFlag(false,{KITCHEN_SMS_ENABLED:'true'}),true)
+  assert.equal(smsEnabledFlag(false,{KITCHEN_SMS_ENABLED:'1'}),true)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:''}),true)
+  assert.equal(smsEnabledFlag(true,{KITCHEN_SMS_ENABLED:'maybe'}),false)
+})
+
+test('explicit smsEnabled false keeps SMS off even when JSON sms.enabled is true',async t=>{
+  const sms=createMockSms()
+  const {call}=await fixture(t,{sms,smsEnabled:false,kitchen:{sms:{enabled:true}}})
+  assert.equal((await call('/pin/ready',null,'','GET')).json().sms,false)
+  assert.equal((await call('/pin',{email:'owner@example.invalid',channel:'sms'})).status,202)
+  await new Promise(resolve=>setTimeout(resolve,40))
+  assert.equal(sms.messages.length,0)
+})
+
+test('KITCHEN_SMS_ALLOWED_NUMBERS parses E.164 lists and replaces JSON allowlist',()=>{
+  assert.equal(parseSmsAllowedNumbers(undefined),undefined)
+  assert.equal(parseSmsAllowedNumbers(''),undefined)
+  assert.equal(parseSmsAllowedNumbers('   '),undefined)
+  assert.deepEqual(parseSmsAllowedNumbers('+15555550101, +15555550102'),['+15555550101','+15555550102'])
+  assert.deepEqual(parseSmsAllowedNumbers('+15555550101 +15555550102'),['+15555550101','+15555550102'])
+  assert.equal(parseSmsAllowedNumbers('555-0101'),null)
+  assert.deepEqual(resolveSmsAllowlist(['+15555550101'],{}),['+15555550101'])
+  assert.deepEqual(resolveSmsAllowlist(['+15555550101'],{KITCHEN_SMS_ALLOWED_NUMBERS:'+15555550102'}),['+15555550102'])
+  assert.equal(resolveSmsAllowlist(['+15555550101'],{KITCHEN_SMS_ALLOWED_NUMBERS:'not-a-phone'}),null)
+  assert.equal(resolveSmsAllowlist(undefined,{}),undefined)
+})
+
+test('env allowlist from KITCHEN_SMS_ALLOWED_NUMBERS restricts stored numbers',async t=>{
+  const sms=createMockSms()
+  const allowlist=resolveSmsAllowlist(['+15555550101'],{KITCHEN_SMS_ALLOWED_NUMBERS:phoneB})
+  const denied=await fixture(t,{sms,kitchen:{smsAllowlist:allowlist}})
+  await denied.call('/pin',{email:'owner@example.invalid',channel:'sms'})
+  await new Promise(resolve=>setTimeout(resolve,40))
+  assert.equal(sms.messages.length,0)
+  await denied.call('/pin',{email:'cook@example.invalid',channel:'sms'})
+  const row=await waitFor(()=>lastSms(sms))
+  assert.equal(row.phone,phoneB)
+})
+
+test('cooldown is checked before SMS caps so duplicate requests cannot exhaust the global budget',async t=>{
+  const sms=createMockSms()
+  const {call,tick}=await fixture(t,{sms,kitchen:{smsCaps:{phoneHour:5,phoneDay:10,globalHour:2,globalDay:10}}})
+  await call('/pin',{email:'owner@example.invalid',channel:'sms'})
+  await waitFor(()=>lastSms(sms))
+  await call('/pin',{email:'owner@example.invalid',channel:'sms'})
+  await new Promise(resolve=>setTimeout(resolve,40))
+  assert.equal(sms.messages.length,1)
+  tick(61000)
+  await call('/pin',{email:'cook@example.invalid',channel:'sms'})
+  const row=await waitFor(()=>sms.messages.length===2&&lastSms(sms))
+  assert.equal(row.phone,phoneB)
+})
+
+test('GET /pin/ready caches the gateway probe and rate-limits unauthenticated callers',async t=>{
+  const sms=createMockSms()
+  let probes=0
+  const ready=sms.ready.bind(sms)
+  sms.ready=async()=>{probes++;return ready()}
+  const {call,tick}=await fixture(t,{sms})
+  assert.equal((await call('/pin/ready',null,'','GET')).json().sms,true)
+  assert.equal(probes,1)
+  assert.equal((await call('/pin/ready',null,'','GET')).json().sms,true)
+  assert.equal(probes,1)
+  tick(pinReadyCacheMs)
+  sms.setMode('offline')
+  assert.equal((await call('/pin/ready',null,'','GET')).json().sms,false)
+  assert.equal(probes,2)
+  sms.setMode('ok')
+  tick(pinReadyRate.window)
+  for(let i=0;i<pinReadyRate.perIp;i++){
+    const next=await call('/pin/ready',null,'','GET')
+    assert.equal(next.status,200)
+  }
+  const limited=await call('/pin/ready',null,'','GET')
+  assert.equal(limited.status,429)
+  tick(pinReadyRate.window)
+  assert.equal((await call('/pin/ready',null,'','GET')).status,200)
+})
+
+test('pinDeliveries records are pruned by age and capped',async t=>{
+  const map=new Map()
+  map.set('old',{created:1,updated:1})
+  map.set('fresh',{created:pinDeliveryTtl,updated:pinDeliveryTtl})
+  prunePinDeliveries(map,pinDeliveryTtl+1)
+  assert.equal(map.has('old'),false)
+  assert.equal(map.has('fresh'),true)
+  const capped=new Map()
+  for(let i=0;i<pinDeliveryMax+5;i++)capped.set('id'+i,{created:i+1,updated:i+1})
+  prunePinDeliveries(capped,pinDeliveryMax+10,pinDeliveryTtl*10,pinDeliveryMax)
+  assert.equal(capped.size,pinDeliveryMax)
+  assert.equal(capped.has('id0'),false)
+  assert.equal(capped.has('id'+(pinDeliveryMax+4)),true)
+
+  const {app,call,tick}=await fixture(t)
+  await call('/pin',{email:'owner@example.invalid',channel:'sms'})
+  await waitFor(()=>app.pinDeliveryCount>=1)
+  tick(pinDeliveryTtl+1)
+  await call('/family/login.js',null,'','GET')
+  assert.equal(app.pinDeliveryCount,0)
+})
+
+test('signed-in browsers cannot load /family/pin-delivery.js',async t=>{
+  const {call,inbox}=await fixture(t)
+  assert.equal((await call('/family/pin-delivery.js',null,'','GET')).status,401)
+  await call('/pin',{email:'owner@example.invalid',channel:'email'})
+  const code=await waitFor(()=>inbox.get('owner@example.invalid'))
+  const verified=await call('/verify',{email:'owner@example.invalid',code})
+  const cookie=verified.cookie.split(';')[0]
+  const hidden=await call('/family/pin-delivery.js',null,cookie,'GET')
+  assert.equal(hidden.status,404)
+  assert.equal(hidden.data.includes('createPinDelivery'),false)
+  assert.equal((await call('/family/client.js',null,cookie,'GET')).status,200)
+  assert.match(dockerfile,/family\/pin-delivery\.js/)
+  assert.equal(/family\\\/pin-delivery\)\\\.js/.test(serverJs),false)
+})
+
+async function freePort(){
+  const server=createNetServer()
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const port=server.address().port
+  await new Promise(resolve=>server.close(resolve))
+  return port
+}
+
+async function spawnStart(t,config,extraEnv={}){
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-sms-start-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const data=join(dir,'data')
+  mkdirSync(data,{recursive:true,mode:0o700})
+  const port=await freePort()
+  const mail=join(dir,'mail.log')
+  const configPath=join(dir,'kitchen.json')
+  writeFileSync(configPath,JSON.stringify({
+    origin:host,database:join(data,'kitchen.sqlite'),port,
+    from:'Farm Kitchen <kitchen@example.invalid>',replyTo:'owner@example.invalid',
+    smtp:{transport:'log',file:mail},
+    users:[
+      {id:'owner',name:'Owner',email:'owner@example.invalid',admin:true,phone:phoneA},
+      {id:'cook',name:'Cook',email:'cook@example.invalid',phone:phoneB}
+    ],
+    groups:[{id:'home',name:'House',members:['owner','cook']}],
+    ...config
+  }),{mode:0o600})
+  const env={...process.env,KITCHEN_CONFIG:configPath,KITCHEN_BIND:'127.0.0.1',KITCHEN_IMAGE_REV:'sms-followup',NODE_ENV:'test',...extraEnv}
+  for(const key of ['KITCHEN_SMS_ENABLED','KITCHEN_SMS_BASE_URL','KITCHEN_SMS_API_KEY','KITCHEN_SMS_DEVICE_ID','KITCHEN_SMS_ALLOWED_NUMBERS']){
+    if(!(key in extraEnv))delete env[key]
+  }
+  const child=spawn(process.execPath,['family/start.js'],{cwd:root,env,stdio:['ignore','pipe','pipe']})
+  let logs=''
+  child.stdout.on('data',buf=>{logs+=buf})
+  child.stderr.on('data',buf=>{logs+=buf})
+  t.after(()=>{if(child.exitCode==null)child.kill('SIGTERM')})
+  await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('start.js did not listen\n'+logs)),15000)
+    const check=()=>{
+      if(logs.includes('kitchen-listening')){clearTimeout(timer);resolve()}
+      else if(child.exitCode!=null){clearTimeout(timer);reject(Error('start.js exited\n'+logs))}
+    }
+    child.stdout.on('data',check)
+    child.stderr.on('data',check)
+    child.on('exit',check)
+    check()
+  })
+  const {request}=await import('node:http')
+  function call(path,body,method=body?'POST':'GET'){
+    return new Promise((resolve,reject)=>{
+      const req=request({agent:false,hostname:'127.0.0.1',port,path,method,
+        headers:{Host:new URL(host).host,Origin:host,'Content-Type':'application/json'}},res=>{
+        let data=''
+        res.setEncoding('utf8')
+        res.on('data',chunk=>data+=chunk)
+        res.on('end',()=>resolve({status:res.statusCode,data,json(){return data?JSON.parse(data):{}}}))
+      })
+      req.on('error',reject)
+      req.end(body?JSON.stringify(body):undefined)
+    })
+  }
+  return {call,logs:()=>logs,mail}
+}
+
+test('start.js honors KITCHEN_SMS_ENABLED=0 over JSON sms.enabled true',async t=>{
+  const started=await spawnStart(t,{
+    sms:{enabled:true,provider:'rustybee',baseUrl:'https://sms.example.invalid',apiKey}
+  },{KITCHEN_SMS_ENABLED:'0'})
+  assert.match(started.logs(),/kitchen-sms off/)
+  assert.equal((await started.call('/pin/ready',null,'GET')).json().sms,false)
+  assert.equal((await started.call('/pin',{email:'owner@example.invalid',channel:'sms'})).status,202)
+  await new Promise(resolve=>setTimeout(resolve,40))
+  assert.equal((await started.call('/pin',{email:'owner@example.invalid',channel:'email'})).status,202)
+  const mailText=await waitFor(()=>{
+    try{return readFileSync(started.mail,'utf8')}catch{return ''}
+  })
+  const code=mailText.match(/PIN is (\d{6})/)?.[1]
+  assert.equal((await started.call('/verify',{email:'owner@example.invalid',code})).status,200)
+})
+
+test('start.js uses KITCHEN_SMS_ALLOWED_NUMBERS in place of JSON sms.allowlist',async t=>{
+  const gateway=createHttpServer((req,res)=>{
+    if(req.url==='/api/v1/devices'){
+      res.writeHead(200,{'Content-Type':'application/json'})
+      return res.end(JSON.stringify([{id:'device-1',enabled:true,connected:true,default:true}]))
+    }
+    if(req.method==='POST'&&req.url==='/api/v1/messages'){
+      let body=''
+      req.on('data',chunk=>body+=chunk)
+      req.on('end',()=>{
+        const parsed=JSON.parse(body)
+        gateway.sent.push(parsed.to[0])
+        res.writeHead(202,{'Content-Type':'application/json'})
+        res.end(JSON.stringify({messages:[{id:'msg_1',state:'queued'}]}))
+      })
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  gateway.sent=[]
+  gateway.listen(0,'127.0.0.1')
+  await once(gateway,'listening')
+  t.after(()=>gateway.close())
+  const started=await spawnStart(t,{
+    sms:{enabled:true,provider:'rustybee',baseUrl:'http://127.0.0.1:'+gateway.address().port,apiKey,allowlist:[phoneA]}
+  },{KITCHEN_SMS_ALLOWED_NUMBERS:phoneB})
+  assert.match(started.logs(),/kitchen-sms configured/)
+  await started.call('/pin',{email:'owner@example.invalid',channel:'sms'})
+  await new Promise(resolve=>setTimeout(resolve,80))
+  assert.deepEqual(gateway.sent,[])
+  await started.call('/pin',{email:'cook@example.invalid',channel:'sms'})
+  await waitFor(()=>gateway.sent.length===1)
+  assert.deepEqual(gateway.sent,[phoneB])
 })

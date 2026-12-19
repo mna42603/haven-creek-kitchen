@@ -7,6 +7,13 @@ import {createRustybeePinSms} from './rustybee.js'
 export const pinProviders=['console','email','sms','mock-sms']
 export const deliveryStates=['queued','dispatched','sent','delivered','failed','expired']
 export const defaultSmsCaps={phoneHour:5,phoneDay:10,globalHour:30,globalDay:100}
+export const pinDeliveryTtl=15*60*1000
+export const pinDeliveryMax=256
+export const pinReadyCacheMs=8000
+export const pinReadyRate={perIp:20,window:10000,maxEntries:512}
+
+const smsOnValues=new Set(['1','true','yes','on'])
+const smsOffValues=new Set(['0','false','no','off'])
 
 const phoneRe=/^\+[1-9]\d{7,14}$/
 
@@ -34,9 +41,16 @@ export function pinSmsText(code){
 }
 
 export function smsEnabledFlag(value,env=process.env){
-  if(value===true)return true
-  const flag=typeof env?.KITCHEN_SMS_ENABLED==='string'?env.KITCHEN_SMS_ENABLED.trim().toLowerCase():''
-  return flag==='1'||flag==='true'||flag==='yes'
+  const raw=env?.KITCHEN_SMS_ENABLED
+  if(typeof raw==='string'){
+    const flag=raw.trim().toLowerCase()
+    if(flag){
+      if(smsOnValues.has(flag))return true
+      if(smsOffValues.has(flag))return false
+      return false
+    }
+  }
+  return value===true
 }
 
 export function normalizeAllowlist(value){
@@ -49,6 +63,41 @@ export function normalizeAllowlist(value){
     if(!list.includes(phone))list.push(phone)
   }
   return list
+}
+
+// Blank or unset means "not provided". A non-empty value must be E.164 numbers
+// separated by commas or whitespace. Invalid input returns null.
+export function parseSmsAllowedNumbers(value){
+  if(value===undefined||value===null)return undefined
+  if(typeof value!=='string')return null
+  const trimmed=value.trim()
+  if(!trimmed)return undefined
+  const parts=trimmed.split(/[,\s]+/).filter(Boolean)
+  if(!parts.length||parts.length>100)return null
+  return normalizeAllowlist(parts)
+}
+
+// KITCHEN_SMS_ALLOWED_NUMBERS replaces sms.allowlist when it is set and non-empty.
+export function resolveSmsAllowlist(jsonAllowlist,env=process.env){
+  const parsed=parseSmsAllowedNumbers(env?.KITCHEN_SMS_ALLOWED_NUMBERS)
+  if(parsed===null)return null
+  if(parsed!==undefined)return parsed
+  if(jsonAllowlist===undefined)return undefined
+  return normalizeAllowlist(jsonAllowlist)
+}
+
+export function prunePinDeliveries(map,now,ttl=pinDeliveryTtl,max=pinDeliveryMax){
+  if(!map||typeof map.delete!=='function')return
+  for(const [id,row] of map){
+    const stamp=Number(row?.updated||row?.created||0)
+    if(!stamp||stamp+ttl<=now)map.delete(id)
+  }
+  if(map.size<=max)return
+  const ordered=[...map.entries()].sort((a,b)=>(a[1]?.created||0)-(b[1]?.created||0))
+  for(const [id] of ordered){
+    if(map.size<=max)break
+    map.delete(id)
+  }
 }
 
 export function normalizeSmsCaps(value){
