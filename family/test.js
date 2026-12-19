@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
 import './pin-email.test.js'
+import './pin-sms.test.js'
 import './captures/progress.test.js'
 import './suite/suite.test.js'
 

@@ -4,6 +4,7 @@ import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
 import {extname} from 'node:path'
 import {captureStore} from './captures/store.js'
+import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps} from './pin-delivery.js'
 import {resolveSuite} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
 import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
@@ -25,7 +26,7 @@ export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:100
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
-const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|kitchen-display|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|scan-progress|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail)\.js)$/
+const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|kitchen-display|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|scan-progress|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail|family\/pin-delivery)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
   const week=w=>record(w)&&Array.isArray(w.plan)&&w.plan.every(p=>
@@ -39,7 +40,7 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps}) {
   const suiteMode=resolveSuite(suite)
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
@@ -71,20 +72,28 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   db.exec(`CREATE TABLE IF NOT EXISTS members(
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
     home TEXT NOT NULL, label TEXT NOT NULL, owner INTEGER NOT NULL, active INTEGER DEFAULT 1)`)
-  const insert=sql('INSERT INTO members(id,email,name,home,label,owner) VALUES(?,?,?,?,?,?)')
+  function addColumn(table,column,spec){
+    if(!sql('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+spec)
+  }
+  addColumn('members','phone','TEXT')
+  const insert=sql('INSERT INTO members(id,email,name,home,label,owner,phone) VALUES(?,?,?,?,?,?,?)')
   if(!sql('SELECT 1 FROM members LIMIT 1').get()){
     db.exec('BEGIN')
     try{
       for(const group of groups)for(const id of group.members){
         const u=byId.get(id)
-        insert.run(id,u.email.trim().toLowerCase(),u.name,'group-'+group.id,group.name,Number(id===group.members[0]))
+        insert.run(id,u.email.trim().toLowerCase(),u.name,'group-'+group.id,group.name,Number(id===group.members[0]),normalizePhone(u.phone))
       }
       db.exec('COMMIT')
     }catch(err){db.exec('ROLLBACK');throw err}
+  }else{
+    const fill=sql('UPDATE members SET phone=? WHERE id=? AND (phone IS NULL OR phone=?)')
+    for(const u of users){
+      const phone=normalizePhone(u.phone)
+      if(phone)fill.run(phone,u.id,'')
+    }
   }
-  function addColumn(table,column,spec){
-    if(!sql('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+spec)
-  }
+  const pinDeliveries=new Map()
   // Impersonation lives on the authenticated session record, never in a client header or query.
   db.exec(`CREATE TABLE IF NOT EXISTS sessions(
     key TEXT PRIMARY KEY, user_id TEXT NOT NULL, guard TEXT NOT NULL, until INTEGER NOT NULL,
@@ -98,7 +107,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     households.clear()
     for(const row of sql('SELECT * FROM members').all()){
       const admin=users.some(u=>u.admin&&u.id===row.id&&u.email.trim().toLowerCase()===row.email)
-      const person={id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner}
+      const person={id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,phone:normalizePhone(row.phone)}
       byId.set(row.id,person)
       if(row.active){
         byMail.set(row.email,person)
@@ -111,7 +120,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const row=sql('SELECT * FROM members WHERE id=?').get(id)
     if(!row||!row.active)return null
     const admin=users.some(u=>u.admin&&u.id===row.id&&u.email.trim().toLowerCase()===row.email)
-    return {id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,home:row.home,label:row.label}
+    return {id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,home:row.home,label:row.label,phone:normalizePhone(row.phone)}
   }
   const sessionRef=key=>key.slice(0,16)
   function audit(action,actor,targetUser,targetHousehold,key){
@@ -213,6 +222,23 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
   if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
     (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))&&(build.review===undefined||build.review===true)))throw Error('Check the build label')
+  const smsOn=smsEnabled===true||sms?.enabled===true
+  const allowlist=normalizeAllowlist(smsAllowlist??sms?.allowlist)
+  const caps=normalizeSmsCaps(smsCaps??sms?.caps)
+  if(smsOn&&((smsAllowlist??sms?.allowlist)!==undefined&&!allowlist||(smsCaps??sms?.caps)!==undefined&&!caps))throw Error('Check SMS settings')
+  const delivery=createPinDelivery({emailSend:send,pinSms:pinSms||undefined,smsConfig:smsOn?sms||undefined:undefined,smsEnabled:smsOn})
+  const smsInFlight=new Set()
+  const smsPhoneHour=new Map(),smsPhoneDay=new Map(),smsGlobalHour=new Map(),smsGlobalDay=new Map()
+  function chargeSmsCap(map,key,max,duration){
+    let entry=map.get(key)
+    if(!entry||entry.until<=now()) map.set(key,entry={until:now()+duration,count:0})
+    return ++entry.count>max?'over':'ok'
+  }
+  function smsAllowed(phone){
+    if(!smsOn||!delivery.sms||!phone)return false
+    if(allowlist&&!allowlist.includes(phone))return false
+    return true
+  }
   const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult)
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
@@ -220,24 +246,28 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   function manage(path,user,space,b,reply){
     const create=path==='/households'
     if(create?!user.admin:!user.owner)return reply(403)
-    const list=()=>sql('SELECT id,name,email,owner FROM members WHERE home=? AND active=1 ORDER BY owner DESC,name').all(space.id)
+    const list=()=>sql('SELECT id,name,email,owner,phone FROM members WHERE home=? AND active=1 ORDER BY owner DESC,name').all(space.id)
+      .map(row=>({id:row.id,name:row.name,email:row.email,owner:row.owner,sms:!!normalizePhone(row.phone)}))
     if(path==='/members/remove'){
       const target=list().find(m=>m.id===b.id)
       if(!target||target.owner||byId.get(target.id).admin)return reply(403)
       sql('UPDATE members SET active=0 WHERE id=?').run(target.id)
       pins.delete(target.email)
+      for(const [id,row] of pinDeliveries)if(row.userId===target.id)pinDeliveries.delete(id)
       for(const [key,s] of sessions)if(s.user.id===target.id){sessions.delete(key);dropped(key)}
       refresh()
     }else if(create||path==='/members/add'){
       const clean=x=>typeof x==='string'&&x.length<=80?x.trim():''
       const name=clean(b.name),label=create?clean(b.household):space.name
       const email=typeof b.email==='string'?b.email.trim().toLowerCase():''
+      const phone=b.phone===undefined||b.phone===''?null:normalizePhone(b.phone)
       if(!name||!label||email.length>254||!/^[a-z0-9_+.'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email))return reply(400)
+      if(b.phone!==undefined&&b.phone!==''&&!phone)return reply(400)
       const existing=sql('SELECT * FROM members WHERE email=?').get(email)
       if(existing){
         if(existing.active||byId.get(existing.id).admin)return reply(409)
-        sql('UPDATE members SET home=?,label=?,owner=?,active=1 WHERE id=?').run(create?'group-'+token():space.id,label,Number(create),existing.id)
-      }else insert.run(token(),email,name,create?'group-'+token():space.id,label,Number(create))
+        sql('UPDATE members SET home=?,label=?,owner=?,active=1,phone=COALESCE(?,phone) WHERE id=?').run(create?'group-'+token():space.id,label,Number(create),phone,existing.id)
+      }else insert.run(token(),email,name,create?'group-'+token():space.id,label,Number(create),phone)
       refresh()
       if(create)return reply(201)
     }
@@ -361,15 +391,64 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         if(pinLimit==='over')return reply(429)
         if(charge('route:/pin',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
         if(pinLimit==='full')return reply(202)
-        const allowed=known&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'
+        // Channel is email unless the caller asks for SMS. Caller-supplied phone numbers are ignored.
+        const channel=b.channel==='sms'?'sms':'email'
+        let smsReady=false
+        if(channel==='sms'&&smsOn){
+          try{smsReady=await delivery.smsReady()}catch{smsReady=false}
+        }
+        const phone=person?.phone||null
+        const phoneKey=phone?hash(phone):''
+        const smsCandidate=channel==='sms'&&known&&smsReady&&smsAllowed(phone)&&!smsInFlight.has(email)
+        const canEmail=channel==='email'&&known&&typeof send==='function'
+        let allowed=false
+        if(smsCandidate){
+          const capsOk=chargeSmsCap(smsPhoneHour,phoneKey,caps.phoneHour,60*minute)==='ok'
+            &&chargeSmsCap(smsPhoneDay,phoneKey,caps.phoneDay,24*60*minute)==='ok'
+            &&chargeSmsCap(smsGlobalHour,'sms',caps.globalHour,60*minute)==='ok'
+            &&chargeSmsCap(smsGlobalDay,'sms',caps.globalDay,24*60*minute)==='ok'
+          if(capsOk&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
+            allowed=true
+            smsInFlight.add(email)
+          }
+        }else if(canEmail&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
+          allowed=true
+        }
         reply(202)
         if(allowed && person){
           const code=String(randomInt(1000000)).padStart(6,'0')
-          const challenge={code,until:now()+10*minute,tries:0}
+          const challenge={code:hash(code),until:now()+10*minute,tries:0}
           pins.set(email,challenge)
-          try{await send(person.email,code)}catch{
+          const deliveryId=token()
+          const stamp=now()
+          try{
+            let result
+            if(channel==='sms'){
+              result=await delivery.sms.send({phone:person.phone,code})
+            }else{
+              result=await delivery.email.send({email:person.email,code})
+            }
+            pinDeliveries.set(deliveryId,{userId:person.id,channel,providerId:result.id||null,state:result.state||'sent',created:stamp,updated:now()})
+            if(channel==='sms'&&result.id&&delivery.sms.status){
+              try{
+                const latest=await delivery.sms.status(result.id)
+                const row=pinDeliveries.get(deliveryId)
+                if(row&&latest&&latest.state){row.state=latest.state;row.updated=now()}
+              }catch{}
+            }
+          }catch(err){
+            if(err&&err.ambiguous){
+              pinDeliveries.set(deliveryId,{userId:person.id,channel,providerId:null,state:'queued',created:stamp,updated:now()})
+              console.error('Kitchen PIN delivery failed')
+              return
+            }
             if(pins.get(email)===challenge)pins.delete(email)
+            const minuteLimit=sendLimits.get('send:'+email)
+            if(minuteLimit&&minuteLimit.count>0)minuteLimit.count--
+            pinDeliveries.set(deliveryId,{userId:person.id,channel,providerId:null,state:'failed',created:stamp,updated:now()})
             console.error('Kitchen PIN delivery failed')
+          }finally{
+            if(channel==='sms')smsInFlight.delete(email)
           }
         }
         return
@@ -378,9 +457,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(verifyLimit==='over')return reply(429)
       if(charge('route:/verify',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
       const pin=pins.get(email)
-      if(!person || !pin)return reply(401)
+      if(!person || !pin || pin.until<=now())return reply(401)
       if(++pin.tries>=5)pins.delete(email)
-      if(typeof b.code!=='string'||!/^\d{6}$/.test(b.code)||!timingSafeEqual(Buffer.from(pin.code),Buffer.from(b.code)))return reply(401)
+      if(typeof b.code!=='string'||!/^\d{6}$/.test(b.code)||!timingSafeEqual(Buffer.from(pin.code),Buffer.from(hash(b.code))))return reply(401)
       pins.delete(email)
       const raw=token()
       const fresh=blankSession(person,token(),now()+12*60*minute)
@@ -388,6 +467,13 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       saved(hash(raw),fresh)
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
       return reply(200)
+    }
+    if(!post && path==='/pin/ready'){
+      let smsReady=false
+      if(smsOn){
+        try{smsReady=await delivery.smsReady()}catch{smsReady=false}
+      }
+      return reply(200,{sms:smsReady})
     }
     if(!post && (path==='/family/login.js'||path==='/family/webmail.js'||path==='/assets/haven-creek-logo.png'))return reply(200,read(path.slice(1)),types[extname(path)])
     const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')

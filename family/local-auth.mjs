@@ -15,6 +15,9 @@ import * as nodeFs from 'node:fs'
 import {join} from 'node:path'
 import {loopbackOrigin} from './pilot.js'
 import {pinMail} from './pin-mail.js'
+import {normalizePhone} from './pin-delivery.js'
+import {createRustybeePinSms,rustybeeApiKey,rustybeeBaseUrl,rustybeeDeviceId} from './rustybee.js'
+import {normalizeAllowlist,normalizeSmsCaps} from './pin-delivery.js'
 
 export const maxAuthBytes=64*1024
 export const authMessages={
@@ -210,7 +213,7 @@ function validateSmtp(smtp){
 export function validateAuth(data){
   if(!isPlain(data))throw refusal(authMessages.invalid)
   const top=Object.keys(data)
-  if(top.some(k=>!['users','groups','from','replyTo','smtp'].includes(k)))throw refusal(authMessages.invalid)
+  if(top.some(k=>!['users','groups','from','replyTo','smtp','sms'].includes(k)))throw refusal(authMessages.invalid)
   if(!('users' in data)||!('groups' in data)||!('from' in data)||!('smtp' in data))throw refusal(authMessages.invalid)
   const from=sender(data.from)
   if(!from)throw refusal(authMessages.invalid)
@@ -225,11 +228,16 @@ export function validateAuth(data){
   const byId=new Map()
   const byMail=new Set()
   for(const u of data.users){
-    if(!isPlain(u)||Object.keys(u).some(k=>!['id','name','email','admin'].includes(k)))throw refusal(authMessages.invalid)
+    if(!isPlain(u)||Object.keys(u).some(k=>!['id','name','email','admin','phone'].includes(k)))throw refusal(authMessages.invalid)
     if(!idRe.test(u.id)||!clean(u.name,200)||('admin' in u&&typeof u.admin!=='boolean'))throw refusal(authMessages.invalid)
     const email=normEmail(u.email)
     if(!email||byId.has(u.id)||byMail.has(email))throw refusal(authMessages.invalid)
     const user={id:u.id,name:u.name,email,admin:u.admin===true}
+    if('phone' in u){
+      const phone=normalizePhone(u.phone)
+      if(!phone)throw refusal(authMessages.invalid)
+      user.phone=phone
+    }
     byId.set(u.id,user)
     byMail.add(email)
     users.push(user)
@@ -251,7 +259,36 @@ export function validateAuth(data){
     groups.push({id:g.id,name:g.name,members})
   }
   if(seen.size!==users.length)throw refusal(authMessages.invalid)
-  return {users,groups,from,replyTo,smtp:validateSmtp(data.smtp)}
+  let sms
+  if('sms' in data)sms=validateSms(data.sms)
+  return {users,groups,from,replyTo,smtp:validateSmtp(data.smtp),sms}
+}
+
+function validateSms(sms){
+  if(!isPlain(sms))throw refusal(authMessages.invalid)
+  if(Object.keys(sms).some(k=>!['provider','baseUrl','apiKey','timeoutMs','enabled','deviceId','allowlist','caps'].includes(k)))throw refusal(authMessages.invalid)
+  if(sms.provider!==undefined&&sms.provider!=='rustybee')throw refusal(authMessages.invalid)
+  if('enabled' in sms&&typeof sms.enabled!=='boolean')throw refusal(authMessages.invalid)
+  const baseUrl=rustybeeBaseUrl(sms.baseUrl)
+  const apiKey=rustybeeApiKey(sms.apiKey)
+  if(!baseUrl||!apiKey)throw refusal(authMessages.invalid)
+  if('timeoutMs' in sms&&!(Number.isInteger(sms.timeoutMs)&&sms.timeoutMs>=100&&sms.timeoutMs<=30000))throw refusal(authMessages.invalid)
+  let deviceId
+  if('deviceId' in sms){
+    deviceId=rustybeeDeviceId(sms.deviceId)
+    if(!deviceId)throw refusal(authMessages.invalid)
+  }
+  let allowlist
+  if('allowlist' in sms){
+    allowlist=normalizeAllowlist(sms.allowlist)
+    if(!allowlist)throw refusal(authMessages.invalid)
+  }
+  let caps
+  if('caps' in sms){
+    caps=normalizeSmsCaps(sms.caps)
+    if(!caps)throw refusal(authMessages.invalid)
+  }
+  return {provider:'rustybee',enabled:sms.enabled===true,baseUrl,apiKey,timeoutMs:sms.timeoutMs,deviceId,allowlist,caps}
 }
 
 function parseAuth(bytes){
@@ -316,8 +353,15 @@ export async function loadDesktopAuth({
   catch{throw refusal(authMessages.verify)}
   const from=config.from
   const replyTo=config.replyTo
+  let pinSms
+  const smsEnabled=config.sms?.enabled===true
+  if(smsEnabled){
+    try{pinSms=createRustybeePinSms({baseUrl:config.sms.baseUrl,apiKey:config.sms.apiKey,deviceId:config.sms.deviceId,timeoutMs:config.sms.timeoutMs})}
+    catch{throw refusal(authMessages.invalid)}
+  }
   return {
-    email:true,users:config.users,groups:config.groups,
+    email:true,users:config.users,groups:config.groups,pinSms,smsEnabled,
+    smsAllowlist:config.sms?.allowlist,smsCaps:config.sms?.caps,
     async send(to,code){
       await mail.sendMail({
         from,replyTo,to,...pinMail(code),
