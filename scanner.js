@@ -733,8 +733,11 @@ async function refreshTracker(job,extra={}){
  if(!root||!globalThis.ScanProgress)return;
  let counts={waiting:0,active:0,readyForReview:0,completed:0};
  try{if(api?.counts)counts=await api.counts();}catch{}
+ const previewPage=pages[Math.max(0,(job&&job.page||1)-1)]||pages[0];
  ScanProgress.mount(root,{
-  job,counts,uploaded:true,captureId:draft.id,showAddAnother:true,
+  job,counts,uploaded:extra.uploaded!==false,captureId:draft.id,showAddAnother:!!draft.saved,
+  preview:previewPage&&previewPage.file,pages:pages.map(p=>({id:p.id,sourceId:draft.uploads[p.key]&&draft.uploads[p.key].id})),
+  title:value('title')||undefined,
   onRetry:()=>retryReader(),
   onAddAnother:()=>startAnother(),
   onBatch:async drawer=>{
@@ -769,6 +772,7 @@ async function saveCapture(read=false){
  status('Uploading...');
  result('Uploading...');
  showScreen('process');
+ if($('add-another-recipe'))$('add-another-recipe').hidden=true;
  await refreshTracker(null,{uploaded:false});
  try{
   await persist();
@@ -803,6 +807,8 @@ async function saveCapture(read=false){
   watchReader(draft.id,job);
   result(describe(job)+'. Private draft only.');
   if($('upload-failure'))$('upload-failure').hidden=true;
+  if($('retry-upload'))$('retry-upload').hidden=true;
+  if($('add-another-recipe'))$('add-another-recipe').hidden=false;
   return true;
  }catch(e){
   if(e.status===409&&$('retry-copy'))$('retry-copy').hidden=false;
@@ -811,16 +817,19 @@ async function saveCapture(read=false){
   status(message);result(message);
   if($('upload-failure')){
    $('upload-failure').hidden=false;
-   $('upload-failure').textContent="Couldn't upload yet. We'll retry when you're back online.";
+   $('upload-failure').textContent=!navigator.onLine?"Upload was interrupted. Your photos are still on this device.":"Couldn't upload yet. We'll retry when you're back online.";
   }
-  await refreshTracker(null,{uploaded:false,uploadFailed:true});
-  showScreen('capture');
+  await refreshTracker(null,{uploaded:false,uploadFailed:true,interrupted:!navigator.onLine});
+  showScreen('process');
+  if($('retry-upload'))$('retry-upload').hidden=false;
+  if($('add-another-recipe'))$('add-another-recipe').hidden=true;
   return false;
  }finally{unlock();}
 }
 if($('save-capture'))$('save-capture').onclick=()=>saveCapture(false);
 if($('read-later'))$('read-later').onclick=()=>saveCapture(true);
 if($('process-recipe'))$('process-recipe').onclick=()=>processRecipe();
+if($('retry-upload'))$('retry-upload').onclick=()=>processRecipe();
 async function processRecipe(){
  if(family?.name&&$('contributor'))$('contributor').value=family.name;
  if(!value('contributor'))$('contributor').value=family?.name||'Family cook';
@@ -897,6 +906,7 @@ if($('open-draft'))$('open-draft').onclick=async()=>{
 if($('backup'))$('backup').onclick=()=>download(jsonFile({id:'draft',...fields(draftFields),pages:pages.map(({file,warnings,detected,...p})=>({...p,name:file.name}))}));
 async function startAnother(){
  if(busy)return;
+ if($('add-another-recipe'))$('add-another-recipe').hidden=true;
  draft={clientId:uuid(),uploads:{}};
  pages=[];historyPages=[];queued=false;
  stopReaderPoll();

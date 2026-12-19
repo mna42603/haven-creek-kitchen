@@ -1,4 +1,4 @@
-/* Heirloom Cookbook Press tracker for #141. Inline SVG scenes live in scan-progress.js. */
+/* Heirloom Cookbook Press tracker for #141/#153. Canvas cookbook layers live in cookbook-art.js. */
 .pizza-tracker.cookbook-press,
 .pizza-tracker{
  container-type:inline-size;
@@ -44,8 +44,26 @@
  min-width:0;
  height:auto;
 }
+.scene-host{
+ position:relative;
+}
+.cookbook-canvas{
+ aspect-ratio:3/2;
+ background:#efe3c8;
+}
 .cookbook-scene{
  overflow:hidden;
+}
+.cookbook-press .recipe-title.visually-hidden{
+ position:absolute;
+ width:1px;
+ height:1px;
+ padding:0;
+ margin:-1px;
+ overflow:hidden;
+ clip:rect(0,0,0,0);
+ white-space:nowrap;
+ border:0;
 }
 .tabs{
  position:static;
@@ -228,6 +246,12 @@ main .pizza-tracker button.bmk.pressed{
  background-color:#9a4320;
  color:#fffaf0;
 }
+.pizza-chip[data-chip="active"],
+main .pizza-tracker button.pizza-chip[data-chip="active"]{
+ background:#3b5a45;
+ background-color:#3b5a45;
+ color:#fffaf0;
+}
 .pizza-chip[data-chip="completed"],
 main .pizza-tracker button.pizza-chip[data-chip="completed"]{
  background:#3b5a45;
@@ -326,26 +350,18 @@ main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
 #review-tracker.cookbook-press .press-heading{font-size:1.2rem}
 
 @media (prefers-reduced-motion:no-preference){
- .cookbook-press[data-scene="active-book"] .inktext{
-  animation:write 5.2s ease-in-out infinite;
- }
- .cookbook-press[data-scene="active-book"] .pen{
-  transform-box:fill-box;
-  transform-origin:center;
-  animation:penmove 5.2s ease-in-out infinite;
- }
- .cookbook-press .sprig path{
-  animation:sketch 2.8s ease-out both;
- }
- .cookbook-press .blot{
-  transform-box:fill-box;
-  transform-origin:center;
-  animation:inkdrop 2.4s ease-in-out infinite;
+ .cookbook-press[data-lens="active"] .cookbook-canvas{
+  animation:lens-check 2.8s ease-in-out infinite;
+  transform-origin:30% 48%;
  }
  .cookbook-press .mark.now .ribbon{
   animation:sway 2.8s ease-in-out infinite;
   transform-origin:top center;
  }
+}
+@keyframes lens-check{
+ 0%,100%{transform:translate(0,0)}
+ 50%{transform:translate(.12rem,-.08rem)}
 }
 @keyframes write{
  0%{clip-path:inset(0 100% 0 0)}
@@ -369,18 +385,17 @@ main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
  0%,100%{transform:rotate(-2.4deg)}
  50%{transform:rotate(2.6deg)}
 }
+.cookbook-press[data-lens="still"] .cookbook-canvas,
+.cookbook-press[data-lens="off"] .cookbook-canvas{
+ animation:none;
+ transform:none;
+}
 @media (prefers-reduced-motion:reduce){
- .cookbook-press .inktext,
- .cookbook-press .pen,
- .cookbook-press .sprig path,
- .cookbook-press .blot,
+ .cookbook-press .cookbook-canvas,
  .cookbook-press .mark.now .ribbon{
   animation:none;
+  transform:none;
  }
- .cookbook-press .inktext{clip-path:inset(0 0 0 0)}
- .cookbook-press .sprig path{stroke-dashoffset:0}
- .cookbook-press .pen{transform:none}
- .cookbook-press .mark.now .ribbon{transform:none}
 }
 
 @container (max-width:28rem){

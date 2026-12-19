@@ -10,10 +10,10 @@ let chromium;
 try{({chromium}=require('playwright-core'))}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e}
 
 async function serve(t){
- const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
+ const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
-  const allowed=/^\/(?:scan\.html|review\.html|index\.html|[\w-]+\.css|(?:recipe-sources|scanner|scan-progress|header-menu|review|review-home|recipe-media|kitchen|ingredients|meal-choices|recipe-steps|printed-reader)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2)|recipes-preview\.json|review-data\.json)$/;
+  const allowed=/^\/(?:scan\.html|review\.html|index\.html|[\w-]+\.css|(?:recipe-sources|scanner|scan-progress|cookbook-art|fraction-review|header-menu|review|review-home|recipe-media|kitchen|ingredients|meal-choices|recipe-steps|printed-reader)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|svg|woff2)|recipes-preview\.json|review-data\.json)$/;
   if(req.method==='GET'&&allowed.test(path)){
    const file=await readFile(join(__dirname,path==='/'?'index.html':path.slice(1))).catch(()=>null);
    if(file)return res.writeHead(200,{'Content-Type':types[extname(path)]||'application/json'}).end(file);
@@ -158,15 +158,15 @@ test('photo-first process shows the five-step tracker and batch chips',{
  await page.getByRole('button',{name:'Process recipe'}).tap();
  await page.locator('#scan-tracker').waitFor();
  await page.getByText('You can leave this page. We\'ll keep going.').waitFor();
- await page.locator('.pizza-tracker-live').filter({hasText:/Queued/}).waitFor();
- assert.match(await page.locator('.pizza-tracker-live').textContent(),/Queued/);
+ await page.locator('.pizza-tracker-live').filter({hasText:/Queued|Waiting/}).waitFor();
+ assert.match(await page.locator('.pizza-tracker-live').textContent(),/Queued|Waiting/);
  assert.match(await page.locator('.pizza-tracker-live').textContent(),/Waiting for scanner/);
  assert.equal(await page.locator('.pizza-tracker-live').getAttribute('aria-live'),'polite');
- await page.locator('#scan-tracker .lab').filter({hasText:'Tucked In'}).waitFor();
- await page.getByText('Follow the bookmarks').waitFor();
- await page.getByRole('button',{name:'2 tucked in · waiting'}).tap();
+ await page.locator('#scan-tracker .lab').filter({hasText:'Queued'}).waitFor();
+ await page.getByText('Follow the steps').waitFor();
+ await page.getByRole('button',{name:'2 waiting'}).tap();
  await page.locator('.pizza-batch-drawer').waitFor();
- await page.getByRole('button',{name:'1 pressed · ready to review'}).waitFor();
+ await page.getByRole('button',{name:'1 ready to review'}).waitFor();
  await page.getByRole('button',{name:'1 completed'}).waitFor();
  await page.getByRole('button',{name:'Add another recipe'}).waitFor();
  await fits(page);
@@ -186,6 +186,10 @@ test('photo-first process shows the five-step tracker and batch chips',{
    job:{state:'leased',stage,flaggedCount:0},counts:window.mockCounts,uploaded:true
   }),stage);
   assert.match(await page.locator('.pizza-tracker-compact').textContent(),/Checking measurements/);
+  const live=await page.locator('.pizza-tracker-live').textContent();
+  if(stage==='structuring')assert.match(live,/Organizing the recipe/);
+  if(stage==='verifying')assert.match(live,/Verifying amounts/);
+  if(stage==='zoom_checking')assert.match(live,/Checking handwriting up close/);
  }
 
  await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
@@ -264,7 +268,7 @@ test('review confirm deep-link shows flags, decrements the counter and asks befo
  await page.locator('#review-confirm').getByText('Check this').waitFor();
  await page.locator('#review-confirm').getByText('Check the fraction').waitFor();
  assert.equal(await page.locator('[style]').count(),0);
- await page.getByRole('button',{name:'Looks right'}).tap();
+ await page.getByRole('button',{name:'Confirm'}).tap();
  await page.locator('#review-confirm').getByText('0 to double-check').waitFor();
  await page.getByText('More details').tap();
  await fits(page);
@@ -295,7 +299,7 @@ test('home batch drawer stays open across the tracker refresh',{
  });
  await page.goto(origin+'/index.html');
  await page.locator('#scan-home-progress').waitFor();
- await page.getByRole('button',{name:'1 tucked in · waiting'}).click();
+ await page.getByRole('button',{name:'1 waiting'}).click();
  await page.locator('.pizza-batch-drawer').waitFor();
  assert.equal(await page.locator('.pizza-batch-drawer').isHidden(),false);
  await page.waitForTimeout(4500);
@@ -367,10 +371,10 @@ test('cookbook press keeps SVG identity across polls and covers every stage',{
  });
  await page.locator('#scan-tracker').waitFor();
  const jobs=[
-  {job:null,opts:{uploaded:false},theme:'Saved',real:'Uploaded',scene:'active-book'},
+  {job:null,opts:{uploaded:false},theme:'Saved',real:'Uploaded',scene:'upload'},
   {job:{state:'queued',stage:'queued',queuePosition:2},opts:{uploaded:true},theme:'Tucked In',real:'Queued',scene:'queued'},
-  {job:{state:'leased',stage:'reading_pages',page:1,totalPages:1,progressPct:40},opts:{uploaded:true},theme:'Deciphering Script',real:'Reading handwriting',scene:'active-book'},
-  {job:{state:'leased',stage:'structuring',progressPct:78},opts:{uploaded:true},theme:'Typesetting Card',real:'Checking measurements',scene:'active-book'},
+  {job:{state:'leased',stage:'reading_pages',page:1,totalPages:1,progressPct:40},opts:{uploaded:true},theme:'Deciphering Script',real:'Reading handwriting',scene:'reading'},
+  {job:{state:'leased',stage:'structuring',progressPct:78},opts:{uploaded:true},theme:'Typesetting Card',real:'Checking measurements',scene:'structuring'},
   {job:{state:'done',stage:'ready',flaggedCount:2,progressPct:100},opts:{uploaded:true,captureId:'cap-press'},theme:'Fresh Off the Press!',real:'Ready to review',scene:'ready'},
   {job:{state:'manual',stage:'failed'},opts:{uploaded:true,captureId:'cap-press'},theme:'An ink blot over this line',real:'Reading handwriting',scene:'attention'}
  ];
@@ -379,11 +383,12 @@ test('cookbook press keeps SVG identity across polls and covers every stage',{
    job,counts:{waiting:2,active:1,readyForReview:1,completed:1},showAddAnother:true,
    onRetry:()=>{},...opts
   }),item);
-  await page.locator('#scan-tracker .lab').filter({hasText:item.theme==='An ink blot over this line'?'Deciphering Script':item.theme}).waitFor();
+  await page.locator('#scan-tracker .lab').filter({hasText:item.scene==='attention'?"Couldn't read this one":item.real}).waitFor();
   assert.match(await page.locator('#scan-tracker .pizza-tracker-compact').textContent(),new RegExp(item.real==='Reading handwriting'&&item.scene==='attention'?"Couldn't read this one":item.real));
   assert.equal(await page.locator('#scan-tracker').getAttribute('data-scene'),item.scene);
-  await page.getByRole('button',{name:'3 tucked in · waiting'}).waitFor();
-  await page.getByRole('button',{name:'1 pressed · ready to review'}).waitFor();
+  await page.getByRole('button',{name:'2 waiting'}).waitFor();
+  await page.getByRole('button',{name:'1 reading now'}).waitFor();
+  await page.getByRole('button',{name:'1 ready to review'}).waitFor();
  }
  await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
   job:{state:'leased',stage:'reading_pages',progressPct:41},
@@ -404,14 +409,14 @@ test('cookbook press keeps SVG identity across polls and covers every stage',{
   counts:{waiting:0,active:0,readyForReview:1,completed:0},
   uploaded:true,captureId:'cap-press',title:'Oat bowl'
  }));
- await page.getByRole('heading',{name:'Fresh off the press!'}).waitFor();
+ await page.getByRole('heading',{name:'Ready to review'}).waitFor();
  await page.getByRole('link',{name:'Review recipe'}).waitFor();
  await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
   job:{state:'manual',stage:'manual'},
   counts:{waiting:0,active:0,readyForReview:0,completed:0},
   uploaded:true,captureId:'cap-press',onRetry:()=>{window.retried=true}
  }));
- await page.getByRole('heading',{name:'An ink blot over this line'}).waitFor();
+ await page.getByRole('heading',{name:'Could not read this recipe'}).waitFor();
  await page.getByRole('button',{name:'Try again'}).waitFor();
  await page.getByRole('link',{name:'Type it instead'}).waitFor();
  await fits(page);
@@ -443,15 +448,14 @@ test('reduced motion and narrow cookbook press stay within the viewport',{
  await page.locator('#scan-tracker .cookbook-scene').waitFor();
  const motion=await page.evaluate(()=>{
   const scene=document.querySelector('#scan-tracker .cookbook-scene');
-  const ink=scene.querySelector('.inktext');
   const ribbon=document.querySelector('#scan-tracker .mark.now .ribbon');
   return {
-   ink:ink?getComputedStyle(ink).animationName:'none',
+   canvas:scene?getComputedStyle(scene).animationName:'none',
    ribbon:ribbon?getComputedStyle(ribbon).animationName:'none',
    overflow:document.documentElement.scrollWidth-innerWidth
   };
  });
- assert.equal(motion.ink,'none');
+ assert.equal(motion.canvas,'none');
  assert.equal(motion.ribbon,'none');
  assert.ok(motion.overflow<=0,'Horizontal overflow by '+motion.overflow+'px');
  await trackerFits(page);
@@ -561,7 +565,7 @@ test('200% text keeps bookmark tabs clear of the caption and chips keep contrast
    uploaded:true,captureId:'cap-chip',showAddAnother:true
   });
  });
- const waiting=page.getByRole('button',{name:'2 tucked in · waiting'});
+ const waiting=page.getByRole('button',{name:'2 waiting'});
  await waiting.hover();
  await page.waitForTimeout(200);
  const hover=await waiting.evaluate(el=>{
@@ -579,7 +583,7 @@ test('200% text keeps bookmark tabs clear of the caption and chips keep contrast
  assert.equal(expanded.expanded,'true');
  assert.notEqual(expanded.bg,'rgb(237, 240, 230)');
  assert.ok(contrast(rgb(expanded.bg),rgb(expanded.color))>=4.5,'expanded contrast');
- const ready=page.getByRole('button',{name:'1 pressed · ready to review'});
+ const ready=page.getByRole('button',{name:'1 ready to review'});
  await ready.hover();
  await page.waitForTimeout(200);
  const readyHover=await ready.evaluate(el=>{

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-126 -126 355 380"><defs>
+<linearGradient id="brass" x1="0%" y1="0%" x2="87%" y2="100%"><stop stop-color="#86501e"/><stop offset=".15" stop-color="#efd9a2"/><stop offset=".33" stop-color="#ac6025"/><stop offset=".56" stop-color="#ffe2a1"/><stop offset=".78" stop-color="#a96326"/><stop offset="1" stop-color="#513318"/></linearGradient>
+<linearGradient id="walnut" x2="0" y2="1"><stop stop-color="#452710"/><stop offset=".3" stop-color="#b8723e"/><stop offset=".48" stop-color="#744122"/><stop offset="1" stop-color="#33180d"/></linearGradient>
+<linearGradient id="glass" x2=".55" y2="1"><stop stop-color="#fff" stop-opacity=".47"/><stop offset=".34" stop-color="#fffaf3" stop-opacity=".02"/><stop offset=".81" stop-color="#e5d098" stop-opacity="0"/><stop offset="1" stop-color="#7e4d25" stop-opacity=".19"/></linearGradient>
+
+</defs><g>
+<g transform="rotate(48)"><rect x="86" y="-16" width="92" height="32" fill="url(#brass)" stroke="#603518" stroke-width="3" rx="8"/><path d="M161 -21 Q191 -12 237 -22 Q311 -34 313 0 Q312 36 233 22 Q199 13 161 21Z" fill="url(#walnut)" stroke="#4d311a" stroke-width="3"/><rect x="143" y="-24" width="25" height="48" rx="7" fill="url(#brass)" stroke="#75441f" stroke-width="3"/></g>
+<circle r="108" fill="none" stroke="url(#brass)" stroke-width="16"/><circle r="116" fill="none" stroke="#523821" stroke-width="4"/><circle r="102" stroke="#4b2f22" fill="none" stroke-width="5"/>
+
+<circle r="98" fill="url(#glass)"/><path d="M-79 -21Q-66 -73 -12 -80" stroke="#fff" opacity=".74" fill="none" stroke-width="9" stroke-linecap="round"/>
+</g>
+</svg>
