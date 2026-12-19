@@ -1,4 +1,7 @@
 /* Suite rail is scoped to Kitchen pages rendered with data-suite. Standalone pages never load this file. */
+[data-suite] {
+  --suite-rail-h: 3.75rem;
+}
 [data-suite] .suite-skip {
   position: absolute;
   left: 0.75rem;

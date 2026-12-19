@@ -194,6 +194,11 @@
    btn.textContent=kitchenOn?'Kitchen mode on':'Kitchen mode off';
   }
  }
+ function syncTextScale(){
+  const px=parseFloat(getComputedStyle(document.documentElement).fontSize)||16;
+  document.body.classList.toggle('large-text',px>=31);
+ }
+
  function setKitchen(on){
   kitchenOn=!!on;
   storeSet(MODE_KEY,kitchenOn?'on':'off');
@@ -244,9 +249,14 @@
  function shoppingCount(){
   try{return app()?.shoppingLeft?.()||0;}catch{return 0;}
  }
+ function recipeMedia(){
+  if(typeof RecipeMedia!=='undefined'&&RecipeMedia)return RecipeMedia;
+  return root.RecipeMedia||null;
+ }
  function photoFor(recipe){
-  if(root.RecipeMedia&&recipe){
-   const fig=RecipeMedia.figure(recipe);
+  const media=recipeMedia();
+  if(media&&recipe&&typeof media.figure==='function'){
+   const fig=media.figure(recipe);
    fig.querySelectorAll('[style]').forEach(el=>el.removeAttribute('style'));
    const cap=fig.querySelector('figcaption');
    if(cap)cap.hidden=true;
@@ -625,6 +635,7 @@
 
  function bind(){
   applyMode();
+  syncTextScale();
   maybePrompt();
   $('kitchen-prompt-on')?.addEventListener('click',()=>setKitchen(true));
   $('kitchen-prompt-off')?.addEventListener('click',()=>{promptSeen=true;storeSet(PROMPT_KEY,'seen');hidePrompt();});
@@ -671,6 +682,8 @@
    if(!document.hidden&&wakeWanted&&(document.body.classList.contains('cook-view')||document.body.classList.contains('wall-view')))acquireWake();
   });
   addEventListener('pagehide',()=>{releaseWake();});
+  addEventListener('resize',syncTextScale);
+  new MutationObserver(syncTextScale).observe(document.documentElement,{attributes:true,attributeFilter:['style']});
  }
 
  let viewing=false;

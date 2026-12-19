@@ -89,6 +89,40 @@ test('guest-safe recipe projection drops notes, contributors and source document
  assert.deepEqual(safe.ingredients,[{text:'3½–4 lb boneless chuck roast'}]);
 });
 
+test('RecipeMedia is attached for wall and idle photo lookup',()=>{
+ const vm=require('node:vm');
+ const source=fs.readFileSync(__dirname+'/recipe-media.js','utf8');
+ const window={};
+ vm.runInNewContext(source,{Blob,window,document:{createElement(){return {append(){},querySelector(){return null},querySelectorAll(){return []},dataset:{},addEventListener(){}};}}});
+ assert.equal(typeof window.RecipeMedia,'object');
+ assert.equal(typeof window.RecipeMedia.figure,'function');
+ const media=fs.readFileSync(__dirname+'/recipe-media.js','utf8');
+ const js=fs.readFileSync(__dirname+'/kitchen-display.js','utf8');
+ assert.ok(media.includes("window.RecipeMedia=RecipeMedia"));
+ assert.ok(js.includes("typeof RecipeMedia!=='undefined'"));
+ assert.ok(js.includes('root.RecipeMedia'));
+ assert.ok(js.includes('media.figure(recipe)'));
+});
+
+test('wall UAT layout, timer contrast and wrap rules are present',()=>{
+ const css=fs.readFileSync(__dirname+'/kitchen-display.css','utf8');
+ assert.ok(css.includes('background: transparent'));
+ assert.ok(css.includes('article.timer-card'));
+ assert.ok(css.includes('overflow-wrap: normal'));
+ assert.ok(css.includes('word-break: normal'));
+ assert.ok(css.includes('@media (min-width: 64rem) and (min-height: 46rem)'));
+ assert.ok(css.includes('calc(100dvh - var(--suite-rail-h, 3.75rem))'));
+ assert.ok(css.includes('--suite-rail-h: 3.75rem'));
+ assert.ok(css.includes('@media (max-width: 48rem)'));
+ assert.ok(css.includes('@media (max-width: 640px)'));
+ assert.ok(css.includes('min-height: 3.5rem'));
+ assert.ok(css.includes('background: #ffffff1f'));
+ assert.ok(css.includes('body.large-text .cook-bottom'));
+ assert.ok(fs.readFileSync(__dirname+'/kitchen-display.js','utf8').includes('large-text'));
+ const suite=fs.readFileSync(__dirname+'/family/suite/suite-rail.css','utf8');
+ assert.ok(suite.includes('--suite-rail-h: 3.75rem'));
+});
+
 test('kitchen display assets stay CSP-safe and wired on kitchen pages',()=>{
  for(const page of ['index.html','scan.html','review.html']){
   const html=fs.readFileSync(__dirname+'/'+page,'utf8');
