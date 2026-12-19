@@ -1,10 +1,17 @@
-import {randomUUID, randomBytes, createHash} from 'node:crypto'
+import {randomUUID, randomBytes, createHash, timingSafeEqual} from 'node:crypto'
+import {allowedWorkerStage, availability, estimatedWait, ONLINE_MS, pageCount,
+  progressPct, stageLabel} from './progress.js'
 
 const ttlMs=300000
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 function region(box) {
   return Array.isArray(box) && box.length===4 && box.every(x=>Number.isFinite(x)&&x>=0) &&
     box[2]>0 && box[3]>0 && box[0]+box[2]<=1 && box[1]+box[3]<=1
+}
+function sameSecret(stored,provided) {
+  if (typeof stored!=='string' || typeof provided!=='string') return false
+  const left=Buffer.from(stored), right=Buffer.from(hash(provided))
+  return left.length===right.length && timingSafeEqual(left,right)
 }
 
 export function jobQueue(db,now,checked,onResult) {
@@ -17,7 +24,70 @@ export function jobQueue(db,now,checked,onResult) {
       WHEN NEW.active=0 BEGIN
         UPDATE capture_jobs SET state='manual',lease=NULL,expires=NULL
           WHERE state IN ('queued','leased') AND capture IN (SELECT id FROM captures WHERE owner=NEW.id);
-      END;`)
+      END;
+    CREATE TABLE IF NOT EXISTS worker_presence(
+      id INTEGER PRIMARY KEY CHECK(id=1), last_seen INTEGER);`)
+  const columns=new Set(sql('PRAGMA table_info(capture_jobs)').all().map(c=>c.name))
+  for (const [name,type] of [['stage','TEXT'],['stage_page','INTEGER'],['stage_total_pages','INTEGER'],
+      ['stage_updated_at','INTEGER'],['started_at','INTEGER']])
+    if (!columns.has(name)) db.exec('ALTER TABLE capture_jobs ADD COLUMN '+name+' '+type)
+
+  function seen(time) {
+    sql(`INSERT INTO worker_presence(id,last_seen) VALUES(1,?)
+      ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen`).run(time)
+  }
+  function presence(time) {
+    const last=sql('SELECT last_seen FROM worker_presence WHERE id=1').get()?.last_seen
+    return {workerLastSeen:Number.isFinite(last)?last:null, workerOnline:Number.isFinite(last) && time-last<=ONLINE_MS}
+  }
+  function expireStale(time) {
+    for (const job of sql("SELECT * FROM capture_jobs WHERE state='leased' AND expires<=?").all(time)) retry(job,job.expires)
+  }
+  function pageTotal(job) {
+    if (Number.isSafeInteger(job.stage_total_pages) && job.stage_total_pages>0) return job.stage_total_pages
+    try { return JSON.parse(job.pages||'[]').length || null } catch { return null }
+  }
+  function queuePosition(job,time) {
+    if (job.state!=='queued') return 0
+    return sql(`SELECT count(*) n FROM capture_jobs j JOIN captures c ON c.id=j.capture AND c.version=j.version
+      JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
+      WHERE j.state='queued' AND j.available<=? AND (j.available<? OR (j.available=? AND j.rowid<?))`)
+      .get(time,job.available,job.available,job.rowid).n
+  }
+  function derivedStage(job) {
+    if (job.state==='done') return 'ready'
+    if (job.state==='manual') return job.stage==='failed'?'failed':'manual'
+    if (job.state==='queued') return 'queued'
+    if (job.state==='leased') return allowedWorkerStage(job.stage)?job.stage:'reading_pages'
+    return 'queued'
+  }
+  function present(job,time,{result=false}={}) {
+    if (!job) return null
+    const stage=derivedStage(job)
+    const page=pageCount(job.stage_page)
+    const totalPages=pageTotal(job)
+    const started=Number.isFinite(job.started_at)?job.started_at:null
+    const updated=Number.isFinite(job.stage_updated_at)?job.stage_updated_at:started
+    const {workerOnline,workerLastSeen}=presence(time)
+    const position=queuePosition(job,time)
+    const view={
+      id:job.id, state:job.state, attempt:job.attempt, stage,
+      stageLabel:stageLabel(stage,page,totalPages),
+      page:stage==='reading_pages'?page:null,
+      totalPages, progressPct:progressPct(stage,page,totalPages),
+      updatedAt:updated, elapsedSec:started==null?0:Math.max(0,Math.floor((time-started)/1000)),
+      queuePosition:position, workerOnline, workerLastSeen,
+      estimatedWait:estimatedWait({state:job.state,stage,workerOnline,queuePosition:position}),
+      availability:availability({state:job.state,stage,workerOnline,queuePosition:position,
+        retryAt:job.state==='queued'?job.available:null,now:time})
+    }
+    if (result) view.result=job.result?JSON.parse(job.result):null
+    return view
+  }
+  function load(c) {
+    return sql(`SELECT rowid,id,state,attempt,available,result,pages,stage,stage_page,stage_total_pages,
+      stage_updated_at,started_at FROM capture_jobs WHERE capture=? AND version=? AND pipeline='v1'`).get(c.id,c.version)
+  }
 
   function submit(c,sources,b,reply) {
     if (c.version!==b.version) return reply(409)
@@ -26,36 +96,70 @@ export function jobQueue(db,now,checked,onResult) {
       return {...p,sha256,size,type}
     })
     if (!pages.length) return reply(400)
-    sql(`INSERT OR IGNORE INTO capture_jobs VALUES(?,?,?,'v1',?,'queued',0,0,NULL,NULL,NULL,NULL)`)
-      .run(randomUUID(),c.id,c.version,JSON.stringify(pages))
-    if (b.retry===true) sql("UPDATE capture_jobs SET state='queued',attempt=0,available=0 WHERE capture=? AND version=? AND state='manual'").run(c.id,c.version)
+    const time=now()
+    sql(`INSERT OR IGNORE INTO capture_jobs(id,capture,version,pipeline,pages,state,attempt,available,
+      lease,expires,receipt,result,stage,stage_page,stage_total_pages,stage_updated_at,started_at)
+      VALUES(?,?,?,'v1',?,'queued',0,0,NULL,NULL,NULL,NULL,'queued',NULL,?,?,?)`)
+      .run(randomUUID(),c.id,c.version,JSON.stringify(pages),pages.length,time,time)
+    if (b.retry===true) sql(`UPDATE capture_jobs SET state='queued',attempt=0,available=0,stage='queued',
+      stage_page=NULL,stage_updated_at=?,started_at=?,lease=NULL,expires=NULL
+      WHERE capture=? AND version=? AND state='manual'`).run(time,time,c.id,c.version)
     return reply(200,status(c))
   }
   function status(c) {
-    const job=sql("SELECT id,state,attempt,result FROM capture_jobs WHERE capture=? AND version=? AND pipeline='v1'").get(c.id,c.version)
-    if (job) job.result=JSON.parse(job.result)
-    return job
+    const time=now()
+    expireStale(time)
+    return present(load(c),time,{result:true})
+  }
+  function summary(c) {
+    const time=now()
+    expireStale(time)
+    return present(load(c),time)
   }
   function retry(job,time,permanent=false) {
     const state=permanent || job.attempt>=3?'manual':'queued'
-    sql('UPDATE capture_jobs SET state=?,available=?,lease=NULL,expires=NULL WHERE id=?')
-      .run(state,time+30000*job.attempt,job.id)
+    sql(`UPDATE capture_jobs SET state=?,available=?,lease=NULL,expires=NULL,stage=?,
+      stage_page=NULL,stage_updated_at=? WHERE id=?`)
+      .run(state,time+30000*job.attempt,state==='manual'?'manual':'queued',time,job.id)
+  }
+  function applyProgress(job,b,time) {
+    const stage=allowedWorkerStage(b.stage)?b.stage:null
+    let page=pageCount(b.page), total=pageCount(b.totalPages) ?? pageTotal(job)
+    if (page && total && page>total) page=null
+    if (!stage && page==null && pageCount(b.totalPages)==null) return
+    total=pageCount(b.totalPages)
+    sql(`UPDATE capture_jobs SET stage=COALESCE(?,stage), stage_page=COALESCE(?,stage_page),
+      stage_total_pages=COALESCE(?,stage_total_pages), stage_updated_at=? WHERE id=?`)
+      .run(stage,page,total,time,job.id)
+  }
+  function renew(id,b,time) {
+    sql('UPDATE capture_jobs SET expires=? WHERE id=?').run(time+ttlMs,id)
+    const job=sql('SELECT * FROM capture_jobs WHERE id=?').get(id)
+    applyProgress(job,b||{},time)
+    return replySafe(time)
+  }
+  function replySafe(time) {
+    return {expires:time+ttlMs,ttlMs}
   }
   function worker(method,path,b,headers,reply) {
     const time=now()
     if (path==='/internal/jobs/lease' && method==='POST') {
+      seen(time)
       if (b.pipelines && (!Array.isArray(b.pipelines)||!b.pipelines.includes('v1'))) return reply(204)
-      for (const job of sql("SELECT * FROM capture_jobs WHERE state='leased' AND expires<=?").all(time)) retry(job,job.expires)
+      expireStale(time)
       const job=sql(`SELECT j.* FROM capture_jobs j JOIN captures c ON c.id=j.capture AND c.version=j.version
         JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
         WHERE j.state='queued' AND j.available<=? ORDER BY j.available,j.rowid LIMIT 1`).get(time)
       if (!job) return reply(204)
       const lease=randomBytes(32).toString('hex'), expires=time+ttlMs
-      sql("UPDATE capture_jobs SET state='leased',attempt=attempt+1,lease=?,expires=? WHERE id=?").run(hash(lease),expires,job.id)
+      const total=pageTotal(job)
+      sql(`UPDATE capture_jobs SET state='leased',attempt=attempt+1,lease=?,expires=?,
+        stage='reading_pages',stage_page=1,stage_total_pages=?,stage_updated_at=?,
+        started_at=COALESCE(started_at,?) WHERE id=?`).run(hash(lease),expires,total,time,time,job.id)
       return reply(200,{id:job.id,pipeline:job.pipeline,version:job.version,lease,expires,ttlMs,
         attempt:job.attempt+1,pages:JSON.parse(job.pages)})
     }
-    const match=/^\/internal\/jobs\/([\w-]+)\/(sources\/[\w-]+|heartbeat|result)$/.exec(path)
+    const match=/^\/internal\/jobs\/([\w-]+)\/(sources\/[\w-]+|heartbeat|progress|result)$/.exec(path)
     if (!match) return reply(404)
     const [,id,action]=match
     const job=sql('SELECT * FROM capture_jobs WHERE id=?').get(id)
@@ -64,19 +168,17 @@ export function jobQueue(db,now,checked,onResult) {
     const lease=source?headers['x-lease']:b.lease
     if (!job || typeof lease!=='string') return reply(409)
     if (action==='result' && job.receipt===hash(b)) return reply(200)
-    if (job.lease!==hash(lease)) return reply(409)
+    if (!sameSecret(job.lease,lease)) return reply(409)
     if (job.state!=='leased' || job.expires<=time || !sql(`SELECT 1 FROM captures c JOIN members m
         ON c.owner=m.id AND c.home=m.home AND m.active=1 WHERE c.id=? AND c.version=?`).get(job.capture,job.version)) return reply(409)
+    seen(time)
     const pages=JSON.parse(job.pages)
     if (source) {
       const page=pages.find(p=>p.sourceId===action.slice(8))
       if (!page) return reply(404)
       return reply(200,checked({...page,id:page.sourceId}),page.type)
     }
-    if (action==='heartbeat') {
-      sql('UPDATE capture_jobs SET expires=? WHERE id=?').run(time+ttlMs,id)
-      return reply(200,{expires:time+ttlMs,ttlMs})
-    }
+    if (action==='heartbeat' || action==='progress') return reply(200,renew(id,b,time))
     if (b.version!==job.version || (b.pipeline!==undefined && b.pipeline!==job.pipeline) ||
         JSON.stringify(b.hashes)!==JSON.stringify(pages.map(p=>p.sha256))) return reply(409)
     if (b.error===true) {
@@ -91,7 +193,8 @@ export function jobQueue(db,now,checked,onResult) {
       Array.isArray(e.alternatives) && e.alternatives.every(a=>typeof a==='string') &&
       (e.abstain===true ? e.raw===null && e.uncertain : typeof e.raw==='string'))) return reply(400)
     const {lease:unused,...result}=b
-    sql("UPDATE capture_jobs SET state='done',receipt=?,result=? WHERE id=?").run(hash(b),JSON.stringify(result),id)
+    sql(`UPDATE capture_jobs SET state='done',receipt=?,result=?,stage='ready',
+      stage_updated_at=?,lease=NULL,expires=NULL WHERE id=?`).run(hash(b),JSON.stringify(result),time,id)
     // Desktop pilot status only: engine names, timing and page count. Never recipe text.
     if (onResult) try {
       onResult({timingMs:Number.isFinite(b.timingMs)?b.timingMs:null,pages:pages.length,
@@ -100,5 +203,5 @@ export function jobQueue(db,now,checked,onResult) {
     } catch {}
     return reply(200)
   }
-  return {submit,status,worker}
+  return {submit,status,summary,worker}
 }

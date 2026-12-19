@@ -14,7 +14,7 @@ async function serve(t){
  const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
-  const allowed=/^\/(?:scan\.html|[\w-]+\.css|(?:recipe-sources|scanner|header-menu|printed-reader|capture-[\w-]+|assets\/ocrad)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2))$/;
+  const allowed=/^\/(?:scan\.html|[\w-]+\.css|(?:recipe-sources|scanner|scan-progress|header-menu|printed-reader|capture-[\w-]+|assets\/ocrad)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2))$/;
   if(req.method==='GET'&&allowed.test(path)){
    const file=await readFile(join(__dirname,path)).catch(()=>null);
    if(file)return res.writeHead(200,{'Content-Type':types[extname(path)]}).end(file);
@@ -542,11 +542,15 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  await progress.waitFor();
  assert.match(await progress.textContent(),/^Queued for the reader/);
  assert.equal(await page.locator('#reader-suggestions-list').isVisible(),false,'no lines while queued');
+ const live=page.locator('#scan-progress');
+ await live.waitFor();
+ assert.match(await page.locator('#scan-progress-status').textContent(),/Waiting for desktop reader|about a minute|ahead in queue/);
 
  const lease=await (await worker('lease',{pipelines:['v1']})).json();
  const id=(await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list())[0].id));
  await page.locator('#sync-status').filter({hasText:'Reading'}).waitFor();
  assert.match(await progress.textContent(),/^Reading now/);
+ assert.match(await page.locator('#scan-progress-stage').textContent(),/Reading/);
 
  // A page-level retake, as the worker reports it: status retake, reason shadow,unreadable.
  const payload=structuredClone(recorded);

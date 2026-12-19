@@ -113,9 +113,9 @@ def test_power_cut_mid_recognition_retries_after_lease_expiry(tmp_path):
 
 
 def test_lease_expiring_during_recognition_is_not_posted(tmp_path):
-    with server() as srv:
-        w = make_worker(srv, tmp_path, hooks={"after_page": lambda job, page: srv.advance(290_000)})
-        assert w.run_once() == "result:None"
+        with server(heartbeat=False, progress=False) as srv:
+            w = make_worker(srv, tmp_path, hooks={"after_page": lambda job, page: srv.advance(290_000)})
+            assert w.run_once() == "result:None"
         assert srv.accepted == [] and not [p for p in srv.log if p[1].endswith("/result")]
 
 

@@ -126,7 +126,8 @@ export function captureStore(db, directory, now=Date.now, onResult) {
       return request(user,home,'GET',path+'/'+uid,null,headers,reply)
     }
     if (path==='/api/captures' && method==='GET') return reply(200,sql(
-      'SELECT id,version,updated FROM captures WHERE owner=? AND home=? ORDER BY updated DESC').all(user,home))
+      'SELECT id,version,updated FROM captures WHERE owner=? AND home=? ORDER BY updated DESC').all(user,home)
+      .map(row=>({...row,job:jobs.summary(row)})))
     if (!key(id)) fail(404)
     const c=sql('SELECT * FROM captures WHERE id=?').get(id)
     if (!c) fail(404)

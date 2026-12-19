@@ -4,6 +4,7 @@ POST /internal/jobs/lease            -> 204 | lease JSON
 GET  /internal/jobs/{id}/sources/{s} -> original bytes (bearer + X-Lease)
 POST /internal/jobs/{id}/result      -> 200 accepted/replayed | 409 stale/expired/conflict
 POST /internal/jobs/{id}/heartbeat   -> optional; 404 means not supported
+POST /internal/jobs/{id}/progress    -> optional stage report; 404 falls back to heartbeat
 
 The worker only makes outbound requests. The bearer token comes from the
 environment and is never logged, journaled or included in errors.
@@ -281,9 +282,22 @@ class JobClient:
             return Response(413, b'{"error":"result too large"}', {})
         return self._request("POST", f"/internal/jobs/{quote(job_id, safe='')}/result", body)
 
-    def heartbeat(self, job_id: str, lease: str) -> Optional[int]:
-        """Return the new expiry (ms) or None if the server does not support heartbeats."""
-        r = self._request("POST", f"/internal/jobs/{quote(job_id, safe='')}/heartbeat", {"lease": lease})
+    def heartbeat(self, job_id: str, lease: str, progress: Optional[dict] = None) -> Optional[int]:
+        """Return the new expiry (ms) or None if the server does not support heartbeats.
+
+        Optional progress fields (stage, page, totalPages) are ignored by older servers.
+        A dedicated /progress route is tried first when progress is given; 404 falls
+        back to heartbeat so mixed-version pilots keep working.
+        """
+        body = {"lease": lease}
+        if progress:
+            for key in ("stage", "page", "totalPages"):
+                if key in progress and progress[key] is not None:
+                    body[key] = progress[key]
+        path = "progress" if progress else "heartbeat"
+        r = self._request("POST", f"/internal/jobs/{quote(job_id, safe='')}/{path}", body)
+        if progress and r.status in (404, 405):
+            r = self._request("POST", f"/internal/jobs/{quote(job_id, safe='')}/heartbeat", body)
         if r.status == 200:
             return (r.json() or {}).get("expires")
         if r.status in (404, 405):
