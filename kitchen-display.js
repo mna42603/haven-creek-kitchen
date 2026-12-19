@@ -60,13 +60,17 @@
   if(/^s/.test(u))return 1000;
   return 0;
  }
+ function durationQty(raw){
+  return qtyValue(String(raw||'').replace(/(\d)([½⅓⅔¼¾⅛⅜⅝⅞])/,'$1 $2'));
+ }
  function extractTimes(text){
   const src=String(text||'');
   const found=[];
-  const re=/(\d+(?:\.\d+)?|\d+\s*\/\s*\d+|[½⅓⅔¼¾⅛⅜⅝⅞]|\d+\s*[½⅓⅔¼¾⅛⅜⅝⅞])\s*(?:-|–|to)?\s*(\d+(?:\.\d+)?|\d+\s*\/\s*\d+|[½⅓⅔¼¾⅛⅜⅝⅞])?\s*(hours?|hrs?|hr|minutes?|mins?|min|seconds?|secs?|sec)\b(?:\s+(\d+(?:\.\d+)?)\s*(minutes?|mins?|min))?/gi;
+  const qty='(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛⅜⅝⅞]|\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞])';
+  const re=new RegExp('('+qty+')\\s*(?:-|–|to)?\\s*('+qty+')?\\s*(hours?|hrs?|hr|minutes?|mins?|min|seconds?|secs?|sec)\\b(?:\\s+(\\d+(?:\\.\\d+)?)\\s*(minutes?|mins?|min))?','gi');
   let m;
   while((m=re.exec(src))){
-   const high=qtyValue(String(m[2]||m[1]).replace(/(\d)([½⅓⅔¼¾⅛⅜⅝⅞])/,'$1 $2'));
+   const high=durationQty(m[2]||m[1]);
    if(high==null)continue;
    let ms=high*unitMs(m[3]);
    if(m[4]&&/^h/i.test(m[3]))ms+=(+m[4])*60000;
@@ -170,6 +174,7 @@
  let kitchenOn=storeGet(MODE_KEY,'off')==='on';
  let promptSeen=storeGet(PROMPT_KEY,'')==='seen';
  let timers=sessionGet(TIMER_KEY,[]);
+ if(!Array.isArray(timers))timers=[];
  let wakeWanted=storeGet(WAKE_KEY,'off')==='on';
  let wakeLock=null;
  let idleTimer=null;
@@ -437,9 +442,10 @@
    if(count)count.textContent=rows.length?String(rows.length):'';
    if(!rows.length){
     const empty=N('p','No timers running');empty.className='timer-empty';
-    const add=N('button','+ New timer');add.type='button';add.className='timer-new';add.onclick=()=>{$('timer-picker').hidden=false;$('timer-picker').querySelector('button')?.focus();};
-    host.append(empty,add);
+    host.append(empty);
    }else rows.forEach(t=>host.append(timerCard(t)));
+   const add=N('button','+ New timer');add.type='button';add.className='timer-new';add.onclick=()=>{$('timer-picker').hidden=false;$('timer-picker').querySelector('button')?.focus();};
+   host.append(add);
   }
   const cookHost=$('cook-timer-bar');
   if(cookHost){

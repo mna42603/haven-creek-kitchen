@@ -23,6 +23,20 @@ test('extracts cook-step timer chips from written times',()=>{
  assert.ok(hours[0].ms>=3*3600000-1);
 });
 
+test('mixed-number durations keep the whole amount instead of the fraction alone',()=>{
+ assert.equal(Core.extractTimes('1½ hours')[0].ms,90*60000);
+ assert.equal(Core.extractTimes('2 ½ hours')[0].ms,150*60000);
+ assert.equal(Core.extractTimes('2 1/2 hours')[0].ms,150*60000);
+ assert.equal(Core.extractTimes('1 1/4 hours')[0].ms,75*60000);
+ assert.equal(Core.extractTimes('3 1/2 minutes')[0].ms,210*1000);
+ const range=Core.extractTimes('Bake 1 to 1½ hours');
+ assert.ok(range.length>=1);
+ assert.equal(range[0].ms,90*60000);
+ assert.match(range[0].label,/1 to 1½ hours|1½ hours/);
+ const prep=Core.estimateMinutes({instructions:['Simmer 1½ hours.','Rest 1 1/4 hours.']});
+ assert.equal(prep,165);
+});
+
 test('reads oven temperature and estimates a prep window from recipe text',()=>{
  const recipe={
   title:'Classic Pot Roast',
