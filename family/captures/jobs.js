@@ -132,8 +132,6 @@ export function jobQueue(db,now,checked,onResult) {
     if (!job || job.state!=='done' || !job.result) return 0
     try {
       const result=JSON.parse(job.result)
-      if (Number.isInteger(result?.quality?.flagged_count) && result.quality.flagged_count>=0)
-        return result.quality.flagged_count
       const items=result?.recipe?.ingredients
       return Array.isArray(items)?items.filter(item=>item&&item.uncertain===true).length:0
     } catch { return 0 }

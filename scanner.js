@@ -9,18 +9,23 @@ const whole=[0,0,1,1];
 let pages=[],historyPages=[],busy=false;
 let draft={clientId:uuid(),uploads:{}};
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100).replace(/-+$/,'')||'recipe-draft';
-const value=id=>$(id).value.trim();
+const value=id=>$(id)?.value.trim()||'';
 const lines=s=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-const fields=keys=>Object.fromEntries(keys.map(k=>[k,$(k).value]));
+const fields=keys=>Object.fromEntries(keys.map(k=>[k,$(k)?.value||'']));
 const unique=list=>[...new Map(list.map(p=>[p.key,p])).values()];
 const previewCache=new WeakMap();
 let previewQueue=Promise.resolve();
 const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
-function setStatus(s){$('progress').textContent=s;}
-function result(s){$('result').textContent=s;}
-function status(s){$('sync-status').textContent=s;}
+function setStatus(s){if($('progress'))$('progress').textContent=s;}
+function result(s){if($('result'))$('result').textContent=s;}
+function status(s){if($('sync-status'))$('sync-status').textContent=s;}
 function button(text,click,disabled=false){
  return Object.assign(element('button',text),{type:'button',disabled:busy||disabled,onclick:click});
+}
+function showScreen(name){
+ const capture=$('screen-capture'),process=$('screen-process');
+ if(capture)capture.hidden=name!=='capture';
+ if(process)process.hidden=name!=='process';
 }
 function changePages(next,message,index=0){
  if(busy)return;
@@ -30,7 +35,7 @@ function changePages(next,message,index=0){
  renderPages();
  changed();
  setStatus(message);
- $('pages').children?.[index]?.focus({preventScroll:true});
+ $('pages')?.children?.[index]?.focus({preventScroll:true});
 }
 function update(index,changes,message){
  changePages(pages.map((p,i)=>i===index?{...p,...changes}:p),message,index);
@@ -38,28 +43,31 @@ function update(index,changes,message){
 function move(index,delta){
  const next=pages.slice();
  next.splice(index+delta,0,...next.splice(index,1));
- changePages(next,'Moved to page '+(index+delta+1)+'. Check the transcription order.',index+delta);
+ changePages(next,'Moved to page '+(index+delta+1)+'.',index+delta);
 }
-$('undo').onclick=()=>{
+if($('undo'))$('undo').onclick=()=>{
  if(busy||!historyPages.length)return;
  pages=historyPages.pop();
- renderPages();changed();setStatus('Page change undone. Your text was kept.');
+ renderPages();changed();setStatus('Page change undone.');
 };
+let adjustIndex=0;
 function renderPages(){
- const root=$('pages');root.replaceChildren();
+ const root=$('pages');
+ if(!root)return;
+ root.replaceChildren();
  const originals=unique(pages).length;
- $('page-count').textContent=pages.length?pages.length+(pages.length===1?' page':' pages')+' / '+originals+(originals===1?' original':' originals'):'';
- $('more-pages').hidden=$('new-recipe').hidden=!pages.length;
- $('camera').parentElement?.classList.toggle('primary',!pages.length);
- $('undo').hidden=!historyPages.length;
+ if($('page-count'))$('page-count').textContent=pages.length?pages.length+(pages.length===1?' page':' pages')+' / '+originals+(originals===1?' original':' originals'):'';
+ if($('page-tray'))$('page-tray').hidden=!pages.length;
+ if($('more-pages'))$('more-pages').hidden=!pages.length;
+ if($('process-recipe'))$('process-recipe').hidden=!(pages.length||value('raw'));
+ if($('undo'))$('undo').hidden=!historyPages.length;
  pages.forEach((p,i)=>{
   const figure=element('figure','');
   figure.tabIndex=-1;
   figure.setAttribute('data-id',p.id);
-  const label='Page '+(i+1)+(p.side==='unspecified'?'':' - '+p.side);
+  const label='Page '+(i+1);
   figure.append(element('figcaption',label));
   if(p.file.type.startsWith('image/')){
-   // Avoid decoding a batch of full-size originals concurrently on phones.
    const canvas=previewCache.get(p)||document.createElement('canvas');
    canvas.setAttribute('aria-label',label+' preview, '+p.rotation+' degrees');
    figure.append(canvas);
@@ -78,41 +86,33 @@ function renderPages(){
   for(const note of p.warnings||[])figure.append(element('p',note));
   const bar=element('div','');bar.className='actions';
   bar.append(button('Move earlier',()=>move(i,-1),i===0),button('Move later',()=>move(i,1),i===pages.length-1));
-  if(p.file.type.startsWith('image/')){
-   bar.append(button('Rotate',()=>update(i,{rotation:(p.rotation+90)%360},'Rotated preview. Original unchanged.')),
-    button('Crop',()=>editCrop(i)),button('Read print',()=>readPrint(p)));
-  }
   figure.append(bar);
-  const options=element('details','');options.className='page-options';
-  options.append(element('summary','Side, retake and file options'));
-  const select=element('select','');
-  for(const [val,title] of [['unspecified','Page'],['front','Front of card'],['back','Back of card']]){
-   select.append(Object.assign(element('option',title),{value:val,selected:val===p.side}));
-  }
-  select.onchange=()=>update(i,{side:select.value},'Side updated.');
-  const side=element('label','Side');side.append(select);options.append(side);
+  const more=element('details','');more.className='page-more';
+  more.append(element('summary','More'));
   const actions=element('div','');actions.className='actions';
   if(p.file.type.startsWith('image/')){
-   const label=element('label','Retake');label.className='button';
-   const retake=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',capture:'environment',onchange:e=>addFiles(e.target,i)});
+   actions.append(button('Adjust',()=>openAdjust(i)));
+   const retakeLabel=element('label','Retake');retakeLabel.className='button';
+   const retake=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',onchange:e=>addFiles(e.target,i)});
    retake.dataset.retake=String(i);
-   label.append(retake);
-   actions.append(label,button('Download '+p.file.name,()=>download(p.file)));
+   retakeLabel.append(retake);
+   actions.append(retakeLabel);
   }
-  if(p.kind==='pdf')actions.append(button('Set PDF page count',()=>pdfCount(p)));
-  actions.append(button('Remove',()=>changePages(pages.filter(x=>x!==p),'Page removed from the order. Use Undo to restore it. Text and server originals kept.',Math.max(0,i-1))));
-  options.append(actions);figure.append(options);root.append(figure);
+  actions.append(button('Remove',()=>changePages(pages.filter(x=>x!==p),'Page removed. Use Undo to restore it.',Math.max(0,i-1))));
+  more.append(actions);figure.append(more);root.append(figure);
  });
 }
-function pdfCount(page){
- const count=Number(prompt('How many pages are in the PDF? This resets the order for this document.',pages.filter(p=>p.key===page.key).length));
- if(!count)return;
- const next=pages.filter(p=>p.key!==page.key);
- if(!Number.isInteger(count)||count<1||count+next.length>512)return setStatus('Use 1 to 512 total pages.');
- const at=pages.findIndex(p=>p.key===page.key);
- next.splice(at,0,...Array.from({length:count},(_,index)=>({...page,id:uuid(),index,warnings:[]})));
- changePages(next,'PDF page order reset. Check the transcription.',at);
+function openAdjust(i){
+ adjustIndex=i;
+ const dialog=$('adjust-dialog');
+ if(dialog?.showModal)dialog.showModal();
+ else editCrop(i);
 }
+if($('adjust-rotate'))$('adjust-rotate').onclick=()=>{
+ update(adjustIndex,{rotation:(pages[adjustIndex].rotation+90)%360},'Rotated preview. Original unchanged.');
+};
+if($('adjust-crop'))$('adjust-crop').onclick=()=>{$('adjust-dialog')?.close();editCrop(adjustIndex);};
+if($('adjust-close'))$('adjust-close').onclick=()=>$('adjust-dialog')?.close();
 function editCrop(i){
  const p=pages[i],dialog=$('crop-dialog'),img=$('crop-image');
  const url=URL.createObjectURL(p.file);
@@ -146,6 +146,7 @@ function editCrop(i){
  show(p.crop);
  dialog.showModal();
 }
+
 async function drawPage(p,canvas,limit){
  const img=new Image(),url=URL.createObjectURL(p.file);
  try{
@@ -196,74 +197,6 @@ async function printedText(p){
   });
  }finally{clearTimeout(timer);worker.terminate();}
 }
-let reading=false;
-async function readPrint(p){
- if(reading)return setStatus('Please wait for the current page to finish reading.');
- if(p.noisy)return setStatus('Too much background noise to read. Retake on a plain counter or type the recipe. Your text is unchanged.');
- reading=true;
- setStatus('Reading this page on your device. You can keep typing.');
- try{
-  const text=await printedText(p);
-  if(busy||!pages.includes(p))return;
-  if(!clearPrint(text))throw Error('Too many unclear characters. Try a closer photo or type the recipe.');
-  const suggestion=markPrint(text);
-  if(confirm('Check amounts and fractions. Append this reading to your transcription?\n\n'+suggestion)){
-   appendText(suggestion);
-   changed();
-   setStatus('Reading appended. Correct any [check] marks against the original.');
-  }else setStatus('Your text is unchanged.');
- }catch(e){setStatus(e.message+' Your text is unchanged.');}
- finally{reading=false;}
-}
-function appendText(text){
- $('raw').value=[$('raw').value,text].filter(Boolean).join('\n\n');
-}
-function lock(){
- busy=true;
- const controls=Array.from(document.querySelectorAll?.('main button,main input,main select,main textarea')||[]).filter(el=>!el.disabled);
- controls.forEach(el=>el.disabled=true);
- return ()=>{busy=false;controls.forEach(el=>el.disabled=false);};
-}
-async function addFiles(input,retake=-1){
- if(busy)return;
- const unlock=lock(),messages=[],before=pages;
- let next=pages.slice();
- try{
-  for(const file of input.files){
-   const keys=new Set([...Object.keys(draft.uploads),...next.map(p=>p.key)]);
-   if(keys.size>=8){messages.push('Only eight originals fit. Remaining files were skipped.');break;}
-   try{
-    const {kind,type,text,pageCount,warnings=[]}=await RecipeSources.read(file);
-    const source=new File([file],file.name,{type});
-    const photo=type.startsWith('image/');
-    if(retake>=0&&!photo)throw Error('Select a photo for the retake.');
-    if(next.length+(pageCount||1)-(retake>=0?1:0)>512)throw Error('Only 512 pages fit.');
-    const {warnings:tips=[],crop,noisy}=photo?await CaptureQuality.inspect(source):{};
-    const key=uuid(),previous=next[retake];
-    let side=previous?.side||(input.id==='back-card'?'back':photo&&!next.length?'front':'unspecified');
-    if(side==='back'&&!previous&&next.length&&next[next.length-1].side==='unspecified'){
-     next[next.length-1]={...next[next.length-1],side:'front'};
-    }
-    const refs=Array.from({length:pageCount||1},(_,index)=>({
-     key,id:uuid(),file:source,kind,side,index,rotation:0,crop:whole,
-     warnings:index===0?[...warnings,...tips]:[],detected:crop,noisy,supersedes:previous?.id||null
-    }));
-    if(previous)next.splice(retake,1,...refs);else next.push(...refs);
-    if(text?.trim())appendText(text);
-    if(kind==='pdf'&&!pageCount)messages.push('Check the PDF and set its page count in file options.');
-    if(crop)messages.push('Possible edges found. Choose Crop to check them.');
-   }catch(e){messages.push(file.name+' skipped. '+e.message);}
-  }
- }finally{
-  input.value='';unlock();
-  if(next.length!==before.length||next[retake]!==before[retake]){
-   changePages(next,[retake>=0?'Retake attached. Undo restores the previous photo.':'Check page order and sides.',...messages].join(' '),Math.max(retake,0));
-  }else setStatus(messages.join(' '));
- }
-}
-for(const id of ['camera','gallery','documents','back-card','another','choose'])$(id).onchange=e=>addFiles(e.target);
-$('done').onclick=$('type-recipe').onclick=()=>$('raw').focus();
-$('back-pages').onclick=()=>$('capture').scrollIntoView();
 
 function splitText(text){
  const rows=lines(text),out={title:'',yield:'',ingredients:[],instructions:[],notes:[]};
@@ -285,66 +218,7 @@ function splitText(text){
  }
  return out;
 }
-$('split').onclick=()=>{
- const raw=value('raw');
- if(!raw){$('raw').focus();return;}
- if(!clearPrint(raw)){setStatus('Too much unreadable text. Check the original before filling the recipe.');return;}
- const p=splitText(raw);
- const fields={title:p.title,yield:p.yield,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
- const changes=Object.keys(fields).filter(k=>fields[k]);
- if(changes.some(id=>value(id)&&fields[id]!==value(id))&&!confirm('Replace the currently entered fields with suggestions from the source?'))return;
- for(const id of changes)$(id).value=fields[id];
- changed();
- setStatus('Check the suggestions against the original, especially amounts, temperatures and page references.');
-};
-function checkAmounts(){
- if(/\[check /i.test(value('ingredients')+' '+value('instructions')))throw Error('Correct the amounts marked [check] in the recipe fields first.');
-}
-function recipe(){checkAmounts();if(!value('title')||!lines(value('ingredients')).length||!lines(value('instructions')).length)throw Error('Enter a recipe title, ingredients and directions before exporting.');const note=lines(value('notes'));note.push('Unreviewed browser transcription or manual entry; verify all quantities, source and directions.');if(value('contributor'))note.push('Submitted by: '+value('contributor'));if(pages.length)note.push(pages.length+' original file(s) selected; attach or share separately. Original archive location not yet verified.');return {schema_version:1,id:slug(value('title')),title:value('title'),status:'draft',visibility:'private',yield:value('yield')||null,ingredients:lines(value('ingredients')).map(text=>({text})),instructions:lines(value('instructions')).map(text=>({text})),source:{type:value('type'),attribution:value('source')||null,reference:null,original_images:[],captured_on:new Date().toISOString().slice(0,10)},family_story:value('story')||null,family_source:value('family')||null,review_notes:note};}
-function jsonFile(r){return new File([JSON.stringify(r,null,2)+'\n'],r.id+'.json',{type:'application/json'});}
-function sourceFile(r){return new File([value('raw')],r.id+'-source.txt',{type:'text/plain'});}
-function download(f){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
-function doAction(fn){return async()=>{try{await fn();}catch(e){if(e.name!=='AbortError')result(e.message||String(e));}};}
-// A scan is a new review event, not a published recipe.
-function makeIntakeEvent(fields,id,at,eventId){
- const after={title:fields.title,yield:fields.yield,attribution:fields.source,family:fields.family,ingredients:fields.ingredients,directions:fields.instructions,notes:fields.notes,story:fields.story,answers:'[]',state:'pending'};
- return {id:eventId,recipeId:id,actor:fields.contributor,at,created:true,previous:null,before:null,after,source:{type:fields.type,rawText:fields.raw,photoCount:fields.photoCount,photosArchived:false,localFiles:fields.localFiles||0}};
-}
-$('queue').onclick=doAction(async()=>{
- if(family?.captures)return saveCapture();
- if(busy)throw Error('Wait until the files are ready.');
- checkAmounts();
- if(!value('title')||!value('contributor'))throw Error('Please add your name and the recipe name.');
- const fields=Object.fromEntries(['title','yield','source','family','ingredients','instructions','notes','story','contributor','type','raw'].map(k=>[k,value(k)]));fields.photoCount=pages.filter(p=>!p.kind||p.file.type.startsWith('image/')).length;
- const originals=unique(pages);
- fields.localFiles=originals.length;
- const id='local-'+crypto.randomUUID(),event=makeIntakeEvent(fields,id,new Date().toISOString(),crypto.randomUUID());
- const unlock=lock();
- let stored=false;
- try{
-  if(originals.length){
-   try{await RecipeSources.storage(id,originals);stored=true;}
-   catch{throw Error('Originals could not be saved. Keep this tab open and download or share the draft.');}
-  }
-  const saved=JSON.parse(localStorage.getItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'))||'{}');
-  if(!saved||!Array.isArray(saved.events||[]))throw Error('Could not open reviews.');
-  if(globalThis.FamilyKitchen)await FamilyKitchen.contribute(event);
-  localStorage.setItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'),JSON.stringify({...saved,name:fields.contributor,events:[...(saved.events||[]),event]}));
- }catch(e){
-  $('queue').disabled=false;
-  if(stored)await RecipeSources.storage(id,null);
-  throw e;
- }finally{unlock();}
- queued=true;
- $('queue').disabled=true;
- await persist();
- result(globalThis.FamilyKitchen?'Shared as a family draft. Originals stay on this device.':'Saved to your review list. Attached originals stay in this browser only. Keep a separate copy.');
- const a=document.createElement('a');a.href='review.html?id='+encodeURIComponent(id);a.textContent=' Open this recipe to check it.';$('result').append(a);
-});
-$('export').onclick=doAction(()=>{download(jsonFile(recipe()));result('Draft downloaded. Share it and the original files privately with your recipe reviewer.');});
-$('raw-save').onclick=doAction(()=>{download(sourceFile({id:slug(value('title'))}));result('Source transcription downloaded.');});
-$('share').onclick=doAction(async()=>{const r=recipe(),files=[jsonFile(r),sourceFile(r),...unique(pages).map(p=>p.file)];if(navigator.share&&navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:r.title+' — recipe draft'});result('Share menu completed. Confirm that the recipient received all files.');}else{download(files[0]);result('File sharing is not supported by this browser. JSON downloaded; use Download source text and attach the original files from your device.');}});
-$('copy').onclick=doAction(async()=>{const r=recipe();const body='Recipe draft: '+r.title+'\n\nPlease review against the attached source files before approving.\n\n'+JSON.stringify(r,null,2)+'\n\nOriginal source text:\n'+value('raw');if(!navigator.clipboard)throw Error('Clipboard unavailable. Download the JSON and source text instead.');await navigator.clipboard.writeText(body);result('Copied. Share privately with your recipe reviewer or paste into your family review inbox and attach the files.');});
+
 // One recoverable working copy per account. Legacy review events stay append-only.
 const workingKey='capture-in-progress';
 let pendingLocal=Promise.resolve(),editNumber=0,queued=false;
@@ -385,6 +259,7 @@ function restoreValues(values){
  for(const k of draftFields)$(k).value=values[k]??(k==='type'?'printed':'');
  if(family)$('contributor').value=family.name;
 }
+
 // Reader results are untrusted suggestions. Show them; never fill or approve without the owner.
 let readerSuggestions=null;
 const FRACTION_GLYPHS=/[\u00bc-\u00be\u2150-\u215e]/;
@@ -567,6 +442,10 @@ function ensureProgressPanel(){
  return panel;
 }
 function showReaderProgress(job){
+ if(job&&$('scan-tracker')&&globalThis.ScanProgress){
+  refreshTracker(job,{uploaded:true});
+  if($('screen-process')&&(job.state==='queued'||job.state==='leased'||job.state==='done'||job.state==='manual'))showScreen('process');
+ }
  const root=$('reader-suggestions'),line=$('reader-progress');
  if(!root||!line)return;
  const view=progressView(job);
@@ -645,6 +524,7 @@ function showReaderSuggestions(job){
  readerSuggestions=lines;
  showVisionNote(job);
  showReaderProgress(job&&job.state==='done'?job:null);
+ applyReaderFields(job);
  const found=retakePages(job);
  const details=$('reader-lines-details'),retakeBox=$('reader-retake');
  if(found.length){
@@ -728,20 +608,102 @@ function readerFields(lines){
  });
  return fields;
 }
+
+
+function applyReaderFields(job){
+ const recipe=job&&job.state==='done'?job.result&&job.result.recipe:null;
+ if(recipe&&typeof recipe==='object'){
+  if(recipe.title&&!value('title'))$('title').value=recipe.title;
+  if(recipe.yield&&!value('yield'))$('yield').value=recipe.yield;
+  if(Array.isArray(recipe.ingredients)&&recipe.ingredients.length&&!value('ingredients'))
+   $('ingredients').value=recipe.ingredients.map(ing=>ing.raw||[ing.quantity,ing.unit,ing.item].filter(Boolean).join(' ')).filter(Boolean).join('\n');
+  if(Array.isArray(recipe.steps)&&recipe.steps.length&&!value('instructions'))
+   $('instructions').value=recipe.steps.join('\n');
+  return;
+ }
+ const linesReady=readerLines(job);
+ if(!linesReady)return;
+ const p=readerFields(linesReady);
+ if(p.title&&!value('title'))$('title').value=p.title;
+ if(p.yield&&!value('yield'))$('yield').value=p.yield;
+ if(p.ingredients.length&&!value('ingredients'))$('ingredients').value=p.ingredients.join('\n');
+ if(p.instructions.length&&!value('instructions'))$('instructions').value=p.instructions.join('\n');
+ if(p.notes.length&&!value('notes'))$('notes').value=p.notes.join('\n');
+}
 if($('use-reader-suggestions')?.addEventListener)$('use-reader-suggestions').addEventListener('click',()=>{
  if(!readerSuggestions||busy)return;
  const p=readerFields(readerSuggestions);
- const fields={title:p.title,yield:p.yield,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
- const changes=Object.keys(fields).filter(k=>fields[k]);
+ const next={title:p.title,yield:p.yield,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
+ const changes=Object.keys(next).filter(k=>next[k]);
  if(!changes.length){setStatus('The reader suggestions have no text to fill in.');return;}
- // Always ask: reader lines are never applied without the owner confirming.
- const replacing=changes.some(id=>value(id)&&fields[id]!==value(id));
+ const replacing=changes.some(id=>value(id)&&next[id]!==value(id));
  if(!confirm(replacing?'Replace the currently entered fields with suggestions from the source?':'Fill the recipe fields with the reader suggestions? Check amounts and fractions against the original.')){
   setStatus('Your text is unchanged.');return;
  }
- for(const id of changes)$(id).value=fields[id];
+ for(const id of changes)$(id).value=next[id];
  changed();
  setStatus('Reader suggestions filled in. Check them against the original, especially amounts and fractions.');
+});
+if($('split'))$('split').onclick=()=>{
+ const raw=value('raw');
+ if(!raw){$('raw')?.focus();return;}
+ if(!clearPrint(raw)){setStatus('Too much unreadable text. Check the original before filling the recipe.');return;}
+ const p=splitText(raw);
+ const next={title:p.title,yield:p.yield,ingredients:p.ingredients.join('\n'),instructions:p.instructions.join('\n'),notes:p.notes.join('\n')};
+ for(const id of Object.keys(next).filter(k=>next[k]))$(id).value=next[id];
+ changed();
+};
+function checkAmounts(){
+ if(/\[check /i.test(value('ingredients')+' '+value('instructions')))throw Error('Correct the amounts marked [check] in the recipe fields first.');
+}
+function recipe(){checkAmounts();if(!value('title')||!lines(value('ingredients')).length||!lines(value('instructions')).length)throw Error('Enter a recipe title, ingredients and directions before exporting.');const note=lines(value('notes'));note.push('Unreviewed browser transcription or manual entry; verify all quantities, source and directions.');if(value('contributor'))note.push('Submitted by: '+value('contributor'));if(pages.length)note.push(pages.length+' original file(s) selected; attach or share separately. Original archive location not yet verified.');return {schema_version:1,id:slug(value('title')),title:value('title'),status:'draft',visibility:'private',yield:value('yield')||null,ingredients:lines(value('ingredients')).map(text=>({text})),instructions:lines(value('instructions')).map(text=>({text})),source:{type:value('type'),attribution:value('source')||null,reference:null,original_images:[],captured_on:new Date().toISOString().slice(0,10)},family_story:value('story')||null,family_source:value('family')||null,review_notes:note};}
+function jsonFile(r){return new File([JSON.stringify(r,null,2)+'\n'],r.id+'.json',{type:'application/json'});}
+function download(f){const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
+function doAction(fn){return async()=>{try{await fn();}catch(e){if(e.name!=='AbortError')result(e.message||String(e));}};}
+function makeIntakeEvent(fields,id,at,eventId){
+ const after={title:fields.title,yield:fields.yield,attribution:fields.source,family:fields.family,ingredients:fields.ingredients,directions:fields.instructions,notes:fields.notes,story:fields.story,answers:'[]',state:'pending'};
+ return {id:eventId,recipeId:id,actor:fields.contributor,at,created:true,previous:null,before:null,after,source:{type:fields.type,rawText:fields.raw,photoCount:fields.photoCount,photosArchived:false,localFiles:fields.localFiles||0}};
+}
+async function saveLocalReview(){
+ if(busy)throw Error('Wait until the files are ready.');
+ if(!value('title')){
+  const p=splitText(value('raw'));
+  if(p.title)$('title').value=p.title;
+  if(p.yield)$('yield').value=p.yield;
+  if(p.ingredients.length)$('ingredients').value=p.ingredients.join('\n');
+  if(p.instructions.length)$('instructions').value=p.instructions.join('\n');
+ }
+ if(!value('contributor'))$('contributor').value=family?.name||'Family cook';
+ if(!value('title')||!value('contributor'))throw Error('Please add the recipe name.');
+ const fields=Object.fromEntries(['title','yield','source','family','ingredients','instructions','notes','story','contributor','type','raw'].map(k=>[k,value(k)]));
+ fields.photoCount=pages.filter(p=>!p.kind||p.file.type.startsWith('image/')).length;
+ const originals=unique(pages);
+ fields.localFiles=originals.length;
+ const id='local-'+crypto.randomUUID(),event=makeIntakeEvent(fields,id,new Date().toISOString(),crypto.randomUUID());
+ const unlock=lock();
+ let stored=false;
+ try{
+  if(originals.length){
+   try{await RecipeSources.storage(id,originals);stored=true;}
+   catch{throw Error('Originals could not be saved. Keep this tab open and download or share the draft.');}
+  }
+  const saved=JSON.parse(localStorage.getItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'))||'{}');
+  if(!saved||!Array.isArray(saved.events||[]))throw Error('Could not open reviews.');
+  if(globalThis.FamilyKitchen)await FamilyKitchen.contribute(event);
+  localStorage.setItem((globalThis.FamilyKitchen?.key('hcf-review-v1')??'hcf-review-v1'),JSON.stringify({...saved,name:fields.contributor,events:[...(saved.events||[]),event]}));
+ }catch(e){
+  if($('queue'))$('queue').disabled=false;
+  if(stored)await RecipeSources.storage(id,null);
+  throw e;
+ }finally{unlock();}
+ queued=true;
+ if($('queue'))$('queue').disabled=true;
+ await persist();
+ result('Saved to your review list.');
+}
+if($('queue'))$('queue').onclick=doAction(async()=>{
+ if(family?.captures)return saveCapture(true);
+ return saveLocalReview();
 });
 function describe(job){
  if(!job)return 'Saved on server';
@@ -753,7 +715,7 @@ function describe(job){
 }
 function manifest(){
  return {
-  version:draft.version,text:$('raw').value,fields:fields(fieldNames),
+  version:draft.version,text:$('raw')?.value||'',fields:fields(fieldNames),
   pages:pages.map(({id,key,index,side,rotation,crop,supersedes})=>({
    id,sourceId:draft.uploads[key].id,index,side,rotation,crop,supersedes
   }))
@@ -766,16 +728,48 @@ function matches(server,local){
    Object.keys(p).every(k=>JSON.stringify(p[k])===JSON.stringify(server.pages[i][k])))&&
   unique(pages).every(p=>server.sources.some(s=>s.id===draft.uploads[p.key].id&&s.sha256===draft.uploads[p.key].sha256));
 }
+async function refreshTracker(job,extra={}){
+ const root=$('scan-tracker');
+ if(!root||!globalThis.ScanProgress)return;
+ let counts={waiting:0,active:0,readyForReview:0,completed:0};
+ try{if(api?.counts)counts=await api.counts();}catch{}
+ ScanProgress.mount(root,{
+  job,counts,uploaded:true,captureId:draft.id,showAddAnother:true,
+  onRetry:()=>retryReader(),
+  onAddAnother:()=>startAnother(),
+  onBatch:async drawer=>{
+   try{
+    const rows=api?.list?await api.list():[];
+    ScanProgress.fillBatch(drawer,rows);
+   }catch{ScanProgress.fillBatch(drawer,[]);}
+  },
+  ...extra
+ });
+}
+async function retryReader(){
+ if(!api||!draft.id)return;
+ try{
+  const current=await api.read(draft.id);
+  const job=await api.submit(draft.id,current.version,true);
+  status(describe(job));
+  await refreshTracker(job);
+  watchReader(draft.id,job);
+ }catch(e){status('Could not retry. '+e.message);}
+}
 async function saveCapture(read=false){
- if(busy)return;
- if(!api){status('Private save unavailable. Reload when connected.');return;}
+ if(busy)return false;
+ if(!api){status('Private save unavailable. Reload when connected.');return false;}
  if(!pages.length&&!['raw',...fieldNames.filter(k=>k!=='type')].some(k=>value(k))){
-  status('Add a page or type some text first.');return;
+  status('Add a page or type some text first.');return false;
  }
+ if(family?.name&&$('contributor'))$('contributor').value=family.name;
+ draft.saved=false;
  const unlock=lock();
  ++editNumber;
  status('Uploading...');
  result('Uploading...');
+ showScreen('process');
+ await refreshTracker(null,{uploaded:false});
  try{
   await persist();
   if(!draft.id){
@@ -792,7 +786,6 @@ async function saveCapture(read=false){
   }
   const local=manifest();
   let current=await api.read(draft.id);
-  // A lost PATCH response may have committed. Never replace someone else's edit.
   if(!matches(current,local)){
    if(current.version!==draft.version)throw Object.assign(Error('A newer edit exists. Save a separate draft to keep both.'),{status:409});
    current=await api.save(draft.id,local);
@@ -800,29 +793,51 @@ async function saveCapture(read=false){
   if(!matches(current,local))throw Error('Could not verify the saved pages.');
   draft.version=current.version;
   draft.saved=true;
-  $('retry-copy').hidden=true;
+  if($('retry-copy'))$('retry-copy').hidden=true;
   await persist();
   const job=read&&pages.length?await api.submit(draft.id,current.version,true):current.job;
   status(describe(job));
   showReaderSuggestions(job);
+  applyReaderFields(job);
+  await refreshTracker(job,{uploaded:true});
   watchReader(draft.id,job);
   result(describe(job)+'. Private draft only.');
-  $('save-capture').textContent='Save privately';
+  if($('upload-failure'))$('upload-failure').hidden=true;
+  return true;
  }catch(e){
-  if(e.status===409)$('retry-copy').hidden=false;
+  if(e.status===409&&$('retry-copy'))$('retry-copy').hidden=false;
   const local=await persist();
   const message=(draft.saved?'Last save on server':local?'On this device':'Unsaved')+' - Retry. '+e.message;
-  status(message);result(message);$('save-capture').textContent='Retry save';
+  status(message);result(message);
+  if($('upload-failure')){
+   $('upload-failure').hidden=false;
+   $('upload-failure').textContent="Couldn't upload yet. We'll retry when you're back online.";
+  }
+  await refreshTracker(null,{uploaded:false,uploadFailed:true});
+  showScreen('capture');
+  return false;
  }finally{unlock();}
 }
-$('save-capture').onclick=()=>saveCapture();
-$('read-later').onclick=()=>saveCapture(true);
-$('retry-copy').onclick=()=>{
+if($('save-capture'))$('save-capture').onclick=()=>saveCapture(false);
+if($('read-later'))$('read-later').onclick=()=>saveCapture(true);
+if($('process-recipe'))$('process-recipe').onclick=()=>processRecipe();
+async function processRecipe(){
+ if(family?.name&&$('contributor'))$('contributor').value=family.name;
+ if(!value('contributor'))$('contributor').value=family?.name||'Family cook';
+ if(value('raw')&&!value('title'))$('split')?.click();
+ if(family?.captures)return saveCapture(true);
+ try{
+  await saveLocalReview();
+  showScreen('process');
+  await refreshTracker({state:'done',stage:'ready',flaggedCount:0},{uploaded:true,captureId:null});
+ }catch(e){result(e.message||String(e));setStatus(e.message||String(e));}
+}
+if($('retry-copy'))$('retry-copy').onclick=()=>{
  if(!confirm('Keep the existing server version and save this as a new private draft?'))return;
  draft={clientId:uuid(),uploads:{}};
- saveCapture();
+ saveCapture(true);
 };
-$('resume').onclick=async()=>{
+if($('resume'))$('resume').onclick=async()=>{
  if(busy||!api)return;
  try{
   const list=await api.list();
@@ -831,10 +846,11 @@ $('resume').onclick=async()=>{
    $('drafts').append(new Option('Draft '+d.id.slice(0,6)+' - '+new Date(d.updated).toLocaleString()+' (v'+d.version+')',d.id));
   }
   $('archive').hidden=!list.length;
+  if($('manual-panel'))$('manual-panel').hidden=false;
   if(list.length)$('drafts').focus();else setStatus('No saved server drafts yet.');
  }catch(e){setStatus('Could not open the list. '+e.message);}
 };
-$('open-draft').onclick=async()=>{
+if($('open-draft'))$('open-draft').onclick=async()=>{
  if(busy||!api)return;
  if(!draft.saved&&(pages.length||value('raw')||fieldNames.some(k=>k!=='type'&&value(k)))&&
     !confirm('Replace your working copy? Save or download unsaved changes first.'))return;
@@ -844,7 +860,6 @@ $('open-draft').onclick=async()=>{
   const c=await api.read(value('drafts'));
   const uploads={},sources=new Map(),next=[];
   for(const s of c.sources)uploads[s.id]=s;
-  // A connection may have failed between the original upload and first manifest.
   const refs=c.pages.length||c.version!==1?c.pages:c.sources.map((s,index)=>({
    id:uuid(),sourceId:s.id,index:0,side:index?'unspecified':'front',crop:whole,rotation:0,supersedes:null
   }));
@@ -861,31 +876,38 @@ $('open-draft').onclick=async()=>{
   draft={clientId:uuid(),id:c.id,version:c.version,uploads,saved:refs===c.pages};
   pages=next;historyPages=[];
   restoreValues({...c.fields,raw:c.text});
-  $('archive').hidden=$('retry-copy').hidden=true;
+  if($('archive'))$('archive').hidden=true;
+  if($('retry-copy'))$('retry-copy').hidden=true;
   ++editNumber;
   await persist();
   status(draft.saved?describe(c.job):'Originals recovered. Check page order and save.');
-  if(draft.saved){showReaderSuggestions(c.job);watchReader(c.id,c.job);}else{stopReaderPoll();hideReaderSuggestions();}
+  if(draft.saved){
+   showReaderSuggestions(c.job);
+   applyReaderFields(c.job);
+   watchReader(c.id,c.job);
+   if(c.job&&(c.job.state==='queued'||c.job.state==='leased'||c.job.state==='done'||c.job.state==='manual')){
+    showScreen('process');
+    await refreshTracker(c.job,{uploaded:true});
+   }
+  }else{stopReaderPoll();hideReaderSuggestions();}
   result('');setStatus('');
  }catch(e){status('Could not open draft. Retry. '+e.message);}
  finally{unlock();renderPages();}
 };
-$('backup').onclick=()=>download(jsonFile({id:'draft',...fields(draftFields),pages:pages.map(({file,warnings,detected,...p})=>({...p,name:file.name}))}));
-$('new-recipe').onclick=async()=>{
- if(busy||!pages.length)return;
- if(family?.captures?!draft.saved:!queued){
-  result('Save the current draft before starting another recipe.');$('result').scrollIntoView();return;
- }
- if(!confirm('Start another recipe with the same original pages? Your saved recipe stays separate.'))return;
+if($('backup'))$('backup').onclick=()=>download(jsonFile({id:'draft',...fields(draftFields),pages:pages.map(({file,warnings,detected,...p})=>({...p,name:file.name}))}));
+async function startAnother(){
+ if(busy)return;
  draft={clientId:uuid(),uploads:{}};
- pages=pages.map(p=>({...p,id:uuid(),supersedes:null,crop:whole}));
- historyPages=[];
+ pages=[];historyPages=[];queued=false;
  stopReaderPoll();
  hideReaderSuggestions();
- restoreValues({contributor:value('contributor')});
- renderPages();changed();$('raw').focus();
-};
-$('clear').onclick=async()=>{
+ restoreValues({contributor:family?.name||value('contributor')});
+ renderPages();changed();
+ showScreen('capture');
+}
+if($('new-recipe'))$('new-recipe').onclick=startAnother;
+if($('add-another-recipe'))$('add-another-recipe').onclick=startAnother;
+if($('clear'))$('clear').onclick=async()=>{
  if(busy||!confirm('Clear the working copy on this device? Saved server and review drafts stay intact.'))return;
  const unlock=lock();
  ++editNumber;
@@ -895,20 +917,71 @@ $('clear').onclick=async()=>{
   pages=[];historyPages=[];queued=false;
   draft={clientId:uuid(),uploads:{}};
   restoreValues({});
-  $('quota').hidden=$('retry-copy').hidden=true;
+  if($('quota'))$('quota').hidden=true;
+  if($('retry-copy'))$('retry-copy').hidden=true;
   stopReaderPoll();
   hideReaderSuggestions();
   status('On this device');setStatus('');result('');
+  showScreen('capture');
  }catch{result('Could not clear this device. Please retry.');}
- finally{unlock();$('queue').disabled=false;renderPages();}
+ finally{unlock();if($('queue'))$('queue').disabled=false;renderPages();}
 };
+if($('type-instead'))$('type-instead').onclick=()=>{
+ if($('manual-panel'))$('manual-panel').hidden=!$('manual-panel').hidden;
+ if(!$('manual-panel')?.hidden)$('raw')?.focus();
+};
+function lock(){
+ busy=true;
+ const controls=Array.from(document.querySelectorAll?.('main button,main input,main select,main textarea')||[]).filter(el=>!el.disabled);
+ controls.forEach(el=>el.disabled=true);
+ return ()=>{busy=false;controls.forEach(el=>el.disabled=false);};
+}
+async function addFiles(input,retake=-1){
+ if(busy)return;
+ const unlock=lock(),messages=[],before=pages;
+ let next=pages.slice();
+ try{
+  for(const file of input.files){
+   const keys=new Set([...Object.keys(draft.uploads),...next.map(p=>p.key)]);
+   if(keys.size>=8){messages.push('Only eight originals fit. Remaining files were skipped.');break;}
+   try{
+    const {kind,type,text,pageCount,warnings=[]}=await RecipeSources.read(file);
+    const source=new File([file],file.name,{type});
+    const photo=type.startsWith('image/');
+    if(retake>=0&&!photo)throw Error('Select a photo for the retake.');
+    if(next.length+(pageCount||1)-(retake>=0?1:0)>512)throw Error('Only 512 pages fit.');
+    const {warnings:tips=[],crop,noisy}=photo?await CaptureQuality.inspect(source):{};
+    const key=uuid(),previous=next[retake];
+    let side=previous?.side||(photo&&!next.length?'front':photo&&next.length===1?'back':'unspecified');
+    const refs=Array.from({length:pageCount||1},(_,index)=>({
+     key,id:uuid(),file:source,kind,side,index,rotation:0,crop:whole,
+     warnings:index===0?[...warnings,...tips]:[],detected:crop,noisy,supersedes:previous?.id||null
+    }));
+    if(previous)next.splice(retake,1,...refs);else next.push(...refs);
+    if(text?.trim())appendText(text);
+    if(crop)messages.push('Possible edges found. Choose Adjust, then Crop, to check them.');
+   }catch(e){messages.push(file.name+' skipped. '+e.message);}
+  }
+ }finally{
+  input.value='';unlock();
+  if(next.length!==before.length||next[retake]!==before[retake]){
+   changePages(next,[retake>=0?'Retake attached. Undo restores the previous photo.':'Check the page order.',...messages].join(' '),Math.max(retake,0));
+  }else setStatus(messages.join(' '));
+ }
+}
+function appendText(text){
+ if($('raw'))$('raw').value=[$('raw').value,text].filter(Boolean).join('\n\n');
+}
+for(const id of ['camera','gallery','documents','another'])if($(id))$(id).onchange=e=>addFiles(e.target);
 async function initCapture(){
  if(family?.captures){
-  $('privacy').textContent='Save privately to resume on another device. Signing out clears unsaved drafts on this device.';
-  $('save-capture').hidden=$('resume').hidden=false;
-  $('queue').textContent='Save private draft';
-  $('read-later').hidden=!family.recognition;
+  if($('privacy'))$('privacy').textContent='Process recipe saves privately and starts the reader. Signing out clears unsaved drafts on this device.';
+  if($('resume'))$('resume').hidden=false;
+  if($('read-later'))$('read-later').hidden=!family.recognition;
  }
+ if(family?.name&&$('contributor'))$('contributor').value=family.name;
+ const params=new URLSearchParams(location.search);
+ if(params.get('type')==='1'&&$('manual-panel'))$('manual-panel').hidden=false;
  const unlock=lock();
  try{
   const saved=await RecipeSources.storage(workingKey);
@@ -918,8 +991,15 @@ async function initCapture(){
    if(family?.captures&&draft.saved)await persist();
    status('Resumed on this device'+(draft.saved?' - previously saved on server':''));
   }
- }catch{$('quota').hidden=false;}
- finally{unlock();renderPages();$('queue').disabled=queued&&!family?.captures;}
- for(const k of draftFields)$(k).addEventListener('input',changed);
+ }catch{if($('quota'))$('quota').hidden=false;}
+ finally{unlock();renderPages();if($('queue'))$('queue').disabled=queued&&!family?.captures;}
+ for(const k of draftFields)if($(k))$(k).addEventListener('input',()=>{changed();renderPages();});
+ if(params.get('capture')&&api){
+  try{
+   $('drafts').replaceChildren(new Option('Draft',params.get('capture')));
+   $('drafts').value=params.get('capture');
+   await $('open-draft').onclick();
+  }catch{}
+ }
 }
 document.addEventListener?.('DOMContentLoaded',initCapture);
