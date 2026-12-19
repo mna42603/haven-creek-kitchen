@@ -59,10 +59,14 @@ def allow_public_server(environ=None) -> bool:
 
 
 _NOT_LOCAL_NETWORKS = (ipaddress.ip_network("64:ff9b:1::/48"), ipaddress.ip_network("240.0.0.0/4"))
+_RFC6598_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 
 def is_local_address(ip: str) -> bool:
-    """Loopback, private (RFC 1918, ULA) or link-local. Documentation ranges count as private.
+    """Loopback, private (RFC 1918, ULA), link-local, or RFC 6598 shared address space.
+
+    RFC 6598 100.64.0.0/10 is treated as local, including the IPv4-mapped IPv6 form.
+    Documentation ranges count as private.
 
     Unspecified addresses (0.0.0.0, ::) and IPv6 transition addresses that embed an
     IPv4 address (6to4 2002::/16, Teredo 2001::/32) are not local, even though
@@ -78,6 +82,9 @@ def is_local_address(ip: str) -> bool:
         return False
     if any(addr in net for net in _NOT_LOCAL_NETWORKS):
         return False
+    ipv4 = addr.ipv4_mapped if isinstance(addr, ipaddress.IPv6Address) else addr
+    if isinstance(ipv4, ipaddress.IPv4Address) and ipv4 in _RFC6598_NETWORK:
+        return True
     return addr.is_loopback or addr.is_private or addr.is_link_local
 
 
