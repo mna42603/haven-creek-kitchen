@@ -128,6 +128,68 @@ window.FamilyKitchen=(()=>{
     if(!confirm('Share this recipe text, including notes and memories, with everyone in the family cookbook as a draft from '+user.name+'? Original files stay on this device.'))throw Error('Recipe has not been shared.')
     return post('/draft',{recipe:event.recipeId,after:event.after})
   }
+  function impersonationBanner(){
+    const info=user.impersonating
+    if(!info||!info.user||!info.household)return
+    const banner=el('div')
+    banner.className='impersonation-banner'
+    banner.setAttribute('role','status')
+    const text=el('span')
+    text.textContent='Viewing as '+info.user.name+' ('+info.household.name+') — '
+    const exit=el('button','Exit')
+    exit.type='button'
+    exit.onclick=async()=>{
+      exit.disabled=true
+      try{await post('/admin/impersonate/stop');location.reload()}
+      catch(e){exit.disabled=false;alert(e.message)}
+    }
+    banner.append(text,exit)
+    document.body.prepend(banner)
+  }
+  function viewAsPicker(bar,menu){
+    if(!user.canImpersonate)return
+    const selects=[]
+    function makePicker(){
+      const wrap=el('label','View as...')
+      wrap.className='view-as'
+      const select=el('select')
+      select.setAttribute('aria-label','View as another household member')
+      select.add(new Option('Choose a person',''))
+      wrap.append(select)
+      selects.push(select)
+      select.onchange=()=>start(select)
+      return wrap
+    }
+    async function start(select){
+      const id=select.value
+      if(!id)return
+      const household=select.selectedOptions[0].dataset.household||''
+      for(const item of selects)item.disabled=true
+      try{
+        await post('/admin/impersonate',{user:id,household})
+        location.reload()
+      }catch(e){
+        for(const item of selects){item.disabled=false;item.value=''}
+        alert(e.message)
+      }
+    }
+    bar.append(makePicker())
+    if(menu)menu.append(makePicker())
+    fetch('/admin/users').then(r=>{
+      if(r.status===401){leave();return null}
+      if(!r.ok)throw Error('Could not load people.')
+      return r.json()
+    }).then(data=>{
+      if(!data||!Array.isArray(data.users))return
+      for(const select of selects){
+        for(const person of data.users){
+          const option=new Option(person.name+' · '+(person.household&&person.household.name||''),person.id)
+          option.dataset.household=person.household&&person.household.id||''
+          select.add(option)
+        }
+      }
+    }).catch(()=>{})
+  }
   function management(bar,menu){
     if(!user.owner&&!user.admin)return
     const dialog=el('dialog'),close=el('button','Close'),list=el('div'),message=el('p')
@@ -204,6 +266,7 @@ window.FamilyKitchen=(()=>{
     }
   }
   addEventListener('DOMContentLoaded',()=>{
+    impersonationBanner()
     const bar=el('div'),logout=el('button','Sign out')
     bar.className='kitchen-account'
     const style=el('style',`
@@ -218,9 +281,15 @@ window.FamilyKitchen=(()=>{
       .kitchen-account{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;background:#f3efe4;color:#123333;padding:.55rem 3%;font:600 15px system-ui}
       .kitchen-account :is(button,select){min-height:44px;max-width:100%;width:auto;margin:0;padding:.5rem .8rem;border:1px solid #ccc4b4;border-radius:12px;background:white;color:#123333;font:inherit}
       .kitchen-account button{margin-left:auto;cursor:pointer}
+      .kitchen-account .view-as{display:flex;align-items:center;gap:.4rem;margin:0;font:inherit}
+      .kitchen-account .view-as select{min-height:44px;max-width:16rem}
+      .nav-more-panel .view-as{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;margin:0;padding:.45rem .7rem;color:#203b2d;font:600 .9rem/1.3 system-ui}
+      .nav-more-panel .view-as select{width:100%;max-width:100%;min-height:44px;color:#123333;background:#fff;border:1px solid #ccc4b4;border-radius:12px}
+      .impersonation-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.75rem;position:sticky;top:0;z-index:20;padding:.7rem 3%;background:#7a1f12;color:#fff8e7;font:700 16px/1.3 system-ui;border-bottom:3px solid #e8c36a}
+      .impersonation-banner button{min-height:44px;margin:0;padding:.45rem 1rem;border:2px solid #fff8e7;border-radius:12px;background:#fff8e7;color:#7a1f12;font:inherit;cursor:pointer}
       #cookbook .search-controls{display:flex;flex-wrap:wrap}
       #cookbook .search-controls label{flex:1 1 150px}
-      @media print{.kitchen-account{display:none!important}}`)
+      @media print{.kitchen-account,.impersonation-banner{display:none!important}}`)
     document.head.append(style)
     status.setAttribute('role','status')
     logout.onclick=async()=>{
@@ -238,10 +307,14 @@ window.FamilyKitchen=(()=>{
       const account=el('button',user.name+' · Sign out')
       account.onclick=logout.onclick
       management(bar,menu)
+      viewAsPicker(bar,menu)
       menu?.append(account)
       const home=document.getElementById('home-week')
       if(home)home.before(el('small',user.household+' · '))
-    }else document.body.prepend(bar)
+    }else{
+      document.body.prepend(bar)
+      viewAsPicker(bar,null)
+    }
     const contributor=document.getElementById('contributor')
     if(contributor){contributor.value=user.name;contributor.readOnly=true}
   })

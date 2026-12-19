@@ -78,6 +78,16 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       db.exec('COMMIT')
     }catch(err){db.exec('ROLLBACK');throw err}
   }
+  function addColumn(table,column,spec){
+    if(!sql('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+spec)
+  }
+  // Impersonation lives on the authenticated session record, never in a client header or query.
+  db.exec(`CREATE TABLE IF NOT EXISTS sessions(
+    key TEXT PRIMARY KEY, user_id TEXT NOT NULL, guard TEXT NOT NULL, until INTEGER NOT NULL,
+    impersonating_user_id TEXT, impersonating_household_id TEXT)`)
+  db.exec(`CREATE TABLE IF NOT EXISTS admin_audit_log(
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor_user_id TEXT NOT NULL, action TEXT NOT NULL,
+    target_user_id TEXT, target_household_id TEXT, session_ref TEXT NOT NULL)`)
   function refresh(){
     byId.clear()
     byMail.clear()
@@ -93,6 +103,37 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
   }
   refresh()
+  function liveMember(id){
+    const row=sql('SELECT * FROM members WHERE id=?').get(id)
+    if(!row||!row.active)return null
+    const admin=users.some(u=>u.admin&&u.id===row.id&&u.email.trim().toLowerCase()===row.email)
+    return {id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,home:row.home,label:row.label}
+  }
+  const sessionRef=key=>key.slice(0,16)
+  function audit(action,actor,targetUser,targetHousehold,key){
+    sql('INSERT INTO admin_audit_log(at,actor_user_id,action,target_user_id,target_household_id,session_ref) VALUES(?,?,?,?,?,?)')
+      .run(now(),actor,action,targetUser||null,targetHousehold||null,sessionRef(key))
+  }
+  function blankSession(user,guard,until){
+    return {user,guard,until,impersonatingUserId:null,impersonatingHouseholdId:null}
+  }
+  function storeImpersonation(key,s){
+    if(s.impersonatingUserId){
+      sql(`INSERT OR REPLACE INTO sessions(key,user_id,guard,until,impersonating_user_id,impersonating_household_id)
+        VALUES(?,?,?,?,?,?)`).run(key,s.user.id,s.guard,s.until,s.impersonatingUserId,s.impersonatingHouseholdId)
+    }else if(sql('SELECT 1 FROM sessions WHERE key=?').get(key)){
+      sql('DELETE FROM sessions WHERE key=?').run(key)
+    }
+  }
+  function clearImpersonation(session,key){
+    if(!session.impersonatingUserId)return false
+    audit('impersonation.stop',session.user.id,session.impersonatingUserId,session.impersonatingHouseholdId,key)
+    session.impersonatingUserId=null
+    session.impersonatingHouseholdId=null
+    storeImpersonation(key,session)
+    saved(key,session)
+    return true
+  }
   // Desktop pilot only (persistSessions: a version number): keep sign-ins across restarts.
   // Rows hold the SHA-256 of the cookie, never the cookie or a PIN, and keep their original
   // 12-hour end. A different version, an expired row or an inactive member is dropped.
@@ -101,14 +142,70 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   if(persist&&!pilot)throw Error('Persisted sessions are for the desktop pilot only')
   if(persist){
     db.exec('CREATE TABLE IF NOT EXISTS pilot_sessions(key TEXT PRIMARY KEY, user TEXT NOT NULL, guard TEXT NOT NULL, until INTEGER NOT NULL, version INTEGER NOT NULL)')
+    addColumn('pilot_sessions','impersonating_user_id','TEXT')
+    addColumn('pilot_sessions','impersonating_household_id','TEXT')
     sql('DELETE FROM pilot_sessions WHERE version<>? OR until<=?').run(persistSessions,now())
     for(const row of sql('SELECT * FROM pilot_sessions').all()){
-      if(byId.has(row.user)&&households.has(row.user))sessions.set(row.key,{user:byId.get(row.user),guard:row.guard,until:row.until})
+      const real=liveMember(row.user)
+      if(real)sessions.set(row.key,{user:real,guard:row.guard,until:row.until,
+        impersonatingUserId:row.impersonating_user_id||null,impersonatingHouseholdId:row.impersonating_household_id||null})
       else sql('DELETE FROM pilot_sessions WHERE key=?').run(row.key)
     }
+    if(sql('SELECT 1 FROM sessions LIMIT 1').get())db.exec('DELETE FROM sessions')
+    for(const [key,s] of sessions)if(s.impersonatingUserId)storeImpersonation(key,s)
+  }else{
+    // Production default: a restart still signs everyone out. Impersonation lives
+    // on the in-memory session record, with matching columns on the sessions table.
+    if(sql('SELECT 1 FROM sessions LIMIT 1').get())db.exec('DELETE FROM sessions')
   }
-  const saved=(key,s)=>{if(persist)sql('INSERT OR REPLACE INTO pilot_sessions VALUES(?,?,?,?,?)').run(key,s.user.id,s.guard,s.until,persistSessions)}
-  const dropped=key=>{if(persist)sql('DELETE FROM pilot_sessions WHERE key=?').run(key)}
+  const saved=(key,s)=>{
+    if(s.impersonatingUserId)storeImpersonation(key,s)
+    if(persist)sql(`INSERT OR REPLACE INTO pilot_sessions(key,user,guard,until,version,impersonating_user_id,impersonating_household_id)
+      VALUES(?,?,?,?,?,?,?)`).run(key,s.user.id,s.guard,s.until,persistSessions,s.impersonatingUserId||null,s.impersonatingHouseholdId||null)
+  }
+  const dropped=key=>{
+    if(sql('SELECT 1 FROM sessions WHERE key=?').get(key))sql('DELETE FROM sessions WHERE key=?').run(key)
+    if(persist)sql('DELETE FROM pilot_sessions WHERE key=?').run(key)
+  }
+  function bindSession(session,key){
+    const real=liveMember(session.user.id)
+    if(!real){
+      clearImpersonation(session,key)
+      sessions.delete(key)
+      dropped(key)
+      return null
+    }
+    session.user=real
+    if(session.impersonatingUserId){
+      const target=liveMember(session.impersonatingUserId)
+      if(!real.admin || !target || target.home!==session.impersonatingHouseholdId)clearImpersonation(session,key)
+    }
+    const effective=session.impersonatingUserId?liveMember(session.impersonatingUserId):real
+    if(!effective||!households.has(effective.id)){
+      clearImpersonation(session,key)
+      sessions.delete(key)
+      dropped(key)
+      return null
+    }
+    return {real,effective,space:households.get(effective.id)}
+  }
+  function impersonationMeta(session,real){
+    if(!session.impersonatingUserId)return null
+    const target=liveMember(session.impersonatingUserId)
+    const home=target&&households.get(target.id)
+    if(!target||!home)return null
+    return {user:{id:target.id,name:target.name},household:{id:home.id,name:home.name},realAdmin:{id:real.id,name:real.name}}
+  }
+  function impersonatable(real){
+    return sql('SELECT id,name,home,label FROM members WHERE active=1 ORDER BY label,name').all()
+      .filter(row=>row.id!==real.id)
+      .map(row=>({id:row.id,name:row.name,household:{id:row.home,name:row.label}}))
+  }
+  function whoami(session,bound){
+    return {id:bound.effective.id,name:bound.effective.name,household:bound.space.name,space:bound.space.id,
+      owner:!!bound.effective.owner,admin:!!bound.effective.admin,impersonating:impersonationMeta(session,bound.real),
+      canImpersonate:!!bound.real.admin&&!session.impersonatingUserId}
+  }
   // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
   if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
     (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))&&(build.review===undefined||build.review===true)))throw Error('Check the build label')
@@ -204,7 +301,11 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
-    for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){map.delete(k);if(map===sessions)dropped(k)}
+    for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){
+      if(map===sessions)clearImpersonation(v,k)
+      map.delete(k)
+      if(map===sessions)dropped(k)
+    }
     let b={}
     if(capture || worker || revision){
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -231,7 +332,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }
       if(worker)return captures.worker(req.method,path,b,req.headers,reply)
       if(sessions.get(key)!==session || session.until<=now())return reply(401)
-      const id=session.user.id
+      const bound=bindSession(session,key)
+      if(!bound)return reply(401)
+      const id=bound.effective.id
       try{
         const service=revision ? (publications && path.endsWith('/publish') ? publications : reviews) : captures
         return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply)
@@ -276,7 +379,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(typeof b.code!=='string'||!/^\d{6}$/.test(b.code)||!timingSafeEqual(Buffer.from(pin.code),Buffer.from(b.code)))return reply(401)
       pins.delete(email)
       const raw=token()
-      const fresh={user:person,guard:token(),until:now()+12*60*minute}
+      const fresh=blankSession(person,token(),now()+12*60*minute)
       sessions.set(hash(raw),fresh)
       saved(hash(raw),fresh)
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
@@ -289,12 +392,41 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(!post && pages.includes(path))return reply(200,read('family/login.html'),types['.html'])
       return reply(401)
     }
-    const {user,guard}=session
-    const space=households.get(user.id)
+    const bound=bindSession(session,key)
+    if(!bound)return reply(401)
+    const {real,effective:user,space}=bound
+    const {guard}=session
     if(post){
       if(b.guard!==guard)return reply(401)
-      if(['/members','/members/add','/members/remove','/households'].includes(path))return manage(path,user,space,b,reply)
+      if(['/members','/members/add','/members/remove'].includes(path))return manage(path,user,space,b,reply)
+      if(path==='/households'){
+        if(!real.admin)return reply(403)
+        return manage(path,real,households.get(real.id),b,reply)
+      }
+      if(path==='/admin/impersonate'){
+        if(!real.admin)return reply(403)
+        if(session.impersonatingUserId)return reply(409)
+        const targetId=typeof b.user==='string'?b.user:typeof b.userId==='string'?b.userId:''
+        const household=typeof b.household==='string'?b.household:typeof b.householdId==='string'?b.householdId:''
+        if(!targetId)return reply(400)
+        const target=liveMember(targetId)
+        if(!target)return reply(404)
+        if(target.id===real.id)return reply(400)
+        if(household && household!==target.home)return reply(400)
+        session.impersonatingUserId=target.id
+        session.impersonatingHouseholdId=target.home
+        saved(key,session)
+        audit('impersonation.start',real.id,target.id,target.home,key)
+        return reply(200,{impersonating:impersonationMeta(session,real)})
+      }
+      if(path==='/admin/impersonate/stop'){
+        if(!real.admin)return reply(403)
+        if(!session.impersonatingUserId)return reply(400)
+        clearImpersonation(session,key)
+        return reply(200,{impersonating:null})
+      }
       if(path==='/logout'){
+        clearImpersonation(session,key)
         sessions.delete(key)
         dropped(key)
         res.setHeader('Set-Cookie',cookie+'=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
@@ -312,7 +444,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         return result.changes?reply(200,{rev:b.rev+1}):reply(409)
       }
       if(path==='/credit'){
-        if(!user.admin)return reply(403)
+        if(!real.admin)return reply(403)
         if(!byId.has(b.person)||(!cookbook.some(r=>r.id===b.recipe)&&!drafts().some(r=>r.id===b.recipe)))return reply(400)
         sql('INSERT OR REPLACE INTO credits VALUES (?,?)').run(b.recipe,b.person)
         return reply(200)
@@ -326,6 +458,11 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }
       return reply(404)
     }
+    if(path==='/me')return reply(200,whoami(session,bound))
+    if(path==='/admin/users'){
+      if(!real.admin)return reply(403)
+      return reply(200,{users:impersonatable(real)})
+    }
     if(path==='/recipes-preview.json'){
       const credits=new Map(sql('SELECT * FROM credits').all().map(c=>[c.recipe,c.person]))
       return reply(200,[...cookbook,...drafts(),...(publications ? publications.list() : [])].map(r=>{
@@ -338,7 +475,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(captures && path==='/family/captures/client.js')return reply(200,read('family/captures/client.js'),types['.js'])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
+      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       const captureScript=captures && path==='/scan.html'?'<script src="/family/captures/client.js"></script>':''
