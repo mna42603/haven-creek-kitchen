@@ -1,7 +1,7 @@
 import {randomUUID, randomBytes, createHash, timingSafeEqual} from 'node:crypto'
 import {allowedWorkerStage, availability, estimatedWait, ONLINE_MS, pageCount,
   progressPct, stageLabel} from './progress.js'
-import {sanitizeQuality, sanitizeRecipe} from './recipe.js'
+import {sanitizeQuality, sanitizeReader, sanitizeRecipe} from './recipe.js'
 
 const ttlMs=300000
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -15,7 +15,8 @@ function sameSecret(stored,provided) {
   return left.length===right.length && timingSafeEqual(left,right)
 }
 
-export function jobQueue(db,now,checked,onResult) {
+export function jobQueue(db,now,checked,onResult,options={}) {
+  const cloudVisionEnabled=options.cloudVisionEnabled===true
   const sql=q=>db.prepare(q)
   db.exec(`CREATE TABLE IF NOT EXISTS capture_jobs(
     id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
@@ -30,7 +31,7 @@ export function jobQueue(db,now,checked,onResult) {
       id INTEGER PRIMARY KEY CHECK(id=1), last_seen INTEGER);`)
   const columns=new Set(sql('PRAGMA table_info(capture_jobs)').all().map(c=>c.name))
   for (const [name,type] of [['stage','TEXT'],['stage_page','INTEGER'],['stage_total_pages','INTEGER'],
-      ['stage_updated_at','INTEGER'],['started_at','INTEGER']])
+      ['stage_updated_at','INTEGER'],['started_at','INTEGER'],['reader_mode','TEXT']])
     if (!columns.has(name)) db.exec('ALTER TABLE capture_jobs ADD COLUMN '+name+' '+type)
 
   function seen(time) {
@@ -81,6 +82,9 @@ export function jobQueue(db,now,checked,onResult) {
       counts:householdCounts(job.home),
       queueCounts:queueCounts(job.home),
       flaggedCount:flaggedCount(job),
+      readerMode:job.reader_mode==='cloud_fallback'?'cloud_fallback':'local',
+      readerEngine:readerEngine(job),
+      readerModel:readerModel(job),
       estimatedWait:estimatedWait({state:job.state,stage,workerOnline,queuePosition:position}),
       availability:availability({state:job.state,stage,workerOnline,queuePosition:position,
         retryAt:job.state==='queued'?job.available:null,now:time})
@@ -136,9 +140,27 @@ export function jobQueue(db,now,checked,onResult) {
       return Array.isArray(items)?items.filter(item=>item&&item.uncertain===true).length:0
     } catch { return 0 }
   }
+  function parsedResult(job) {
+    if (!job?.result) return null
+    try { return JSON.parse(job.result) } catch { return null }
+  }
+  function readerEngine(job) {
+    const engine=parsedResult(job)?.readerEngine
+    return engine==='cloud_fallback'?'cloud_fallback':'local'
+  }
+  function readerModel(job) {
+    const model=parsedResult(job)?.readerModel
+    return typeof model==='string'?model.replace(/[^\w.:/-]/g,'').slice(0,80):null
+  }
+  function approvedCapture(capture,version) {
+    if (!tableExists('review_revisions')) return false
+    const rev=sql('SELECT approver FROM review_revisions WHERE capture=? AND sourceVersion=? ORDER BY rowid DESC LIMIT 1')
+      .get(capture,version)
+    return !!rev?.approver
+  }
   function load(c) {
     return sql(`SELECT j.rowid,j.id,j.capture,j.version,j.state,j.attempt,j.available,j.result,j.pages,j.stage,j.stage_page,j.stage_total_pages,
-      j.stage_updated_at,j.started_at,c.home FROM capture_jobs j JOIN captures c ON c.id=j.capture
+      j.stage_updated_at,j.started_at,j.reader_mode,c.home FROM capture_jobs j JOIN captures c ON c.id=j.capture
       WHERE j.capture=? AND j.version=? AND j.pipeline='v1'`).get(c.id,c.version)
   }
   function countsFor(home) {
@@ -175,8 +197,21 @@ export function jobQueue(db,now,checked,onResult) {
       VALUES(?,?,?,'v1',?,'queued',0,0,NULL,NULL,NULL,NULL,'queued',NULL,?,?,?)`)
       .run(randomUUID(),c.id,c.version,JSON.stringify(pages),pages.length,time,time)
     if (b.retry===true) sql(`UPDATE capture_jobs SET state='queued',attempt=0,available=0,stage='queued',
-      stage_page=NULL,stage_updated_at=?,started_at=?,lease=NULL,expires=NULL
+      stage_page=NULL,stage_updated_at=?,started_at=?,lease=NULL,expires=NULL,reader_mode='local'
       WHERE capture=? AND version=? AND state='manual'`).run(time,time,c.id,c.version)
+    return reply(200,status(c))
+  }
+  function cloudReread(c,b,reply) {
+    if (!cloudVisionEnabled) return reply(404)
+    if (c.version!==b.version) return reply(409)
+    if (b.confirm!==true) return reply(400)
+    const job=load(c)
+    if (!job || !['done','manual'].includes(job.state)) return reply(409)
+    if (approvedCapture(c.id,c.version)) return reply(409)
+    const time=now()
+    sql(`UPDATE capture_jobs SET state='queued',attempt=0,available=0,stage='queued',
+      stage_page=NULL,stage_updated_at=?,started_at=?,lease=NULL,expires=NULL,receipt=NULL,reader_mode='cloud_fallback'
+      WHERE id=?`).run(time,time,job.id)
     return reply(200,status(c))
   }
   function status(c) {
@@ -230,7 +265,8 @@ export function jobQueue(db,now,checked,onResult) {
         stage='reading_pages',stage_page=1,stage_total_pages=?,stage_updated_at=?,
         started_at=COALESCE(started_at,?) WHERE id=?`).run(hash(lease),expires,total,time,time,job.id)
       return reply(200,{id:job.id,pipeline:job.pipeline,version:job.version,lease,expires,ttlMs,
-        attempt:job.attempt+1,pages:JSON.parse(job.pages)})
+        attempt:job.attempt+1,pages:JSON.parse(job.pages),
+        readerMode:job.reader_mode==='cloud_fallback'?'cloud_fallback':'local'})
     }
     const match=/^\/internal\/jobs\/([\w-]+)\/(sources\/[\w-]+|heartbeat|progress|result)$/.exec(path)
     if (!match) return reply(404)
@@ -255,6 +291,12 @@ export function jobQueue(db,now,checked,onResult) {
     if (b.version!==job.version || (b.pipeline!==undefined && b.pipeline!==job.pipeline) ||
         JSON.stringify(b.hashes)!==JSON.stringify(pages.map(p=>p.sha256))) return reply(409)
     if (b.error===true) {
+      if (job.reader_mode==='cloud_fallback' && job.result) {
+        sql(`UPDATE capture_jobs SET state='done',receipt=?,stage='ready',
+          stage_updated_at=?,lease=NULL,expires=NULL,reader_mode='local' WHERE id=?`)
+          .run(hash(b),time,id)
+        return reply(200)
+      }
       retry(job,time,b.retryable===false)
       sql('UPDATE capture_jobs SET receipt=? WHERE id=?').run(hash(b),id)
       return reply(200)
@@ -278,8 +320,13 @@ export function jobQueue(db,now,checked,onResult) {
     }
     if (typeof result.transcription==='string') result.transcription=result.transcription.slice(0,100000)
     else delete result.transcription
+    const reader=sanitizeReader(result)
+    result.readerEngine=reader.readerEngine
+    if (reader.readerModel) result.readerModel=reader.readerModel
+    else delete result.readerModel
     sql(`UPDATE capture_jobs SET state='done',receipt=?,result=?,stage='ready',
-      stage_updated_at=?,lease=NULL,expires=NULL WHERE id=?`).run(hash(b),JSON.stringify(result),time,id)
+      stage_updated_at=?,lease=NULL,expires=NULL,reader_mode=? WHERE id=?`)
+      .run(hash(b),JSON.stringify(result),time,reader.readerEngine==='cloud_fallback'?'cloud_fallback':'local',id)
     // Desktop pilot status only: engine names, timing and page count. Never recipe text.
     if (onResult) try {
       onResult({timingMs:Number.isFinite(b.timingMs)?b.timingMs:null,pages:pages.length,
@@ -288,5 +335,5 @@ export function jobQueue(db,now,checked,onResult) {
     } catch {}
     return reply(200)
   }
-  return {submit,status,summary,worker,countsFor,suiteScans}
+  return {submit,status,summary,worker,countsFor,suiteScans,cloudReread}
 }

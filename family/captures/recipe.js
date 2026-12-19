@@ -38,6 +38,12 @@ export function sanitizeRecipe(raw){
   }
 }
 
+export function sanitizeReader(raw){
+  const engine=raw?.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
+  const model=typeof raw?.readerModel==='string'?raw.readerModel.replace(/[^\w.:/-]/g,'').slice(0,80):''
+  return {readerEngine:engine,readerModel:model||null}
+}
+
 export function sanitizeQuality(raw){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
   const status=['ok','repaired','failed'].includes(raw.pass2_json_status)?raw.pass2_json_status:'failed'

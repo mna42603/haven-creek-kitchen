@@ -48,6 +48,7 @@ window.FamilyKitchen.captureAPI=(()=>{
     },
     save:(id,changes)=>call(path(id),'PATCH',changes),
     submit:(id,version,retry=false)=>call(path(id)+'/submit','POST',{version,retry}),
+    cloudReread:(id,version)=>call(path(id)+'/cloud-reread','POST',{version,confirm:true}),
     async upload(id,key,file) {
       const record=await call(path(id)+'/sources/'+encodeURIComponent(key),'PUT',file)
       await verify(file,record)

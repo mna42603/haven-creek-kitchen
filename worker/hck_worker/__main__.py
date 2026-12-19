@@ -10,6 +10,7 @@ Configuration comes from the environment (see worker/README.md):
   HCK_CROSSCHECK_MODEL default qwen2.5vl:7b
   HCK_STATE_DIR    journal folder (default %LOCALAPPDATA%/HavenCreekWorker/worker-state on Windows,
                    ~/.local/state/HavenCreekWorker/worker-state elsewhere)
+  HCK_CLOUD_VISION_ENABLED  set to 1 to allow optional cloud vision fallback (default off)
 """
 from __future__ import annotations
 

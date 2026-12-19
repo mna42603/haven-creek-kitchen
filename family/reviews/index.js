@@ -75,7 +75,13 @@ export function reviewService(db,now=Date.now) {
     if (!c) reject(404)
     if (c.version!==b.version) reject(409)
     const r=latest(c.id)
-    if (r?.sourceVersion===c.version) return r.id
+    if (r?.sourceVersion===c.version) {
+      const result=sql("SELECT result FROM capture_jobs WHERE capture=? AND version=? AND state='done' AND pipeline='v1'").get(c.id,c.version)
+      const payload=result?JSON.parse(result.result):{}
+      const engine=payload.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
+      const previous=JSON.parse(r.snapshot).readerEngine||'local'
+      if (previous===engine) return r.id
+    }
     const pages=JSON.parse(c.pages).map(p=>{
       const source=sql('SELECT sha256,type,size FROM originals WHERE id=? AND capture=? AND ready=1').get(p.sourceId,c.id)
       if (!source) reject(409)
@@ -86,9 +92,11 @@ export function reviewService(db,now=Date.now) {
     const evidence=payload.evidence||[]
     const recipe=payload.recipe||null
     const quality=payload.quality||null
+    const readerEngine=payload.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
+    const readerModel=typeof payload.readerModel==='string'?payload.readerModel.replace(/[^\w.:/-]/g,'').slice(0,80)||null:null
     const fields=fillEmptyFields(JSON.parse(c.fields),recipe)
     const text=c.text||payload.transcription||''
-    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality})
+    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality,readerEngine,readerModel})
   }
   function load(id,user,home) {
     const r=sql('SELECT * FROM review_revisions WHERE id=?').get(id)
