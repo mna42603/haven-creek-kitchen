@@ -1,7 +1,7 @@
 // Public scan-progress labels. Never include recipe text, leases or worker tokens.
 
-export const STAGES=new Set(['queued','reading_pages','structuring','verifying','ready','failed','manual'])
-export const WORKER_STAGES=new Set(['reading_pages','structuring','verifying','failed'])
+export const STAGES=new Set(['queued','reading_pages','structuring','verifying','zoom_checking','ready','failed','manual'])
+export const WORKER_STAGES=new Set(['reading_pages','structuring','verifying','zoom_checking','failed'])
 export const ONLINE_MS=90000
 export const PAGE_LIMIT=512
 
@@ -10,6 +10,7 @@ const LABELS={
   reading_pages:'Reading recipe page…',
   structuring:'Structuring recipe…',
   verifying:'Verifying ingredients & quantities…',
+  zoom_checking:'Checking fractions up close…',
   ready:'Ready for review',
   failed:'The reader could not finish. Type the recipe, or retry.',
   manual:'Type the recipe, or retry the reader'
@@ -41,6 +42,7 @@ export function progressPct(stage,page,totalPages) {
   if (stage==='queued') return 8
   if (stage==='structuring') return 78
   if (stage==='verifying') return 90
+  if (stage==='zoom_checking') return 95
   if (stage==='reading_pages') {
     const total=totalPages||1, current=Math.min(Math.max(page||1,1),total)
     return Math.min(72, 12+Math.round(60*(current-1)/total)+Math.round(60/total/2))
@@ -59,7 +61,7 @@ export function availability({state,stage,workerOnline,queuePosition,retryAt,now
   if (state==='queued' && queuePosition>=1)
     return queuePosition===1 ? '1 recipe ahead in queue' : queuePosition+' recipes ahead in queue'
   if (state==='queued') return 'Usually ready in about a minute'
-  if (stage==='reading_pages' || stage==='structuring' || stage==='verifying' || state==='leased')
+  if (stage==='reading_pages' || stage==='structuring' || stage==='verifying' || stage==='zoom_checking' || state==='leased')
     return 'Usually ready in about a minute'
   return 'Usually ready in about a minute'
 }

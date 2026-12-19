@@ -257,6 +257,14 @@ function privateReviews(family){
    const reload=button('Refresh private reviews',list);
    work.replaceChildren(queue,reload);
    announce(rows.length?'':'No private scans are ready to check.');
+   const params=new URLSearchParams(location.search);
+   const wanted=params.get('capture')||params.get('id');
+   const target=wanted&&rows.find(row=>row.captureId===wanted||row.id===wanted);
+   if(target){
+    const record=target.id?await request(api+'/'+encodeURIComponent(target.id)):
+     await request(api,{captureId:target.captureId,version:target.version});
+    show(record);
+   }
   });
  }
  function change(record,action,body,message,index){
@@ -364,6 +372,12 @@ function privateReviews(family){
   form.append(N('p','Question '+(index+1)+' of '+record.questions.length),title,N('p',q.value||'Missing from the draft'));
   if(q.alternatives?.length)form.append(N('p','Other readings: '+q.alternatives.join(' / ')));
   if(q.reason)form.append(N('p',q.reason));
+  if(q.uncertain){
+   const badge=N('span','Check this measurement');
+   badge.className='ingredient-uncertain-badge';
+   form.append(badge);
+   for(const reason of q.review_reasons||[])form.append(N('p',reason));
+  }
   if(q.outcome)form.append(N('strong',q.outcome==='yes'?'Checked':'Still unsure'));
   if(!record.approved||(record.owner&&q.kind!=='complete')){
    let choice='';
@@ -441,11 +455,34 @@ function privateReviews(family){
   const status=record.published?'Shared with the family':record.approved?'Approved':record.openEssential?record.openEssential+' left to check':'Ready for approval';
   const top=group(back,title,N('strong',status));
   work.replaceChildren(top);
+  const flagged=(record.recipe?.ingredients||[]).filter(ing=>ing&&ing.uncertain);
+  if(flagged.length){
+   const summaryFlags=N('p',flagged.length===1?'1 ingredient needs a quick measurement check':flagged.length+' ingredients need a quick measurement check');
+   summaryFlags.className='ingredient-flag-summary';
+   summaryFlags.setAttribute('role','status');
+   work.append(summaryFlags);
+  }
   if(record.owner)work.append(assignment(record));
   if(questions.length)work.append(answer(record,index));
   const summary=N('details');summary.append(N('summary','Check the full revision'));
   for(const [key,label] of [['title','Recipe'],['yield','Yield'],['ingredients','Ingredients'],['instructions','Directions'],['source','Source'],['notes','Notes'],['story','Memory']]){
    if(record.fields[key])summary.append(N('strong',label),N('p',record.fields[key]));
+  }
+  if(record.recipe?.ingredients?.length){
+   summary.append(N('strong','Ingredient checks'));
+   const list=N('ul');list.className='ingredient-flag-list';
+   for(const ing of record.recipe.ingredients){
+    const row=N('li',ing.raw||ing.item||'Ingredient');
+    if(ing.uncertain){
+     row.className='ingredient-uncertain';
+     const badge=N('span','Check this measurement');
+     badge.className='ingredient-uncertain-badge';
+     row.append(badge);
+     for(const reason of ing.review_reasons||[])row.append(N('p',reason));
+    }
+    list.append(row);
+   }
+   summary.append(list);
   }
   if(record.text)summary.append(N('strong','Original transcription'),N('p',record.text));
   for(const q of questions.filter(q=>q.line)){

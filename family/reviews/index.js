@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {decision,questions,projection,reject} from './decisions.js'
+import {fillEmptyFields} from '../captures/recipe.js'
 
 export function reviewService(db,now=Date.now) {
   const sql=q=>db.prepare(q)
@@ -81,8 +82,13 @@ export function reviewService(db,now=Date.now) {
       return {...p,...source}
     })
     const result=sql("SELECT result FROM capture_jobs WHERE capture=? AND version=? AND state='done' AND pipeline='v1'").get(c.id,c.version)
-    const evidence=result?JSON.parse(result.result).evidence:[]
-    return create(c,r?.id,{fields:JSON.parse(c.fields),text:c.text,pages,evidence,readings:{}})
+    const payload=result?JSON.parse(result.result):{}
+    const evidence=payload.evidence||[]
+    const recipe=payload.recipe||null
+    const quality=payload.quality||null
+    const fields=fillEmptyFields(JSON.parse(c.fields),recipe)
+    const text=c.text||payload.transcription||''
+    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality})
   }
   function load(id,user,home) {
     const r=sql('SELECT * FROM review_revisions WHERE id=?').get(id)

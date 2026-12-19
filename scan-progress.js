@@ -5,11 +5,12 @@
   if(!job||typeof job!=='object')return null;
   const stage=typeof job.stage==='string'?job.stage:(job.state==='done'?'ready':job.state==='manual'?'manual':job.state==='leased'?'reading_pages':job.state==='queued'?'queued':null);
   const pct=Number.isFinite(job.progressPct)?Math.max(0,Math.min(100,job.progressPct)):
-   stage==='ready'||stage==='manual'||stage==='failed'?100:stage==='verifying'?90:stage==='structuring'?78:stage==='reading_pages'?40:8;
+   stage==='ready'||stage==='manual'||stage==='failed'?100:stage==='zoom_checking'?95:stage==='verifying'?90:stage==='structuring'?78:stage==='reading_pages'?40:8;
   const stageLabel=typeof job.stageLabel==='string'&&job.stageLabel?job.stageLabel:
    stage==='reading_pages'&&job.page&&job.totalPages>1?'Reading page '+job.page+' of '+job.totalPages:
    stage==='structuring'?'Structuring recipe…':
    stage==='verifying'?'Verifying ingredients & quantities…':
+   stage==='zoom_checking'?'Checking fractions up close…':
    stage==='ready'?'Ready for review':
    stage==='failed'||stage==='manual'?'Type the recipe, or retry the reader':
    job.state==='leased'?'Reading now':'Queued for the reader';
