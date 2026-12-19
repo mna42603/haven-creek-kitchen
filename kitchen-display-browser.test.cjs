@@ -398,3 +398,135 @@ test('suite rail leaves the wall week strip and quick actions visible',{skip},as
  assert.ok(week.y+week.height<=800+2,'week strip cut off with suite rail');
  assert.ok(quick.y+quick.height<=800+2,'quick actions cut off with suite rail');
 });
+
+async function timerCardLayout(page,selector){
+ return page.locator(selector).evaluate(card=>{
+  const digits=card.querySelector('.timer-digits');
+  const label=card.querySelector('.timer-label');
+  const pause=[...card.querySelectorAll('button')].find(btn=>/Pause|Resume/.test(btn.textContent));
+  const cardBox=card.getBoundingClientRect();
+  const digitBox=digits.getBoundingClientRect();
+  const pauseBox=pause.getBoundingClientRect();
+  const overlap=!(digitBox.right<=pauseBox.left+1||pauseBox.right<=digitBox.left+1||digitBox.bottom<=pauseBox.top+1||pauseBox.bottom<=digitBox.top+1);
+  const words=[];
+  const walker=document.createTreeWalker(label,NodeFilter.SHOW_TEXT);
+  let node;
+  while((node=walker.nextNode())){
+   const re=/\S+/g;
+   let match;
+   while((match=re.exec(node.textContent||''))){
+    const range=document.createRange();
+    range.setStart(node,match.index);
+    range.setEnd(node,match.index+match[0].length);
+    if(range.getClientRects().length>1)words.push(match[0]);
+   }
+  }
+  return {
+   pauseOverflow:pauseBox.right>cardBox.right+1||pauseBox.left<cardBox.left-1,
+   overlap,
+   splits:words,
+   wrap:getComputedStyle(label).overflowWrap,
+   wordBreak:getComputedStyle(label).wordBreak
+  };
+ });
+}
+
+test('timer cards stay stacked and readable at 360 and 390 with 200 percent text',{skip},async t=>{
+ for(const [w,h] of [[360,800],[390,844]]){
+  const page=await openWall(t,w,h,{touch:true,kitchenMode:'on'});
+  await page.locator('.timer-new').click();
+  await page.locator('[data-mins="5"]').click();
+  await setRootText(page,2);
+  await page.locator('.wall-timers .timer-card').scrollIntoViewIfNeeded();
+  const wall=await timerCardLayout(page,'.wall-timers .timer-card');
+  assert.equal(wall.pauseOverflow,false,'wall Pause overflow at '+w);
+  assert.equal(wall.overlap,false,'wall digits overlap Pause at '+w);
+  assert.deepEqual(wall.splits,[],'wall timer label split at '+w+': '+wall.splits.join(','));
+  assert.equal(wall.wrap,'normal');
+  assert.equal(wall.wordBreak,'normal');
+
+  await page.locator('#wall-start-cook').click();
+  await page.locator('#cook-title').waitFor();
+  await setRootText(page,2);
+  const chip=page.locator('.timer-chip').first();
+  if(await chip.count()) await chip.click();
+  else {
+   await page.locator('#cook-overview').click();
+   await page.locator('.timer-new').click();
+   await page.locator('[data-mins="5"]').click();
+   await page.locator('#wall-start-cook').click();
+   await setRootText(page,2);
+  }
+  await page.locator('#cook-timer-bar:not([hidden]) .timer-card').waitFor();
+  await page.locator('#cook-timer-bar .timer-card').scrollIntoViewIfNeeded();
+  const cook=await timerCardLayout(page,'#cook-timer-bar .timer-card');
+  assert.equal(cook.pauseOverflow,false,'cook Pause overflow at '+w);
+  assert.equal(cook.overlap,false,'cook digits overlap Pause at '+w);
+  assert.deepEqual(cook.splits,[],'cook timer label split at '+w+': '+cook.splits.join(','));
+  assert.equal(cook.wrap,'normal');
+  await page.close();
+ }
+});
+
+test('wall and cook header buttons keep dark fill and cream text at rest and hover',{skip},async t=>{
+ const page=await openWall(t,1280,800,{kitchenMode:'on'});
+ function blendOnEvergreen(bg){
+  const parsed=parseRgb(bg);
+  const base={r:32,g:59,b:45};
+  if(!parsed||parsed.a===0)return {...base,a:1};
+  if(parsed.a>=1)return parsed;
+  return {
+   r:Math.round(parsed.r*parsed.a+base.r*(1-parsed.a)),
+   g:Math.round(parsed.g*parsed.a+base.g*(1-parsed.a)),
+   b:Math.round(parsed.b*parsed.a+base.b*(1-parsed.a)),
+   a:1
+  };
+ }
+ async function assertHeaderButton(locator,label){
+  await locator.scrollIntoViewIfNeeded();
+  const rest=await locator.evaluate(el=>{
+   const s=getComputedStyle(el);
+   return {bg:s.backgroundColor,color:s.color};
+  });
+  assert.notEqual(rest.bg,'rgb(237, 240, 230)',label+' rest bg');
+  assert.ok(contrastRatio(parseRgb(rest.color),blendOnEvergreen(rest.bg))>=4.5,label+' rest contrast '+rest.bg+' '+rest.color);
+  const box=await locator.boundingBox();
+  await page.mouse.move(box.x+box.width/2, box.y+box.height/2);
+  const hover=await locator.evaluate(el=>{
+   const s=getComputedStyle(el);
+   return {bg:s.backgroundColor,color:s.color,hover:el.matches(':hover')};
+  });
+  assert.equal(hover.hover,true,label+' hovered');
+  assert.notEqual(hover.bg,'rgb(237, 240, 230)',label+' hover bg');
+  assert.ok(contrastRatio(parseRgb(hover.color),blendOnEvergreen(hover.bg))>=4.5,label+' hover contrast '+hover.bg+' '+hover.color);
+ }
+
+ await assertHeaderButton(page.locator('.wall-top [data-kitchen-toggle]'),'wall kitchen toggle');
+ await assertHeaderButton(page.locator('.wall-top [data-wake-toggle]'),'wall keep screen on');
+ await page.locator('#wall-start-cook').click();
+ await page.locator('#cook-title').waitFor();
+ await assertHeaderButton(page.locator('#cook-overview'),'cook overview');
+ await assertHeaderButton(page.locator('#cook [data-wake-toggle]'),'cook keep screen on');
+
+ await page.setViewportSize({width:360,height:800});
+ await setRootText(page,2);
+ await assertHeaderButton(page.locator('#cook [data-wake-toggle]'),'cook keep screen on 360/200');
+});
+
+test('standalone 1280x800 keeps View recipe fully above the week strip',{skip},async t=>{
+ const page=await openWall(t,1280,800);
+ const fit=await page.evaluate(()=>{
+  const hero=document.querySelector('.wall-hero').getBoundingClientRect();
+  const view=document.querySelector('#wall-view-recipe').getBoundingClientRect();
+  const week=document.querySelector('.wall-week').getBoundingClientRect();
+  return {
+   viewFits:view.bottom<=hero.bottom+1 && view.top>=hero.top-1,
+   aboveWeek:view.bottom<=week.top+1,
+   viewBottom:view.bottom,
+   heroBottom:hero.bottom,
+   weekTop:week.top
+  };
+ });
+ assert.equal(fit.viewFits,true,'View recipe clipped by hero '+JSON.stringify(fit));
+ assert.equal(fit.aboveWeek,true,'View recipe overlapped by week strip '+JSON.stringify(fit));
+});

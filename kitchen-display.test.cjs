@@ -117,6 +117,9 @@ test('wall UAT layout, timer contrast and wrap rules are present',()=>{
  assert.ok(css.includes('@media (max-width: 640px)'));
  assert.ok(css.includes('min-height: 3.5rem'));
  assert.ok(css.includes('background: #ffffff1f'));
+ assert.ok(css.includes('body.wall-view #wall .wall-top button:hover'));
+ assert.ok(css.includes('body.cook-view #cook .cook-top button:hover'));
+ assert.ok(css.includes('body.large-text .timer-card'));
  assert.ok(css.includes('body.large-text .cook-bottom'));
  assert.ok(fs.readFileSync(__dirname+'/kitchen-display.js','utf8').includes('large-text'));
  const suite=fs.readFileSync(__dirname+'/family/suite/suite-rail.css','utf8');

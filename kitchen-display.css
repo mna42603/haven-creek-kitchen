@@ -153,13 +153,20 @@ body.cook-view { overflow: auto; }
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.wall-top button, .cook-top button, .cook-top .button {
+.wall-top button, .cook-top button, .cook-top .button,
+body.wall-view #wall .wall-top button,
+body.cook-view #cook .cook-top button,
+body.wall-view #wall .wall-top button[aria-pressed="true"],
+body.wall-view #wall .wall-top button[aria-pressed="false"],
+body.cook-view #cook .cook-top button[aria-pressed="true"],
+body.cook-view #cook .cook-top button[aria-pressed="false"] {
   min-height: 3.5rem;
   min-width: 3.5rem;
   padding: 0.45rem 0.9rem;
   border-radius: 2rem;
   border: 1px solid #d8c8ab;
   background: transparent;
+  background-color: transparent;
   color: #f8efdb;
   font: 700 1rem/1.2 var(--editorial-serif);
   white-space: normal;
@@ -175,11 +182,18 @@ body.cook-view .cook-ingredients-toggle {
   overflow-wrap: normal;
   word-break: normal;
 }
-body.wall-view .wall-top button:hover,
-body.cook-view .cook-top button:hover,
-body.wall-view main .wall-top button:hover,
-body.cook-view main .cook-top button:hover {
+body.wall-view #wall .wall-top button:hover,
+body.wall-view #wall .wall-top button:focus-visible,
+body.wall-view #wall .wall-top button:active,
+body.cook-view #cook .cook-top button:hover,
+body.cook-view #cook .cook-top button:focus-visible,
+body.cook-view #cook .cook-top button:active,
+body.wall-view #wall .wall-top button[aria-pressed="true"]:hover,
+body.wall-view #wall .wall-top button[aria-pressed="false"]:hover,
+body.cook-view #cook .cook-top button[aria-pressed="true"]:hover,
+body.cook-view #cook .cook-top button[aria-pressed="false"]:hover {
   background: #ffffff1f;
+  background-color: #ffffff1f;
   color: #f8efdb;
   border-color: #f3cf82;
 }
@@ -299,6 +313,8 @@ body.cook-view .timer-card,
   border-radius: 0;
   box-shadow: none;
   color: #f8efdb;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .timer-card:first-child { border-top: 0; }
 .timer-digits {
@@ -308,8 +324,14 @@ body.cook-view .timer-card,
   color: #f8efdb;
 }
 .timer-card.is-soon .timer-digits, .timer-card.is-done .timer-digits { color: var(--kitchen-timer-gold); }
-.timer-label { margin: 0; grid-column: 1; color: #f0e5ce; }
-.timer-actions { display: flex; gap: 0.5rem; align-items: center; grid-row: 1 / span 2; }
+.timer-label {
+  margin: 0;
+  grid-column: 1;
+  color: #f0e5ce;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.timer-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; grid-row: 1 / span 2; }
 .timer-actions button, .timer-new, .timer-picker button {
   min-height: 3.5rem;
   min-width: 3.5rem;
@@ -619,6 +641,19 @@ body.cook-view main .cook-bottom button,
   body.wall-view:not(.large-text):has(.suite-rail) .wall-quick {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  body.wall-view:not(.large-text):not(:has(.suite-rail)) .wall-hero-copy {
+    padding: 0.7rem 0.95rem 0.75rem;
+    gap: 0.38rem;
+  }
+  body.wall-view:not(.large-text):not(:has(.suite-rail)) .wall-hero h1 {
+    font-size: clamp(1.85rem, 1.55rem + 0.7vw, 2.35rem);
+  }
+  body.wall-view:not(.large-text):not(:has(.suite-rail)) .wall-hero-actions {
+    gap: 0.4rem;
+  }
+  body.wall-view:not(.large-text):not(:has(.suite-rail)) .wall-day {
+    min-height: 4.1rem;
+  }
 }
 
 @media (max-width: 63.99rem) {
@@ -728,6 +763,33 @@ body.large-text .cook-ingredients-panel .cook-ingredients-body { display: block;
 body.wall-view .timer-digits,
 body.cook-view .timer-digits {
   font-size: clamp(3rem, 1.8rem + 2vw, 3.4rem);
+}
+@media (max-width: 48rem) {
+  .timer-card,
+  body.wall-view main article.timer-card,
+  body.cook-view main article.timer-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .timer-actions {
+    grid-column: 1;
+    grid-row: auto;
+    width: 100%;
+  }
+  .timer-label { grid-column: 1; }
+}
+body.large-text .timer-card,
+body.large-text.wall-view main article.timer-card,
+body.large-text.cook-view main article.timer-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.large-text .timer-actions {
+  grid-column: 1;
+  grid-row: auto;
+  width: 100%;
+}
+body.large-text .timer-label { grid-column: 1; }
+body.large-text .timer-digits {
+  font-size: clamp(2.2rem, 1.6rem + 1.4vw, 3rem);
 }
 
 @media (prefers-reduced-motion: no-preference) {
