@@ -1,7 +1,7 @@
 import {kitchen} from './server.js'
 import {pinMail} from './pin-mail.js'
 import {createRustybeePinSms,rustybeeApiKey,rustybeeBaseUrl,rustybeeDeviceId} from './rustybee.js'
-import {normalizeAllowlist,normalizeSmsCaps,smsEnabledFlag} from './pin-delivery.js'
+import {normalizeSmsCaps,resolveSmsAllowlist,smsEnabledFlag} from './pin-delivery.js'
 import {appendFileSync, mkdirSync, readFileSync} from 'node:fs'
 import {dirname} from 'node:path'
 import nodemailer from 'nodemailer'
@@ -48,9 +48,9 @@ function createSms(config){
   const deviceId=sms.deviceId||process.env.KITCHEN_SMS_DEVICE_ID||undefined
   if(sms.provider&&sms.provider!=='rustybee')throw Error('Check kitchen settings')
   if(!baseUrl||!apiKey||(deviceId&&!rustybeeDeviceId(deviceId)))throw Error('Check kitchen settings')
-  const allowlist=sms.allowlist===undefined?undefined:normalizeAllowlist(sms.allowlist)
+  const allowlist=resolveSmsAllowlist(sms.allowlist)
   const caps=sms.caps===undefined?undefined:normalizeSmsCaps(sms.caps)
-  if(sms.allowlist!==undefined&&!allowlist||sms.caps!==undefined&&!caps)throw Error('Check kitchen settings')
+  if(allowlist===null||sms.caps!==undefined&&!caps)throw Error('Check kitchen settings')
   console.log('kitchen-sms configured')
   return {enabled:true,allowlist,caps,pinSms:createRustybeePinSms({baseUrl,apiKey,deviceId,timeoutMs:sms.timeoutMs})}
 }
