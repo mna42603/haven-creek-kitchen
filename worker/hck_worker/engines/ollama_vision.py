@@ -187,11 +187,20 @@ class OllamaChat:
         )
         with loopback_only():
             with self._open(req, timeout=self.timeout) as r:
-                reply = json.loads(r.read())
+                raw = r.read()
+        try:
+            reply = json.loads(raw)
+        except (TypeError, ValueError, RecursionError, json.JSONDecodeError):
+            return ""
+        if not isinstance(reply, dict):
+            return ""
         message = reply.get("message") or {}
+        if not isinstance(message, dict):
+            return ""
         if message.get("tool_calls"):
             return ""
-        return strip_think(message.get("content") or "")
+        content = message.get("content") or ""
+        return strip_think(content if isinstance(content, str) else "")
 
 
 class OllamaVisionEngine:

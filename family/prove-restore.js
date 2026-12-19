@@ -114,19 +114,30 @@ function call(port,path,body,cookie=''){
   })
 }
 
+function mailRows(mail){
+  if(!existsSync(mail)) return []
+  const text=readFileSync(mail,'utf8')
+  const lines=text.split('\n')
+  // A concurrent append can leave the last line incomplete. Keep only finished rows.
+  if(!text.endsWith('\n')) lines.pop()
+  const rows=[]
+  for(const line of lines){
+    if(!line) continue
+    try{rows.push(JSON.parse(line))}catch{/* wait for the writer to finish the line */}
+  }
+  return rows
+}
+
 function logLines(mail){
-  if(!existsSync(mail)) return 0
-  return readFileSync(mail,'utf8').split('\n').filter(Boolean).length
+  return mailRows(mail).length
 }
 
 async function pinFor(mail,email,start){
   for(let i=0;i<50;i++){
-    if(existsSync(mail)){
-      const rows=readFileSync(mail,'utf8').split('\n').filter(Boolean).map(line=>JSON.parse(line))
-      const row=rows.slice(start).reverse().find(item=>item.to===email)
-      const code=row?.text?.match(/PIN is (\d{6})/)?.[1]
-      if(code) return code
-    }
+    const rows=mailRows(mail)
+    const row=rows.slice(start).reverse().find(item=>item.to===email)
+    const code=row?.text?.match(/PIN is (\d{6})/)?.[1]
+    if(code) return code
     await new Promise(resolve=>setTimeout(resolve,20))
   }
   throw Error('PIN was not written to the local mail log')

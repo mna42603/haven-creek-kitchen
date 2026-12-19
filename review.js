@@ -231,16 +231,15 @@ function privateReviews(family){
    if(family.captures&&FamilyKitchen.captureAPI?.list){
     try{
      const scans=await FamilyKitchen.captureAPI.list();
-     for(const scan of Array.isArray(scans)?scans:[]){
-      const job=scan&&scan.job;
-      if(!job||!['queued','leased','manual'].includes(job.state))continue;
-      const view=globalThis.ScanProgress?ScanProgress.view(job):null;
-      const card=N('div');card.className='scan-progress';
-      card.append(N('strong',view?view.stageLabel:job.state==='leased'?'Reading now':'Queued for the reader'));
-      card.append(N('p',view?view.availability:(job.availability||'This scan is still being read.')));
-      const open=N('a','Open scan');open.href='scan.html';open.className='button';
-      card.append(open);queue.append(card);
-     }
+     const counts=FamilyKitchen.captureAPI.counts?await FamilyKitchen.captureAPI.counts():null;
+     const current=(Array.isArray(scans)?scans:[]).find(scan=>scan&&scan.job&&['queued','leased','done','manual'].includes(scan.job.state));
+     const tracker=$('review-tracker');
+     if(tracker&&current&&globalThis.ScanProgress){
+      ScanProgress.mount(tracker,{
+       job:current.job,counts,uploaded:true,captureId:current.id,showAddAnother:true,
+       onBatch:drawer=>ScanProgress.fillBatch(drawer,scans)
+      });
+     }else if(tracker)tracker.hidden=true;
     }catch{}
    }
    for(const row of rows){
@@ -258,8 +257,12 @@ function privateReviews(family){
    work.replaceChildren(queue,reload);
    announce(rows.length?'':'No private scans are ready to check.');
    const params=new URLSearchParams(location.search);
-   const wanted=params.get('capture')||params.get('id');
+   const wanted=params.get('capture')||params.get('id')||(location.hash||'').replace(/^#/,'');
    const target=wanted&&rows.find(row=>row.captureId===wanted||row.id===wanted);
+   if(wanted&&family.captures){
+    await showConfirm(wanted,target);
+    return;
+   }
    if(target){
     const record=target.id?await request(api+'/'+encodeURIComponent(target.id)):
      await request(api,{captureId:target.captureId,version:target.version});
@@ -511,6 +514,193 @@ function privateReviews(family){
   }
   announce(message);
   top.scrollIntoView({block:'nearest'});
+ }
+ async function showConfirm(captureId,listed){
+  const confirmRoot=$('review-confirm');
+  const tracker=$('review-tracker');
+  work.replaceChildren();
+  confirmRoot.hidden=false;
+  confirmRoot.replaceChildren(N('p','Opening this recipe…'));
+  let capture;
+  try{capture=await FamilyKitchen.captureAPI.read(captureId);}
+  catch{
+   confirmRoot.replaceChildren(N('p','This recipe is not ready to review yet.'));
+   return;
+  }
+  const job=capture.job;
+  let counts=null;
+  try{counts=FamilyKitchen.captureAPI.counts?await FamilyKitchen.captureAPI.counts():null;}catch{}
+  if(tracker&&globalThis.ScanProgress){
+   ScanProgress.mount(tracker,{job,counts,uploaded:true,captureId,showAddAnother:true});
+  }
+  if(!job||!(job.state==='done'||job.stage==='ready')){
+   confirmRoot.replaceChildren(N('p','This recipe is still being read. You can leave this page.'));
+   return;
+  }
+  let record=listed&&listed.id?await request(api+'/'+encodeURIComponent(listed.id)):
+   await request(api,{captureId:capture.id,version:capture.version});
+  const recipe=record.recipe||job.result&&job.result.recipe||{};
+  const ingredients=Array.isArray(recipe.ingredients)?recipe.ingredients:[];
+  const confirmed=new Set();
+  for(const q of record.questions||[]){
+   const match=/^ingredient\.(\d+)$/.exec(q.field||'');
+   if(match&&(q.outcome==='yes'||q.outcome==='correct'))confirmed.add(+match[1]);
+  }
+  const fields={
+   title:record.fields.title||recipe.title||'',
+   yield:record.fields.yield||recipe.yield||'',
+   ingredients:record.fields.ingredients||ingredients.map(ing=>ing.raw||'').filter(Boolean).join('\n'),
+   instructions:record.fields.instructions||(recipe.steps||[]).join('\n')
+  };
+  const photoUrls=[];
+  function revokePhotos(){
+   for(const url of photoUrls)URL.revokeObjectURL(url);
+   photoUrls.length=0;
+  }
+  addEventListener('pagehide',revokePhotos);
+  async function draw(){
+   revokePhotos();
+   confirmRoot.replaceChildren();
+   const layout=N('div');layout.className='confirm-layout';
+   const photos=N('div');photos.className='confirm-photos';
+   const toggle=N('button','See original');toggle.type='button';toggle.className='confirm-photo-toggle';
+   const strip=N('div');strip.className='confirm-photo-strip';
+   const dots=N('div');dots.className='confirm-photo-dots';
+   photos.append(toggle,strip,dots);
+   toggle.onclick=()=>{strip.hidden=!strip.hidden;dots.hidden=strip.hidden;};
+   if(matchMedia('(min-width:52rem)').matches){strip.hidden=false;}
+   else strip.hidden=true;
+   dots.hidden=strip.hidden;
+   for(const [i,page] of (record.pages||capture.pages||[]).entries()){
+    const figure=N('figure');
+    const cap=N('figcaption','Page '+(i+1));
+    figure.append(cap);
+    try{
+     const blob=await request('/api/captures/'+encodeURIComponent(capture.id)+'/sources/'+encodeURIComponent(page.sourceId),undefined,true);
+     if(['image/png','image/jpeg','image/webp'].includes(page.type||'')){
+      const img=N('img');
+      img.alt='Original page '+(i+1);
+      const url=URL.createObjectURL(blob);
+      photoUrls.push(url);
+      img.src=url;
+      figure.append(img);
+     }else figure.append(N('p','Original document page '+(i+1)));
+    }catch{figure.append(N('p','Could not load this original.'));}
+    strip.append(figure);
+    const dot=N('button',String(i+1));dot.type='button';dot.className='confirm-photo-dot';
+    dot.setAttribute('aria-label','Show page '+(i+1));
+    dots.append(dot);
+   }
+   const form=N('form');form.className='confirm-form';
+   const flagged=ingredients.map((ing,i)=>({ing,i})).filter(({ing})=>ing&&ing.uncertain);
+   const openFlags=flagged.filter(({i})=>!confirmed.has(i));
+   const counter=N('p',openFlags.length===1?'1 to double-check':openFlags.length+' to double-check');
+   counter.className='confirm-counter';
+   counter.setAttribute('role','status');
+   form.append(N('h2','Review and confirm'),counter);
+   const titleLabel=N('label','Recipe title'),title=N('input');title.value=fields.title;titleLabel.append(title);
+   const yieldLabel=N('label','Yield'),yieldInput=N('input');yieldInput.value=fields.yield;yieldLabel.append(yieldInput);
+   form.append(titleLabel,yieldLabel);
+   const ingList=N('div');ingList.className='confirm-ingredients';
+   const lines=(fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+   lines.forEach((line,i)=>{
+    const ing=ingredients[i]||{};
+    const row=N('div');row.className='confirm-line';
+    const text=N('p',line);text.className='confirm-line-text';
+    row.append(text);
+    if(ing.uncertain&&!confirmed.has(i)){
+     row.classList.add('confirm-flagged');
+     const badge=N('span','Check this');
+     badge.className='confirm-check-badge';
+     const icon=N('span','!');icon.className='confirm-check-icon';icon.setAttribute('aria-hidden','true');
+     badge.prepend(icon);
+     row.append(badge);
+     for(const reason of ing.review_reasons||[])row.append(N('p',reason));
+     const actions=N('div');actions.className='actions';
+     const ok=N('button','Looks right');ok.type='button';
+     ok.onclick=()=>{confirmed.add(i);draw();};
+     const edit=N('button','Edit');edit.type='button';
+     edit.onclick=()=>{
+      const input=N('input');input.value=line;
+      const save=N('button','Save edit');save.type='button';
+      save.onclick=()=>{
+       const next=lines.slice();next[i]=input.value.trim();
+       fields.ingredients=next.filter(Boolean).join('\n');
+       confirmed.add(i);draw();
+      };
+      row.replaceChildren(input,save);
+      input.focus();
+     };
+     actions.append(ok,edit);row.append(actions);
+    }
+    ingList.append(row);
+   });
+   const dirLabel=N('label','Directions'),dirs=N('textarea');dirs.rows=6;dirs.value=fields.instructions;dirLabel.append(dirs);
+   form.append(N('h3','Ingredients'),ingList,dirLabel);
+   const more=N('details');more.className='confirm-more';
+   more.append(N('summary','More details'));
+   for(const [key,label] of [['type','Source type'],['source','Who gave it'],['family','Family'],['story','Story'],['notes','Notes']]){
+    const value=record.fields[key]||'';
+    more.append(N('strong',label),N('p',value||'None saved'));
+   }
+   more.append(N('strong','Raw text'),N('p',record.text||'No raw text saved.'));
+   form.append(more);
+   const save=N('button','Save to cookbook');save.type='submit';save.className='primary';
+   form.append(save);
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    fields.title=title.value.trim();
+    fields.yield=yieldInput.value.trim();
+    fields.instructions=dirs.value.trim();
+    const remain=flagged.filter(({i})=>!confirmed.has(i)).length;
+    const finish=async()=>{
+     try{
+      let current=record;
+      const question=field=>(current.questions||[]).find(q=>q.field===field);
+      const post=async body=>{
+       current=await request(api+'/'+encodeURIComponent(current.id)+'/decisions',{version:current.version,...body});
+      };
+      const correct=async(field,value)=>{
+       const next=String(value||'').trim();
+       const prev=String(question(field)?.value??current.fields[field]??'').trim();
+       if(!next||next===prev)return;
+       await post({field,outcome:'correct',value:next});
+      };
+      await correct('title',fields.title);
+      await correct('yield',fields.yield);
+      await correct('instructions',fields.instructions);
+      const lines=(fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      for(let i=0;i<lines.length;i++){
+       const field='ingredient.'+i;
+       await correct(field,lines[i]);
+       if(!confirmed.has(i))continue;
+       const latest=question(field);
+       if(!latest||latest.outcome==='yes')continue;
+       const body={field,outcome:'yes',line:{kind:'manual'}};
+       const pageId=latest.pageId||((current.pages||[]).length>1?current.pages[0]?.id:null);
+       if(pageId)body.pageId=pageId;
+       await post(body);
+      }
+      record=current;
+      announce('Saved. This recipe stays private until it is published.');
+     }catch(err){
+      announce(err.status===409?'This recipe changed. Reload and try again.':'Could not save. Try again.');
+     }
+    };
+    if(remain){
+     const dialog=$('save-anyway-dialog');
+     $('save-anyway-copy').textContent=remain+(remain===1?' item isn\'t checked yet. Save anyway?':' items aren\'t checked yet. Save anyway?');
+     dialog.showModal();
+     $('save-anyway-cancel').onclick=()=>dialog.close();
+     $('save-anyway-confirm').onclick=()=>{dialog.close();finish();};
+     return;
+    }
+    finish();
+   };
+   layout.append(photos,form);
+   confirmRoot.append(layout);
+  }
+  await draw();
  }
  list();
 }

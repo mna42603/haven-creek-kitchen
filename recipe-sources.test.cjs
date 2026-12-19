@@ -18,7 +18,7 @@ async function test(){
  const fields={},el=id=>fields[id]??={value:'',replaceChildren(){},append(){}};
  const saved=new Map(),files=new Map();
  const api=vm.runInNewContext(scanner+'\n({addFiles})',{
-  File,structuredClone,document:{getElementById:el,createElement:()=>({append(){},setAttribute(){}})},
+  File,structuredClone,document:{getElementById:el,createElement:()=>({append(){},setAttribute(){}}),querySelectorAll:()=>[]},
   crypto:require('node:crypto').webcrypto,
   localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
   RecipeSources:{...src,preview(){},storage:async(id,list)=>{if(!files.size&&!fields.retry)throw Error('quota');files.set(id,list);}}
@@ -37,7 +37,7 @@ async function test(){
 test().catch(e=>{console.error(e);process.exitCode=1});
 
 const printTools=vm.runInNewContext(scanner.slice(scanner.indexOf('function markPrint'),scanner.indexOf('async function printedText'))+
- scanner.slice(scanner.indexOf('function splitText'),scanner.indexOf("$('split').onclick"))+'\n({markPrint,splitText,clearPrint})',
+ scanner.slice(scanner.indexOf('function splitText'),scanner.indexOf('function splitText')+scanner.slice(scanner.indexOf('function splitText')).indexOf('\n}\n')+3)+'\n({markPrint,splitText,clearPrint})',
  {lines:text=>text.split('\n')});
 const printed=printTools.splitText(printTools.markPrint('Cake\nlngredients\nl cup flour\n112 cup sugar\n2 eggs\nDirections\nStir.'));
 assert.equal(printed.ingredients.join('\n'),'[check l] cup flour\n[check 112] cup sugar\n2 eggs');

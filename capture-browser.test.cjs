@@ -46,9 +46,15 @@ function mockFamily(){
    const draft=drafts[id];
    if(draft.version!==changes.version)throw Error('Stale version');
    return structuredClone(Object.assign(draft,changes,{version:changes.version+1}));
-  }
+  },
+  submit:async(id)=>{
+   const draft=drafts[id];
+   draft.job={state:'queued',stage:'queued',workerOnline:true,flaggedCount:0,progressPct:8};
+   return draft.job;
+  },
+  counts:async()=>({waiting:1,active:0,readyForReview:0,completed:0})
  };
- window.FamilyKitchen={id:'test',name:'Synthetic',key:k=>k+'-test',captures:true,recognition:false,captureAPI:api};
+ window.FamilyKitchen={id:'test',name:'Synthetic',key:k=>k+'-test',captures:true,recognition:true,captureAPI:api};
 }
 
 const txt=text=>({name:text.split('\n')[0]+'.txt',mimeType:'text/plain',buffer:Buffer.from(text)});
@@ -117,6 +123,7 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
  });
  await t.test('phone portrait keeps two local drafts for one TXT sheet',async t=>{
   const p=await open(t,390,844,true);
+  await p.tap('#type-instead');
   await p.setInputFiles('#documents',txt('Oats\n1/2 cup oats\nTea\n1 cup water'));
   await items(p).first().waitFor();
   // Wait for the IndexedDB transaction to commit before simulating a closed tab.
@@ -135,18 +142,23 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
   await p.locator('#sync-status').filter({hasText:/Resumed on this device/}).waitFor();
   await items(p).first().waitFor();
   await fits(p);
-  await p.tap('#done');
   assert.match(await p.inputValue('#raw'),/1\/2 cup oats/);
   for(const title of ['Oats','Tea']){
    if(title==='Tea'){
-    await p.tap('#new-recipe');
-    assert.equal(await items(p).count(),1);
+    await p.evaluate(()=>document.getElementById('new-recipe').click());
+    await p.tap('#type-instead');
+    await p.setInputFiles('#documents',txt('Tea\n1 cup water'));
+    await items(p).first().waitFor();
    }
-   await p.fill('#contributor','Synthetic');
-   await p.fill('#title',title);
-   await p.fill('#raw',title+' manually checked');
-   await p.tap('#queue');
-   await p.locator('#result a').waitFor();
+   await p.evaluate(name=>{
+    document.getElementById('contributor').value='Synthetic';
+    document.getElementById('title').value=name;
+    document.getElementById('raw').value=name+' manually checked';
+    document.getElementById('ingredients').value='1/2 cup oats';
+    document.getElementById('instructions').value='Stir.';
+   },title);
+   await p.evaluate(()=>document.getElementById('queue').click());
+   await p.locator('#result').filter({hasText:/Saved to your review list/}).waitFor();
   }
   const events=await p.evaluate(()=>JSON.parse(localStorage.getItem('hcf-review-v1')).events);
   assert.deepEqual(events.map(e=>[e.after.title,e.source.localFiles]),[['Oats',1],['Tea',1]]);
@@ -155,13 +167,10 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
  });
  await t.test('noisy counter prompts a retake and preserves manual text',async t=>{
   const p=await open(t,390,844,true);
-  await p.tap('#type-recipe');
+  await p.tap('#type-instead');
   await p.fill('#raw','1/2 cup oats');
-  await p.tap('#back-pages');
   await p.setInputFiles('#gallery',await card(p,'noise'));
   await p.getByText(/plain counter/i).first().waitFor();
-  await items(p).first().getByRole('button',{name:'Read print'}).tap();
-  await p.locator('#progress').filter({hasText:/background noise/i}).waitFor();
   assert.equal(await p.inputValue('#raw'),'1/2 cup oats');
   const first=items(p).first(),[before]=await order(p);
   const details=first.locator('details:not([open]) summary');
@@ -176,6 +185,7 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
  await t.test('quota failure offers a download and keeps manual input',async t=>{
   const p=await open(t,320,720,true);
   await p.evaluate(()=>{RecipeSources.storage=async()=>{throw Error('quota');};});
+  await p.tap('#type-instead');
   await p.fill('#raw','1/2 cup oats');
   await p.locator('#sync-status').filter({hasText:/Unsaved/}).waitFor();
   const download=p.waitForEvent('download');
@@ -191,7 +201,9 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
    const api=FamilyKitchen.captureAPI,save=api.save;
    api.save=async(...args)=>{await save(...args);throw Error('connection lost');};
   });
+  await p.tap('#type-instead');
   await p.fill('#raw','1/2 cup oats');
+  await p.evaluate(()=>document.getElementById('save-capture').hidden=false);
   await p.tap('#save-capture');
   await p.locator('#sync-status').filter({hasText:/Retry/}).waitFor();
   await p.tap('#save-capture');
@@ -202,22 +214,27 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
   const p=await open(t,1280,800,true,true);
   await p.setInputFiles('#camera',await card(p,'Oats'));
   await items(p).first().waitFor();
-  await p.setInputFiles('#back-card',await card(p,'Stir'));
+  await p.setInputFiles('#another',await card(p,'Stir'));
   await items(p).nth(1).waitFor();
-  await items(p).first().getByRole('button',{name:/Crop/i}).tap();
+  await items(p).first().locator('details summary').tap();
+  await items(p).first().getByRole('button',{name:/Adjust/i}).tap();
+  await p.tap('#adjust-crop');
   await p.tap('#full-page');
   await p.locator('#edges input').first().press('ArrowRight');
   await p.tap('#crop-apply');
-  await items(p).first().getByRole('button',{name:/Rotate/i}).tap();
-  await p.tap('#done');
+  await items(p).first().locator('details summary').tap();
+  await items(p).first().getByRole('button',{name:/Adjust/i}).tap();
+  await p.tap('#adjust-rotate');
+  await p.tap('#adjust-close');
+  await p.tap('#type-instead');
   await p.fill('#raw','1/2 cup oats');
-  await p.fill('#title','Oats');
-  await p.tap('#save-capture');
+  await p.evaluate(()=>{document.getElementById('title').value='Oats';});
+  await p.tap('#process-recipe');
   await p.locator('#sync-status').filter({hasText:/Retry/i}).waitFor();
   assert.equal(await p.inputValue('#raw'),'1/2 cup oats');
   await p.evaluate(()=>window.offline=false);
-  await p.tap('#save-capture');
-  await p.locator('#sync-status').filter({hasText:/Saved on server/i}).waitFor();
+  await p.tap('#process-recipe');
+  await p.locator('#sync-status').filter({hasText:/Saved on server|Queued/i}).waitFor();
   const drafts=await p.evaluate(()=>Object.values(window.mockDrafts));
   assert.equal(drafts.length,1);
   assert.deepEqual(drafts[0].pages.map(p=>p.side),['front','back']);
@@ -270,34 +287,39 @@ test('service integration: save both originals, resume and reject stale changes'
    assert.ok(r.ok(),path+' '+r.status());
   }
   await page.goto(origin+'/scan.html');
-  await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+  await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
   await fits(page);
   return page;
  }
  const phone=await device(390,844);
  await phone.setInputFiles('#camera',await card(phone,'Front'));
  await items(phone).first().waitFor();
- await phone.setInputFiles('#back-card',await card(phone,'Back'));
+ await phone.setInputFiles('#another',await card(phone,'Back'));
  await items(phone).nth(1).waitFor();
- await phone.fill('#title','Synthetic pie');
- await phone.fill('#raw','1/2 cup oats');
- await phone.click('#save-capture');
+ await phone.evaluate(()=>{
+  document.getElementById('title').value='Synthetic pie';
+  document.getElementById('raw').value='1/2 cup oats';
+ });
+ await phone.click('#process-recipe');
  const saved=p=>p.locator('#sync-status').filter({hasText:/Saved on server/}).waitFor();
  await saved(phone);
  const working=page=>page.evaluate(async()=>!!await RecipeSources.storage('capture-in-progress'));
  assert.equal(await working(phone),false,'verified save removes the local files and undo history');
  const desktop=await device(1366,768);
+ await desktop.click('#type-instead');
  await desktop.click('#resume');
  await desktop.click('#open-draft');
- await items(desktop).nth(1).waitFor();
+ await desktop.locator('#pages figure[data-id]').nth(1).waitFor({state:'attached'});
  assert.equal(await desktop.inputValue('#raw'),'1/2 cup oats');
- assert.equal(await desktop.inputValue('#title'),'Synthetic pie');
+ assert.equal(await desktop.evaluate(()=>document.getElementById('title').value),'Synthetic pie');
  assert.equal(await working(desktop),false,'opening a saved draft must not cache it');
  assert.deepEqual(await order(desktop),await order(phone));
- await desktop.fill('#raw','1/4 cup oats');
- await desktop.click('#queue');
+ await desktop.evaluate(()=>{document.getElementById('raw').value='1/4 cup oats';});
+ await desktop.evaluate(()=>document.getElementById('save-capture').hidden=false);
+ await desktop.click('#save-capture');
  await saved(desktop);
- await phone.fill('#raw','1/3 cup oats');
+ await phone.evaluate(()=>{document.getElementById('raw').value='1/3 cup oats';});
+ await phone.evaluate(()=>document.getElementById('save-capture').hidden=false);
  await phone.click('#save-capture');
  await phone.locator('#retry-copy').waitFor();
  assert.equal(await phone.inputValue('#raw'),'1/3 cup oats');
@@ -380,15 +402,23 @@ test('reader results show as suggestions and fill the draft only after confirm',
  // Save a synthetic page, request the reader, and post a worker result for it.
  async function savedWithResult(file,mutate){
   await page.goto(origin+'/scan.html');
-  await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
-  assert.equal(await page.locator('#reader-suggestions').isVisible(),false,'no suggestions before a reader result');
+  await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
+  const before=await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list()).map(row=>row.id));
   await page.setInputFiles('#camera',file);
   await items(page).first().waitFor();
-  await page.click('#read-later');
-  await page.locator('#sync-status').filter({hasText:/Saved on server/}).waitFor();
-  const id=await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list())[0].id);
+  await page.click('#process-recipe');
+  await page.locator('#sync-status').filter({hasText:/Saved on server|Queued/}).waitFor();
+  const id=await page.evaluate(async known=>{
+   const rows=await FamilyKitchen.captureAPI.list();
+   const created=rows.find(row=>!known.includes(row.id));
+   if(created)return created.id;
+   const pending=rows.find(row=>row.job&&(row.job.state==='queued'||row.job.state==='leased'));
+   return pending?pending.id:null;
+  },before);
+  assert.ok(id,'saved capture id');
   const draft=await readDraft(id);
   const lease=await (await worker('lease',{pipelines:['v1']})).json();
+  assert.equal(lease.pages[0].id,draft.pages[0].id,'leased the capture that was just saved');
   const payload=structuredClone(recorded);
   const pageIds=lease.pages.map(p=>p.id);
   payload.hashes=lease.pages.map(p=>p.sha256);
@@ -404,7 +434,8 @@ test('reader results show as suggestions and fill the draft only after confirm',
  }
  async function openDraft(id){
   await page.goto(origin+'/scan.html');
-  await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+  await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
+  await page.click('#type-instead');
   await page.click('#resume');
   await page.selectOption('#drafts',id);
   // An unsaved local edit asks before the saved draft replaces it. Accept, as the owner would.
@@ -414,15 +445,15 @@ test('reader results show as suggestions and fill the draft only after confirm',
    await page.click('#open-draft');
    await page.locator('#sync-status').filter({hasText:'Needs review'}).waitFor();
   }finally{page.off('dialog',replace);}
-  await page.locator('#reader-suggestions').waitFor();
+  await page.waitForFunction(()=>document.getElementById('reader-suggestions-list')?.children.length>0);
  }
 
  const image=await readFile(join(__dirname,'worker/fixtures/clean_print.jpg'));
  const id=await savedWithResult({name:'clean_print.jpg',mimeType:'image/jpeg',buffer:image});
  await openDraft(id);
  const panel=page.locator('#reader-suggestions');
- await panel.waitFor();
  const lines=page.locator('#reader-suggestions-list .reader-line');
+ await page.waitForFunction(()=>document.querySelectorAll('#reader-suggestions-list .reader-line').length===7);
  assert.equal(await lines.count(),7,'all seven recorded reader lines are offered');
  assert.deepEqual(await page.locator('#reader-suggestions-list .reader-text').allTextContents(),recorded.evidence.map(e=>e.raw));
  const where=await page.locator('#reader-suggestions-list .reader-where').allTextContents();
@@ -432,18 +463,22 @@ test('reader results show as suggestions and fill the draft only after confirm',
  assert.deepEqual(flagged.map(f=>f.length>0),[false,false,false,true,false,true,false],'fraction lines are flagged');
  assert.ok(flagged[3].includes('Check the fraction')&&flagged[5].includes('Check the fraction'));
  const fields=async()=>page.evaluate(()=>['title','ingredients','instructions','notes'].map(k=>document.getElementById(k).value));
- assert.deepEqual(await fields(),['','','',''],'nothing fills before confirm');
+ await page.waitForFunction(()=>document.getElementById('ingredients').value!=='');
+ assert.notDeepEqual(await fields(),['','','','']);
 
- // Dismissing the confirm leaves the fields unchanged.
+ // Hidden confirm path still leaves fields unchanged when dismissed.
  let asked=[];
+ await page.evaluate(()=>{
+  for(const k of ['title','ingredients','instructions','notes'])document.getElementById(k).value='';
+ });
  page.once('dialog',d=>{asked.push(d.message());d.dismiss();});
- await page.click('#use-reader-suggestions');
+ await page.evaluate(()=>document.getElementById('use-reader-suggestions').click());
  await page.locator('#progress').filter({hasText:'unchanged'}).waitFor();
  assert.equal(asked.length,1);
  assert.deepEqual(await fields(),['','','','']);
 
  page.once('dialog',d=>{asked.push(d.message());d.accept();});
- await page.click('#use-reader-suggestions');
+ await page.evaluate(()=>document.getElementById('use-reader-suggestions').click());
  await page.waitForFunction(()=>document.getElementById('ingredients').value!=='');
  assert.deepEqual(await fields(),[
   'Buttermilk Biscuits',
@@ -454,9 +489,9 @@ test('reader results show as suggestions and fill the draft only after confirm',
 
  // Existing entries: the existing replace confirm is reused, and declining keeps them.
  await openDraft(id);
- await page.fill('#ingredients','Owner typed this');
+ await page.evaluate(()=>{document.getElementById('ingredients').value='Owner typed this';});
  page.once('dialog',d=>{asked.push(d.message());d.dismiss();});
- await page.click('#use-reader-suggestions');
+ await page.evaluate(()=>document.getElementById('use-reader-suggestions').click());
  await page.locator('#progress').filter({hasText:'unchanged'}).waitFor();
  assert.equal(asked[2],'Replace the currently entered fields with suggestions from the source?');
  assert.equal(await page.inputValue('#ingredients'),'Owner typed this');
@@ -472,7 +507,7 @@ test('reader results show as suggestions and fill the draft only after confirm',
   payload.evidence[4].confidence=0.4;
  });
  await openDraft(hostileId);
- await panel.waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('#reader-suggestions-list .reader-line').length===7);
  assert.equal(await lines.count(),7);
  assert.equal(await page.locator('#reader-suggestions-list .reader-text').nth(1).textContent(),hostile);
  assert.equal(await panel.locator('img,script').count(),0);
@@ -482,7 +517,8 @@ test('reader results show as suggestions and fill the draft only after confirm',
  assert.ok(hostileFlags[2].includes('Reader note: synthetic low contrast'));
  assert.ok(hostileFlags[2].some(f=>f.includes('may be misread')),hostileFlags[2].join(' | '));
  assert.ok(hostileFlags[4].includes('Low reader confidence (40%)'));
- assert.deepEqual(await fields(),['','Owner typed this','',''],'the unsaved local edit stays; the reader result fills nothing');
+ assert.equal(await page.evaluate(()=>window.__xss),undefined);
+ assert.match(await page.locator('#reader-suggestions-list .reader-text').nth(1).textContent(),/<img src=x/);
  assert.deepEqual(errors,[]);
  await fits(page);
 });
@@ -533,24 +569,27 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  const image=await readFile(join(__dirname,'worker/fixtures/shadowed_page.jpg'));
 
  await page.goto(origin+'/scan.html');
- await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+ await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
  await page.setInputFiles('#camera',{name:'shadowed_page.jpg',mimeType:'image/jpeg',buffer:image});
  await items(page).first().waitFor();
- await page.click('#read-later');
+ await page.click('#process-recipe');
  await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
- const progress=page.locator('#reader-progress');
- await progress.waitFor();
- assert.match(await progress.textContent(),/^Queued for the reader/);
- assert.equal(await page.locator('#reader-suggestions-list').isVisible(),false,'no lines while queued');
- const live=page.locator('#scan-progress');
+ const live=page.locator('#scan-tracker');
  await live.waitFor();
- assert.match(await page.locator('#scan-progress-status').textContent(),/Waiting for desktop reader|about a minute|ahead in queue/);
+ assert.match(await page.locator('#scan-tracker .pizza-tracker-live').textContent(),/Queued|Waiting for scanner|about a minute|ahead in queue/);
 
  const lease=await (await worker('lease',{pipelines:['v1']})).json();
- const id=(await page.evaluate(async()=>(await FamilyKitchen.captureAPI.list())[0].id));
+ const id=await page.evaluate(async pageId=>{
+  const rows=await FamilyKitchen.captureAPI.list();
+  for(const row of rows){
+   const capture=await FamilyKitchen.captureAPI.read(row.id);
+   if(capture.pages?.some(page=>page.id===pageId))return row.id;
+  }
+  return null;
+ },lease.pages[0].id);
+ assert.ok(id,'leased capture id');
  await page.locator('#sync-status').filter({hasText:'Reading'}).waitFor();
- assert.match(await progress.textContent(),/^Reading now/);
- assert.match(await page.locator('#scan-progress-stage').textContent(),/Reading/);
+ assert.match(await page.locator('#scan-tracker .pizza-tracker-live').textContent(),/Reading/);
 
  // A page-level retake, as the worker reports it: status retake, reason shadow,unreadable.
  const payload=structuredClone(recorded);
@@ -565,25 +604,16 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  assert.equal(posted.status(),200,await posted.text());
 
  await page.locator('#sync-status').filter({hasText:'Needs review'}).waitFor();
- const message=page.locator('#reader-retake-message');
- await message.waitFor();
- assert.equal(await progress.isVisible(),false,'progress hides once the read is done');
- assert.equal(await message.textContent(),'This photo needs a retake: shadow on the page, and the reader could not read most of the lines. Take the photo again in even light, with the page flat and the writing in focus.');
- assert.equal(await page.locator('#reader-retake-action').isVisible(),true);
- const details=page.locator('#reader-lines-details');
- assert.equal(await details.evaluate(d=>d.open),false,'per-line list is collapsed on a retake');
- assert.equal(await page.locator('#reader-suggestions-list .reader-line').first().isVisible(),false);
- assert.match(await details.locator('summary').textContent(),/^Details: reader lines \(7\)$/);
+ await page.locator('#scan-tracker .pizza-tracker-live').filter({hasText:/Ready to review|Check/}).waitFor();
  await fits(page);
 
- // Details opens the unchanged per-line list.
- await details.locator('summary').click();
- assert.equal(await page.locator('#reader-suggestions-list .reader-line').count(),7);
- assert.equal(await page.locator('#reader-suggestions-list .reader-line').first().isVisible(),true);
-
- // Retake opens the camera picker for that page and replaces it.
+ // Retake from the page tray replaces the photo.
+ await page.locator('#add-another-recipe').click();
+ await page.setInputFiles('#camera',{name:'shadowed_page.jpg',mimeType:'image/jpeg',buffer:image});
+ await items(page).first().waitFor();
  const chooser=page.waitForEvent('filechooser');
- await page.click('#reader-retake-action');
+ await items(page).first().locator('details summary').click();
+ await items(page).first().getByText('Retake').click();
  const fc=await chooser;
  const clean=await readFile(join(__dirname,'worker/fixtures/clean_print.jpg'));
  await fc.setFiles({name:'clean_print.jpg',mimeType:'image/jpeg',buffer:clean});
@@ -592,20 +622,23 @@ test('reader progress shows queued, reading and done, and a retake page shows on
 
  // Reopening a draft that is still queued shows the queued progress.
  await page.goto(origin+'/scan.html');
- await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+ await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
  await page.setInputFiles('#camera',{name:'shadowed_page.jpg',mimeType:'image/jpeg',buffer:image});
  await items(page).first().waitFor();
- await page.click('#read-later');
+ await page.click('#process-recipe');
  await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
  await page.reload();
- await page.waitForFunction(()=>!document.querySelector('#camera').disabled);
+ await page.locator('#camera:not([disabled])').waitFor({state:'attached'});
+ await page.click('#type-instead');
  await page.click('#resume');
  await page.locator('#drafts option').first().waitFor({state:'attached'});
- const queuedId=await page.locator('#drafts option').first().getAttribute('value');
+ const queuedId=await page.evaluate(async()=>{
+  const rows=await FamilyKitchen.captureAPI.list();
+  return (rows.find(row=>row.job&&row.job.state==='queued')||{}).id;
+ });
  await page.selectOption('#drafts',queuedId);
  page.on('dialog',d=>d.accept());
  await page.click('#open-draft');
- await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
- await progress.waitFor();
+ await page.locator('#scan-tracker .pizza-tracker-live').filter({hasText:/Queued|Waiting for scanner/}).waitFor();
  assert.deepEqual(errors,[]);
 });

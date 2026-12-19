@@ -91,7 +91,7 @@ def recover_objects(text: str) -> list[dict]:
             continue
         try:
             data = json.loads(blob)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             continue
         if isinstance(data, dict):
             found.append(data)
@@ -104,29 +104,33 @@ def loads_object(text: str) -> tuple[Optional[dict], str]:
     Returns (object_or_none, status) where status is ok, repaired, or failed.
     """
     raw = text if isinstance(text, str) else ""
-    cleaned = strip_fences(raw)
-    candidate = extract_outer_object(cleaned) or cleaned
+    cleaned = ""
     try:
-        data = json.loads(candidate)
-        if isinstance(data, dict):
-            status = "ok" if cleaned == raw.strip() or cleaned == candidate else "repaired"
-            if candidate != cleaned and cleaned.find("{") > 0:
-                status = "repaired"
-            if raw.strip() != candidate and (raw.strip().startswith("```") or raw.strip()[:1] != "{"):
-                status = "repaired"
-            return data, "ok" if status == "ok" and candidate == cleaned == raw.strip() else (
-                "ok" if raw.strip() == candidate else "repaired"
-            )
-    except (TypeError, ValueError):
-        pass
+        cleaned = strip_fences(raw)
+        candidate = extract_outer_object(cleaned) or cleaned
+        try:
+            data = json.loads(candidate)
+            if isinstance(data, dict):
+                status = "ok" if cleaned == raw.strip() or cleaned == candidate else "repaired"
+                if candidate != cleaned and cleaned.find("{") > 0:
+                    status = "repaired"
+                if raw.strip() != candidate and (raw.strip().startswith("```") or raw.strip()[:1] != "{"):
+                    status = "repaired"
+                return data, "ok" if status == "ok" and candidate == cleaned == raw.strip() else (
+                    "ok" if raw.strip() == candidate else "repaired"
+                )
+        except (TypeError, ValueError, RecursionError):
+            pass
 
-    repaired = _close_truncated(candidate or cleaned)
-    try:
-        data = json.loads(repaired)
-        if isinstance(data, dict):
-            return data, "repaired"
-    except (TypeError, ValueError):
-        pass
+        repaired = _close_truncated(candidate or cleaned)
+        try:
+            data = json.loads(repaired)
+            if isinstance(data, dict):
+                return data, "repaired"
+        except (TypeError, ValueError, RecursionError):
+            pass
+    except RecursionError:
+        return None, "failed"
 
     recovered = recover_objects(cleaned)
     if recovered:

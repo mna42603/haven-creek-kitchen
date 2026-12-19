@@ -1,21 +1,35 @@
 /* Scanner only. Keep the shared masthead, palette and mobile control sizes. */
 .scanner-page main [hidden] { display:none!important }
 .scanner-page footer a { color:inherit }
-#new-recipe, #clear { margin-top:.6rem }
 .scanner-page #progress, .scanner-page #result { overflow-wrap:anywhere }
-.scanner-page #progress:empty, .scanner-page #result:empty, .capture-tools:has(#page-count:empty):has(#undo[hidden]) { display:none }
-#archive select { min-width:0; max-width:100% }
-.scanner-page :is(#raw,#capture,#result,figure) { scroll-margin-block:5rem }
+.scanner-page #progress:empty, .scanner-page #result:empty { display:none }
+.scan-hero h1 { margin:.2rem 0 .35rem; font-size:2rem }
+.scan-hero p { margin:0 0 .8rem; font-size:1.08rem }
+.scan-tip { margin:.55rem 0; color:#3f3428 }
+.capture-hero-actions { margin:.8rem 0 }
+.capture-hero-button {
+ display:flex; align-items:center; justify-content:center;
+ min-height:3.4rem; width:100%; font-size:1.15rem; text-align:center
+}
+.process-actions { margin:1rem 0 }
+.process-actions .primary { width:100%; min-height:3.1rem; font-size:1.1rem }
+.quiet-link-row { margin:1rem 0 .4rem }
+.scanner-page .text-link {
+ background:none; border:0; color:#123333; text-decoration:underline;
+ min-height:2.75rem; padding:.4rem 0; font-weight:700
+}
+#manual-panel { margin-top:.6rem; padding:.8rem; border:1px solid #d8c6a7; border-radius:.6rem }
+#page-tray { margin-top:.8rem }
 .scanner-page .capture-notice, .capture-tools {
  display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap
 }
 .capture-notice p { margin:.2rem 0 0; max-width:59ch }
 .scanner-page #pages {
- grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr)); gap:.85rem
+ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr)); gap:.85rem
 }
 .scanner-page #pages figure {
  display:flex; flex-direction:column; gap:.5rem; padding:.8rem; border-radius:.65rem;
- overflow-wrap:anywhere
+ overflow-wrap:anywhere; border:1px solid #d8c6a7; background:#fffdf7
 }
 #pages figure:focus { outline:3px solid var(--clay); outline-offset:2px }
 #pages figure canvas {
@@ -27,15 +41,16 @@
 #pages figure p, #pages figure label { margin:0 }
 #pages figure .actions { gap:.45rem }
 #pages .actions :is(button,.button) { flex:1 1 6.8rem; width:auto; padding:.55rem .75rem; text-align:center }
-#pages figure .page-options { margin-top:auto }
-#pages summary, #capture summary { cursor:pointer; display:list-item; padding:.8rem 0; min-height:3rem }
+#pages .page-more { margin-top:auto }
+#pages .page-more summary { cursor:pointer; min-height:2.75rem; display:flex; align-items:center; font-weight:700 }
+#pages .page-more .actions { margin-top:.4rem }
 #sync-status, #page-count { font-size:1.04rem; color:var(--editorial-evergreen) }
 #quota, #archive { padding:.8rem; border:1px solid var(--clay); border-radius:.5rem }
-#crop-dialog {
+#crop-dialog, #adjust-dialog {
  background:var(--editorial-paper); color:var(--ink); border:1px solid var(--editorial-line);
  width:min(36rem,96vw); max-height:92dvh; border-radius:.8rem
 }
-#crop-dialog::backdrop { background:rgba(18,51,51,.62) }
+#crop-dialog::backdrop, #adjust-dialog::backdrop { background:rgba(18,51,51,.62) }
 .crop-preview { position:relative; width:fit-content; max-width:100%; margin:auto; overflow:hidden }
 #crop-image { display:block; max-height:32vh; max-width:100% }
 #crop-box { position:absolute; border:2px solid white; outline:2px dashed var(--clay); box-shadow:0 0 0 40rem rgba(0,0,0,.5) }
@@ -43,33 +58,11 @@
 #edges label { margin:.3rem 0 }
 #edges input { padding:0; min-height:44px; accent-color:var(--clay) }
 .scanner-page .button:focus-within { outline:3px solid var(--clay); outline-offset:2px }
+.upload-failure { padding:.7rem .8rem; border-left:4px solid #9a4320; background:#fff4ea; font-weight:700 }
+.visually-hidden {
+ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)
+}
+.scan-hidden-fields { display:none }
 @media(max-width:620px) {
- .capture-choices, #more-pages .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
- .capture-choices .button, #more-pages .button { display:grid; place-items:center; text-align:center; padding:.6rem }
- #crop-dialog { padding:.75rem }
+ #crop-dialog, #adjust-dialog { padding:.75rem }
 }
-
-.reader-suggestions { margin:1rem 0; padding:.9rem 1rem; border:1px solid var(--editorial-line,var(--clay)); border-radius:.6rem; background:var(--editorial-paper,#fffdf7) }
-.reader-suggestions h3 { margin:0 0 .35rem; font-size:1.15rem }
-.reader-suggestions p { margin:.2rem 0 .6rem }
-#reader-suggestions-list { margin:0 0 .8rem; padding-left:1.4rem; display:grid; gap:.55rem }
-.reader-line { font-size:1.02rem; overflow-wrap:anywhere }
-.reader-line .reader-where { display:block; font-size:.92rem; color:var(--editorial-evergreen,#123333) }
-.reader-line .reader-flag { display:inline-block; margin:.25rem .35rem 0 0; padding:.1rem .5rem; border-radius:1rem; border:1px solid #9a4320; color:#9a4320; font-weight:bold; font-size:.9rem }
-.reader-line-flagged { border-left:3px solid #9a4320; padding-left:.5rem }
-.reader-vision-note { margin:.2rem 0 .6rem; font-size:1rem }
-.reader-progress { font-weight:bold; font-size:1.02rem }
-.scan-progress { margin:.35rem 0 .8rem; padding:.75rem .85rem; border:1px solid var(--editorial-line,#d8c6a7); border-radius:.55rem; background:#f4ebdb }
-.scan-progress-track { height:.7rem; border-radius:1rem; background:#e4d7bf; overflow:hidden }
-.scan-progress-fill { display:block; height:100%; width:8%; background:#9a4320; border-radius:1rem; transition:width .35s ease }
-.scan-progress-stage { margin:.55rem 0 .15rem; font-weight:bold; color:#123333; font-size:1.05rem }
-.scan-progress-status { margin:0 0 .45rem; color:#574c3f; font-size:.95rem }
-.scan-progress .button { display:inline-flex; min-height:2.75rem; align-items:center }
-@media (prefers-reduced-motion:reduce) {
- .scan-progress-fill { transition:none }
-}
-.reader-retake { margin:.4rem 0 .8rem; padding:.7rem .8rem; border-left:4px solid #9a4320; background:#fff4ea }
-.reader-retake p { margin:0 0 .6rem; font-size:1.05rem }
-.reader-retake button { min-height:2.75rem; font-size:1rem }
-.reader-lines-details > summary { cursor:pointer; min-height:2.75rem; display:flex; align-items:center; font-size:1rem; font-weight:bold }
-.reader-lines-details > ol { margin-top:.5rem }
