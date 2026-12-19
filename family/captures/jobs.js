@@ -145,6 +145,22 @@ export function jobQueue(db,now,checked,onResult) {
     expireStale(now())
     return householdCounts(home)
   }
+  function suiteScans(home) {
+    const time=now()
+    expireStale(time)
+    const counts=householdCounts(home)
+    const {workerOnline}=presence(time)
+    const active=sql(`SELECT j.state,j.stage FROM capture_jobs j
+      JOIN captures c ON c.id=j.capture AND c.version=j.version
+      JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
+      WHERE c.home=? AND j.state IN ('leased','queued')
+      ORDER BY CASE j.state WHEN 'leased' THEN 0 ELSE 1 END, j.rowid LIMIT 1`).get(home)
+    let activeStage=null
+    if (counts.active) activeStage=allowedWorkerStage(active?.stage)?active.stage:'reading_pages'
+    else if (counts.waiting) activeStage='queued'
+    else if (counts.readyForReview) activeStage='ready'
+    return {counts,activeStage,readerOnline:workerOnline}
+  }
 
   function submit(c,sources,b,reply) {
     if (c.version!==b.version) return reply(409)
@@ -272,5 +288,5 @@ export function jobQueue(db,now,checked,onResult) {
     } catch {}
     return reply(200)
   }
-  return {submit,status,summary,worker,countsFor}
+  return {submit,status,summary,worker,countsFor,suiteScans}
 }

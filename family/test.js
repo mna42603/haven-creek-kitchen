@@ -5,6 +5,7 @@ import {once} from 'node:events'
 import './pin-email.test.js'
 import './pin-sms.test.js'
 import './captures/progress.test.js'
+import './suite/suite.test.js'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0
