@@ -210,7 +210,7 @@ test('photo-first process shows the five-step tracker and batch chips',{
   const steps=document.querySelector('#scan-tracker .pizza-tracker-steps');
   return getComputedStyle(steps).gridTemplateColumns;
  });
- assert.equal(phoneColumns.split(' ').filter(Boolean).length,1,'Phone tracker should stack bookmarks vertically');
+ assert.equal(phoneColumns.split(' ').filter(Boolean).length,5,'Phone tracker should keep five bookmark columns at 100% text');
 });
 
 test('review confirm deep-link shows flags, decrements the counter and asks before save',{
@@ -455,4 +455,160 @@ test('reduced motion and narrow cookbook press stay within the viewport',{
  assert.equal(motion.ribbon,'none');
  assert.ok(motion.overflow<=0,'Horizontal overflow by '+motion.overflow+'px');
  await trackerFits(page);
+});
+
+function rgb(value){
+ const m=String(value).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+ return m?m.slice(1).map(Number):null;
+}
+function contrast(a,b){
+ const lum=rgb=>{
+  const c=rgb.map(v=>{
+   const s=v/255;
+   return s<=0.03928?s/12.92:Math.pow((s+0.055)/1.055,2.4);
+  });
+  return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+ };
+ const [l1,l2]=[lum(a),lum(b)].sort((x,y)=>y-x);
+ return (l1+0.05)/(l2+0.05);
+}
+
+test('200% text keeps bookmark tabs clear of the caption and chips keep contrast',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({
+  executablePath:process.env.CHROME_PATH,
+  args:['--blink-settings=defaultFontSize=32']
+ });
+ t.after(()=>browser.close());
+ for(const width of [360,390]){
+  const page=await browser.newPage({viewport:{width,height:900},isMobile:true,hasTouch:true});
+  await page.goto(origin+'/scan.html');
+  await page.evaluate(()=>{
+   document.getElementById('screen-capture').hidden=true;
+   document.getElementById('screen-process').hidden=false;
+   ScanProgress.mount(document.getElementById('scan-tracker'),{
+    job:{state:'queued',stage:'queued',queuePosition:1},
+    counts:{waiting:2,active:0,readyForReview:1,completed:1},
+    uploaded:true,captureId:'cap-tabs',showAddAnother:true,title:'Family Recipe'
+   });
+  });
+  await page.locator('#scan-tracker .tabs li').first().waitFor();
+  const layout=await page.evaluate(()=>{
+   const root=document.getElementById('scan-tracker');
+   const tabs=[...root.querySelectorAll('.tabs li')].map(el=>el.getBoundingClientRect());
+   const pill=root.querySelector('.step-pill').getBoundingClientRect();
+   const heading=root.querySelector('.press-heading').getBoundingClientRect();
+   const caption=root.querySelector('.press-caption').getBoundingClientRect();
+   const overlap=(a,b)=>!(a.bottom<=b.top||a.top>=b.bottom||a.right<=b.left||a.left>=b.right);
+   return {
+    tabBelowBook:tabs.some(tab=>tab.bottom>caption.top+1),
+    tabHitsPill:tabs.some(tab=>overlap(tab,pill)),
+    tabHitsHeading:tabs.some(tab=>overlap(tab,heading)),
+    overflow:document.documentElement.scrollWidth-innerWidth
+   };
+  });
+  assert.equal(layout.tabHitsPill,false,width+'px tabs overlap the step pill');
+  assert.equal(layout.tabHitsHeading,false,width+'px tabs overlap the heading');
+  assert.equal(layout.tabBelowBook,false,width+'px tabs drop into the caption');
+  assert.ok(layout.overflow<=0,'Horizontal overflow by '+layout.overflow+'px');
+  await page.close();
+ }
+
+ const home=await browser.newPage({viewport:{width:390,height:900}});
+ await home.goto(origin+'/index.html');
+ await home.evaluate(()=>{
+  let el=document.getElementById('scan-home-progress');
+  if(!el){
+   el=document.createElement('div');
+   el.id='scan-home-progress';
+   document.getElementById('review-alert')?.after(el);
+  }
+  el.hidden=false;
+  ScanProgress.mount(el,{
+   job:{state:'queued',stage:'queued'},
+   counts:{waiting:1,readyForReview:1,completed:0},
+   uploaded:true,captureId:'cap-home',title:'Family Recipe',showAddAnother:true
+  });
+ });
+ const homeLayout=await home.evaluate(()=>{
+  const root=document.getElementById('scan-home-progress');
+  const tabs=[...root.querySelectorAll('.tabs li')].map(el=>el.getBoundingClientRect());
+  const pill=root.querySelector('.step-pill').getBoundingClientRect();
+  const heading=root.querySelector('.press-heading').getBoundingClientRect();
+  const caption=root.querySelector('.press-caption').getBoundingClientRect();
+  const overlap=(a,b)=>!(a.bottom<=b.top||a.top>=b.bottom||a.right<=b.left||a.left>=b.right);
+  return {
+   tabHitsPill:tabs.some(tab=>overlap(tab,pill)),
+   tabHitsHeading:tabs.some(tab=>overlap(tab,heading)),
+   tabBelowBook:tabs.some(tab=>tab.bottom>caption.top+1)
+  };
+ });
+ assert.equal(homeLayout.tabHitsPill,false,'home tabs overlap the step pill');
+ assert.equal(homeLayout.tabHitsHeading,false,'home tabs overlap the heading');
+ assert.equal(homeLayout.tabBelowBook,false,'home tabs drop into the caption');
+ await home.close();
+
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.goto(origin+'/scan.html');
+ await page.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'queued',stage:'queued'},
+   counts:{waiting:2,active:0,readyForReview:1,completed:1},
+   uploaded:true,captureId:'cap-chip',showAddAnother:true
+  });
+ });
+ const waiting=page.getByRole('button',{name:'2 tucked in · waiting'});
+ await waiting.hover();
+ await page.waitForTimeout(200);
+ const hover=await waiting.evaluate(el=>{
+  const s=getComputedStyle(el);
+  return {bg:s.backgroundColor,color:s.color,radius:s.borderRadius,clip:s.clipPath};
+ });
+ assert.notEqual(hover.bg,'rgb(237, 240, 230)');
+ assert.ok(contrast(rgb(hover.bg),rgb(hover.color))>=4.5,'hover contrast '+hover.bg+' / '+hover.color);
+ await waiting.click();
+ await page.waitForTimeout(200);
+ const expanded=await waiting.evaluate(el=>{
+  const s=getComputedStyle(el);
+  return {bg:s.backgroundColor,color:s.color,expanded:el.getAttribute('aria-expanded')};
+ });
+ assert.equal(expanded.expanded,'true');
+ assert.notEqual(expanded.bg,'rgb(237, 240, 230)');
+ assert.ok(contrast(rgb(expanded.bg),rgb(expanded.color))>=4.5,'expanded contrast');
+ const ready=page.getByRole('button',{name:'1 pressed · ready to review'});
+ await ready.hover();
+ await page.waitForTimeout(200);
+ const readyHover=await ready.evaluate(el=>{
+  const s=getComputedStyle(el);
+  return {bg:s.backgroundColor,color:s.color};
+ });
+ assert.notEqual(readyHover.bg,'rgb(237, 240, 230)');
+ assert.ok(contrast(rgb(readyHover.bg),rgb(readyHover.color))>=4.5,'ready hover contrast');
+ await page.close();
+});
+
+test('phone portrait keeps five bookmark columns at 100% text',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.goto(origin+'/scan.html');
+ await page.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'leased',stage:'reading_pages'},
+   counts:{waiting:1,readyForReview:0,completed:0},
+   uploaded:true,captureId:'cap-cols',title:'Family Recipe'
+  });
+ });
+ const columns=await page.evaluate(()=>getComputedStyle(document.querySelector('#scan-tracker .pizza-tracker-steps')).gridTemplateColumns);
+ assert.equal(columns.split(' ').filter(Boolean).length,5);
+ await fits(page);
 });

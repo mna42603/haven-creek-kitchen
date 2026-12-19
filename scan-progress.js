@@ -322,7 +322,7 @@
   );
   const title=svgEl('text',{x:'40',y:'142',class:'recipe-title',fill:'#342c24','font-size':'16','font-family':'Georgia, serif'});
   title.textContent='Family Recipe';
-  const note=svgEl('text',{x:'40',y:'164',fill:'#4d4237','font-size':'11','font-family':'Georgia, serif'});
+  const note=svgEl('text',{x:'34',y:'168',fill:'#4d4237','font-size':'10','font-family':'Georgia, serif'});
   note.textContent='Marked and waiting its turn';
   const queuedSprig=sprig();
   queuedSprig.setAttribute('transform','translate(-6 28)');

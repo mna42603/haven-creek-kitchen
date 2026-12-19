@@ -25,11 +25,15 @@
  max-width:100%;
 }
 .book{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) auto;
+ align-items:start;
+ column-gap:.28rem;
  position:relative;
  width:min(100%,22rem);
  max-width:100%;
  min-width:0;
- padding-right:1.7rem;
+ padding-right:0;
  box-sizing:border-box;
 }
 .scene-host,
@@ -44,13 +48,12 @@
  overflow:hidden;
 }
 .tabs{
- position:absolute;
- top:1.4rem;
- right:0;
+ position:static;
  display:grid;
+ align-content:start;
  gap:.28rem;
  list-style:none;
- margin:0;
+ margin:.55rem 0 0;
  padding:0;
 }
 .tabs li{
@@ -199,26 +202,77 @@
  gap:.55rem;
 }
 .bmk,
-.pizza-chip{
+.pizza-chip,
+main .pizza-tracker button.pizza-chip,
+main .pizza-tracker button.bmk{
  min-height:2.75rem;
  max-width:100%;
  padding:.55rem .75rem .95rem;
  border:0;
+ border-radius:0;
  clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);
  background:#203b2d;
+ background-color:#203b2d;
  color:#fffaf0;
  font-weight:700;
  overflow-wrap:break-word;
  white-space:normal;
+ transition:none;
 }
 .bmk.pressed,
-.pizza-chip[data-chip="readyForReview"]{
+.pizza-chip[data-chip="readyForReview"],
+.pizza-chip.is-ready,
+main .pizza-tracker button.pizza-chip[data-chip="readyForReview"],
+main .pizza-tracker button.bmk.pressed{
  background:#9a4320;
+ background-color:#9a4320;
  color:#fffaf0;
 }
-.pizza-chip[data-chip="completed"]{
+.pizza-chip[data-chip="completed"],
+main .pizza-tracker button.pizza-chip[data-chip="completed"]{
  background:#3b5a45;
+ background-color:#3b5a45;
  color:#fffaf0;
+}
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk:hover,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk:active,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[aria-expanded="true"]{
+ background:#182e23;
+ background-color:#182e23;
+ border-color:#182e23;
+ color:#fffaf0;
+ transition:none;
+}
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="readyForReview"]:hover,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="readyForReview"]:active,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="readyForReview"]:focus-visible,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="readyForReview"][aria-expanded="true"],
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.pressed:hover,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.pressed:active,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.pressed:focus-visible,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.pressed[aria-expanded="true"],
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.is-ready:hover,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.is-ready:active,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.is-ready:focus-visible,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk.is-ready[aria-expanded="true"]{
+ background:#7e3518;
+ background-color:#7e3518;
+ border-color:#7e3518;
+ color:#fffaf0;
+}
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="completed"]:hover,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="completed"]:active,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="completed"]:focus-visible,
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk[data-chip="completed"][aria-expanded="true"]{
+ background:#2c4a38;
+ background-color:#2c4a38;
+ border-color:#2c4a38;
+ color:#fffaf0;
+}
+main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
+ outline:2px solid #c9a04a;
+ outline-offset:.15rem;
 }
 .pizza-tracker .pizza-chip,
 .pizza-tracker .pizza-batch-list a,
@@ -329,7 +383,7 @@
  .cookbook-press .mark.now .ribbon{transform:none}
 }
 
-@container (max-width:32rem){
+@container (max-width:15rem){
  .marks,
  .pizza-tracker-steps{
   grid-template-columns:1fr;
@@ -350,8 +404,8 @@
   width:100%;
   justify-self:stretch;
  }
- .book{width:100%;padding-right:1.35rem}
- .tabs{top:.8rem}
+ .book{width:100%}
+ .tabs{margin-top:.35rem}
  .press-heading{font-size:1.2rem}
  .bmk,
  .pizza-chip{width:100%;}
