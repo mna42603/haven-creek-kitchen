@@ -1,52 +1,164 @@
-/* Shared Domino-style recipe tracker. No inline styles. */
+/* Heirloom Cookbook Press tracker for #141. Inline SVG scenes live in scan-progress.js. */
+.pizza-tracker.cookbook-press,
 .pizza-tracker{
  container-type:inline-size;
  display:grid;
- gap:.75rem;
+ gap:.85rem;
  margin:.75rem 0;
- padding:.9rem 1rem;
- border:1px solid #d8c6a7;
- border-radius:.7rem;
- background:#fffdf7;
- color:#123333;
+ padding:.95rem 1rem 1.05rem;
+ border:1px solid #dcc9a6;
+ border-radius:.85rem;
+ background:#fffaf0;
+ color:#342c24;
+ max-width:100%;
+ min-width:0;
+ overflow-x:clip;
 }
-.pizza-tracker-compact{
- margin:0;
- font-weight:700;
- font-size:1.05rem;
+.pizza-tracker > *{
+ min-width:0;
+ max-width:100%;
 }
-.pizza-tracker-steps{
+.book-wrap{
  display:grid;
- grid-template-columns:repeat(5,minmax(0,1fr));
- gap:.35rem;
+ justify-items:center;
+ min-width:0;
+ max-width:100%;
+}
+.book{
+ position:relative;
+ width:min(100%,22rem);
+ max-width:100%;
+ min-width:0;
+ padding-right:1.7rem;
+ box-sizing:border-box;
+}
+.scene-host,
+.cookbook-scene{
+ display:block;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+ height:auto;
+}
+.cookbook-scene{
+ overflow:hidden;
+}
+.tabs{
+ position:absolute;
+ top:1.4rem;
+ right:0;
+ display:grid;
+ gap:.28rem;
  list-style:none;
  margin:0;
  padding:0;
 }
+.tabs li{
+ display:grid;
+ place-items:center;
+ width:1.45rem;
+ min-height:1.7rem;
+ border-radius:0 .35rem .35rem 0;
+ background:#dcc9a6;
+ color:#342c24;
+ font:700 .75rem/1 Georgia,serif;
+}
+.tabs li.done{
+ background:#5f7a55;
+ color:#fffaf0;
+}
+.tabs li.now{
+ background:#9a4320;
+ color:#fffaf0;
+ min-height:2.05rem;
+}
+.press-caption{
+ display:grid;
+ gap:.35rem;
+}
+.pizza-tracker-compact,
+.step-pill{
+ margin:0;
+ display:inline-flex;
+ width:fit-content;
+ max-width:100%;
+ padding:.2rem .65rem;
+ border-radius:2rem;
+ background:#efe3c8;
+ color:#342c24;
+ font-weight:700;
+ font-size:.92rem;
+ overflow-wrap:break-word;
+}
+.press-heading{
+ margin:0;
+ font:700 1.45rem/1.25 Georgia,serif;
+ color:#342c24;
+ overflow-wrap:break-word;
+}
+.pizza-tracker-live,
+.press-status,
+.press-meta,
+.pizza-tracker-leave,
+.pizza-tracker-safe,
+.marks-follow{
+ margin:0;
+ font-size:1rem;
+ line-height:1.45;
+ color:#4d4237;
+}
+.press-meta{color:#5e5245}
+.pizza-tracker-leave{color:#5e5245}
+.marks-follow{
+ font-weight:700;
+ color:#342c24;
+}
+.marks,
+.pizza-tracker-steps{
+ display:grid;
+ grid-template-columns:repeat(5,minmax(0,1fr));
+ gap:.4rem;
+ list-style:none;
+ margin:0;
+ padding:.2rem 0 0;
+ align-items:start;
+}
+.mark,
 .pizza-step{
  position:relative;
  display:grid;
  justify-items:center;
- gap:.3rem;
+ gap:.28rem;
  min-width:0;
  text-align:center;
 }
-.pizza-step-dot{
+.ribbon{
  display:grid;
  place-items:center;
  width:2.75rem;
- height:2.75rem;
- border-radius:50%;
- border:2px solid #8a7a62;
- background:#f4ebdb;
- color:#123333;
- font-weight:800;
- font-size:1rem;
+ min-height:3.15rem;
+ padding:.35rem .2rem 1.05rem;
+ clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+ background:#dcc9a6;
+ color:#342c24;
 }
+.ribbon svg{
+ width:1.15rem;
+ height:1.15rem;
+}
+.mark .lab,
 .pizza-step-label{
  font-size:.82rem;
  line-height:1.25;
- color:#3f3428;
+ color:#342c24;
+ max-width:100%;
+ overflow-wrap:break-word;
+ font-weight:700;
+}
+.mark .real{
+ font-size:.72rem;
+ line-height:1.25;
+ color:#4d4237;
  max-width:100%;
  overflow-wrap:break-word;
 }
@@ -57,45 +169,56 @@
  overflow:hidden;
  clip:rect(0 0 0 0);
 }
-.pizza-step-done .pizza-step-dot{
- background:#244a33;
- border-color:#244a33;
- color:#fffdf7;
+.pizza-step-done .ribbon,
+.mark.done .ribbon{
+ background:#5f7a55;
+ color:#fffaf0;
 }
-.pizza-step-done .pizza-step-label{color:#244a33;font-weight:700}
-.pizza-step-current .pizza-step-dot{
- width:3.1rem;
- height:3.1rem;
+.pizza-step-done .lab,
+.mark.done .lab{color:#3b5a45}
+.pizza-step-current .ribbon,
+.mark.now .ribbon,
+.pizza-step-failed .ribbon{
+ width:2.95rem;
+ min-height:3.8rem;
  background:#9a4320;
- border-color:#9a4320;
- color:#fffdf7;
+ color:#fffaf0;
 }
-.pizza-step-current .pizza-step-label{font-weight:800;color:#123333}
-.pizza-step-upcoming .pizza-step-dot,
-.pizza-step-upcoming .pizza-step-label{color:#5c5146}
-.pizza-step-failed .pizza-step-dot{
- background:#9a4320;
- border-color:#9a4320;
- color:#fffdf7;
+.pizza-step-current .lab,
+.mark.now .lab,
+.pizza-step-failed .lab{
+ font-weight:800;
+ color:#7a3418;
 }
-.pizza-tracker-live,.pizza-tracker-leave,.pizza-tracker-safe{
- margin:0;
- font-size:1rem;
- line-height:1.45;
- color:#3f3428;
+.pizza-step-upcoming .lab,
+.pizza-step-upcoming .real{color:#5e5245}
+.counters,
+.pizza-batch-chips{
+ display:flex;
+ flex-wrap:wrap;
+ gap:.55rem;
 }
-.pizza-tracker-leave{color:#574c3f}
-.pizza-batch-chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.bmk,
 .pizza-chip{
  min-height:2.75rem;
  max-width:100%;
- padding:.45rem .85rem;
- border-radius:2rem;
- border:1px solid #123333;
- background:#fffdf7;
- color:#123333;
+ padding:.55rem .75rem .95rem;
+ border:0;
+ clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);
+ background:#203b2d;
+ color:#fffaf0;
  font-weight:700;
  overflow-wrap:break-word;
+ white-space:normal;
+}
+.bmk.pressed,
+.pizza-chip[data-chip="readyForReview"]{
+ background:#9a4320;
+ color:#fffaf0;
+}
+.pizza-chip[data-chip="completed"]{
+ background:#3b5a45;
+ color:#fffaf0;
 }
 .pizza-tracker .pizza-chip,
 .pizza-tracker .pizza-batch-list a,
@@ -106,14 +229,17 @@
  overflow-wrap:break-word;
 }
 .pizza-batch-drawer{
- border:1px solid #d8c6a7;
+ border:1px solid #dcc9a6;
  border-radius:.55rem;
  padding:.65rem .8rem;
- background:#f4ebdb;
+ background:#f6ecd8;
+ color:#342c24;
 }
 .pizza-batch-list{list-style:none;margin:0;padding:0;display:grid;gap:.55rem}
 .pizza-batch-list li{display:grid;gap:.2rem}
-.pizza-batch-list a,.pizza-tracker-actions a,.pizza-tracker-actions button{
+.pizza-batch-list a,
+.pizza-tracker-actions a,
+.pizza-tracker-actions button{
  min-height:2.75rem;
  max-width:100%;
  display:inline-flex;
@@ -121,6 +247,12 @@
  overflow-wrap:break-word;
 }
 .pizza-tracker-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.pizza-tracker-actions .primary,
+.pizza-tracker-actions a.primary{
+ background:#9a4320;
+ border-color:#7a3418;
+ color:#fffaf0;
+}
 .pizza-flag-badge{
  display:inline-flex;
  align-items:center;
@@ -128,42 +260,103 @@
  padding:.25rem .7rem;
  border-radius:2rem;
  border:1px solid #9a4320;
- background:#faf2e4;
- color:#5c2d16;
+ background:#f6ecd8;
+ color:#7a3418;
  font-weight:700;
 }
+.inktext{clip-path:inset(0 0 0 0)}
+.sprig path{stroke-dasharray:48;stroke-dashoffset:0}
+#scan-home-progress.cookbook-press .book,
+#review-tracker.cookbook-press .book{width:min(100%,18rem)}
+#scan-home-progress.cookbook-press .press-heading,
+#review-tracker.cookbook-press .press-heading{font-size:1.2rem}
+
 @media (prefers-reduced-motion:no-preference){
- .pizza-step-current .pizza-step-dot{animation:pizza-pulse 1.6s ease-in-out infinite}
+ .cookbook-press[data-scene="active-book"] .inktext{
+  animation:write 5.2s ease-in-out infinite;
+ }
+ .cookbook-press[data-scene="active-book"] .pen{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:penmove 5.2s ease-in-out infinite;
+ }
+ .cookbook-press .sprig path{
+  animation:sketch 2.8s ease-out both;
+ }
+ .cookbook-press .blot{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:inkdrop 2.4s ease-in-out infinite;
+ }
+ .cookbook-press .mark.now .ribbon{
+  animation:sway 2.8s ease-in-out infinite;
+  transform-origin:top center;
+ }
 }
-@keyframes pizza-pulse{
- 0%,100%{transform:scale(1)}
- 50%{transform:scale(1.06)}
+@keyframes write{
+ 0%{clip-path:inset(0 100% 0 0)}
+ 42%,100%{clip-path:inset(0 0 0 0)}
+}
+@keyframes penmove{
+ 0%{transform:translate(0,0) rotate(-8deg)}
+ 22%{transform:translate(.7rem,.15rem) rotate(-4deg)}
+ 44%{transform:translate(1.5rem,.35rem) rotate(-2deg)}
+ 70%,100%{transform:translate(.2rem,.9rem) rotate(-10deg)}
+}
+@keyframes sketch{
+ 0%{stroke-dashoffset:48}
+ 100%{stroke-dashoffset:0}
+}
+@keyframes inkdrop{
+ 0%,100%{transform:scale(1);opacity:.9}
+ 50%{transform:scale(1.18);opacity:1}
+}
+@keyframes sway{
+ 0%,100%{transform:rotate(-2.4deg)}
+ 50%{transform:rotate(2.6deg)}
 }
 @media (prefers-reduced-motion:reduce){
- .pizza-step-current .pizza-step-dot{animation:none}
+ .cookbook-press .inktext,
+ .cookbook-press .pen,
+ .cookbook-press .sprig path,
+ .cookbook-press .blot,
+ .cookbook-press .mark.now .ribbon{
+  animation:none;
+ }
+ .cookbook-press .inktext{clip-path:inset(0 0 0 0)}
+ .cookbook-press .sprig path{stroke-dashoffset:0}
+ .cookbook-press .pen{transform:none}
+ .cookbook-press .mark.now .ribbon{transform:none}
 }
-@container (max-width:24rem){
- .pizza-tracker-steps{grid-template-columns:1fr;gap:.45rem}
+
+@container (max-width:32rem){
+ .marks,
+ .pizza-tracker-steps{
+  grid-template-columns:1fr;
+  gap:.5rem;
+ }
+ .mark,
  .pizza-step{
   grid-template-columns:minmax(0,1fr);
   justify-items:start;
   align-items:start;
   text-align:left;
  }
- .pizza-step-label{font-size:1rem;width:100%}
- .pizza-step-current .pizza-step-dot{width:2.75rem;height:2.75rem}
- .pizza-tracker-compact{display:block}
-}
-@media (max-width:24rem){
- .pizza-tracker{padding-inline:0}
- .pizza-tracker-steps{grid-template-columns:1fr;gap:.45rem}
- .pizza-step{
-  grid-template-columns:minmax(0,1fr);
-  justify-items:start;
-  align-items:start;
-  text-align:left;
+ .ribbon{grid-row:auto}
+ .mark .lab,
+ .pizza-step-label,
+ .mark .real{
+  font-size:1rem;
+  width:100%;
+  justify-self:stretch;
  }
- .pizza-step-label{font-size:1rem;width:100%}
- .pizza-step-current .pizza-step-dot{width:2.75rem;height:2.75rem}
- .pizza-tracker-compact{display:block}
+ .book{width:100%;padding-right:1.35rem}
+ .tabs{top:.8rem}
+ .press-heading{font-size:1.2rem}
+ .bmk,
+ .pizza-chip{width:100%;}
+}
+@media (max-width:40rem){
+ .pizza-tracker.cookbook-press,
+ .pizza-tracker{padding-inline:.35rem}
 }
