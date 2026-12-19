@@ -210,7 +210,7 @@ test('photo-first process shows the five-step tracker and batch chips',{
   const steps=document.querySelector('#scan-tracker .pizza-tracker-steps');
   return getComputedStyle(steps).gridTemplateColumns;
  });
- assert.equal(phoneColumns.split(' ').filter(Boolean).length,5,'Phone tracker should keep five bookmark columns at 100% text');
+ assert.equal(phoneColumns.split(' ').filter(Boolean).length,1,'Phone tracker should stack bookmarks so labels do not collide');
 });
 
 test('review confirm deep-link shows flags, decrements the counter and asks before save',{
@@ -591,24 +591,70 @@ test('200% text keeps bookmark tabs clear of the caption and chips keep contrast
  await page.close();
 });
 
-test('phone portrait keeps five bookmark columns at 100% text',{
+async function ribbonLayout(page){
+ return page.evaluate(()=>{
+  const labels=[...document.querySelectorAll('#scan-tracker .mark .lab, #scan-tracker .mark .real')].map(el=>el.getBoundingClientRect());
+  const overlap=(a,b)=>!(a.bottom<=b.top+1||a.top>=b.bottom-1||a.right<=b.left+1||a.left>=b.right-1);
+  let hits=0;
+  for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++)if(overlap(labels[i],labels[j]))hits++;
+  return {
+   hits,
+   columns:getComputedStyle(document.querySelector('#scan-tracker .pizza-tracker-steps')).gridTemplateColumns.split(' ').filter(Boolean).length,
+   overflow:document.getElementById('scan-tracker').scrollWidth-document.getElementById('scan-tracker').clientWidth
+  };
+ });
+}
+
+async function mountChecking(page){
+ await page.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'leased',stage:'structuring'},
+   counts:{waiting:1,readyForReview:0,completed:0},
+   uploaded:true,captureId:'cap-cols',title:'Family Recipe'
+  });
+ });
+}
+
+test('ribbon labels stack on phones and stay in five columns on desktop',{
  skip:chromium?false:'Supply playwright-core to run'
 },async t=>{
  const origin=await serve(t);
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
  t.after(()=>browser.close());
- const page=await browser.newPage({viewport:{width:390,height:844}});
- await page.goto(origin+'/scan.html');
- await page.evaluate(()=>{
-  document.getElementById('screen-capture').hidden=true;
-  document.getElementById('screen-process').hidden=false;
-  ScanProgress.mount(document.getElementById('scan-tracker'),{
-   job:{state:'leased',stage:'reading_pages'},
-   counts:{waiting:1,readyForReview:0,completed:0},
-   uploaded:true,captureId:'cap-cols',title:'Family Recipe'
-  });
+ for(const width of [360,390,412]){
+  const page=await browser.newPage({viewport:{width,height:844}});
+  await page.goto(origin+'/scan.html');
+  await mountChecking(page);
+  const report=await ribbonLayout(page);
+  assert.equal(report.hits,0,width+'px labels overlap');
+  assert.equal(report.columns,1,width+'px should stack bookmarks');
+  assert.ok(report.overflow<=0,width+'px tracker overflow '+report.overflow);
+  await fits(page);
+  await page.close();
+ }
+
+ const desktop=await browser.newPage({viewport:{width:1280,height:800}});
+ await desktop.goto(origin+'/scan.html');
+ await mountChecking(desktop);
+ const desktopReport=await ribbonLayout(desktop);
+ assert.equal(desktopReport.hits,0,'desktop labels overlap');
+ assert.equal(desktopReport.columns,5,'desktop should keep a five-column ribbon row');
+ await fits(desktop);
+ await desktop.close();
+
+ const zoomed=await chromium.launch({
+  executablePath:process.env.CHROME_PATH,
+  args:['--blink-settings=defaultFontSize=32']
  });
- const columns=await page.evaluate(()=>getComputedStyle(document.querySelector('#scan-tracker .pizza-tracker-steps')).gridTemplateColumns);
- assert.equal(columns.split(' ').filter(Boolean).length,5);
- await fits(page);
+ t.after(()=>zoomed.close());
+ const tablet=await zoomed.newPage({viewport:{width:768,height:900}});
+ await tablet.goto(origin+'/scan.html');
+ await mountChecking(tablet);
+ const tabletReport=await ribbonLayout(tablet);
+ assert.equal(tabletReport.hits,0,'768px at 200% labels overlap');
+ assert.equal(tabletReport.columns,1,'768px at 200% should stack bookmarks');
+ await fits(tablet);
+ await tablet.close();
 });
