@@ -4,7 +4,7 @@ import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
 import {extname} from 'node:path'
 import {captureStore} from './captures/store.js'
-import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps} from './pin-delivery.js'
+import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries} from './pin-delivery.js'
 import {resolveSuite} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
 import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
@@ -26,7 +26,7 @@ export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:100
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
-const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|kitchen-display|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|scan-progress|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail|family\/pin-delivery)\.js)$/
+const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|kitchen-display|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|scan-progress|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
   const week=w=>record(w)&&Array.isArray(w.plan)&&w.plan.every(p=>
@@ -222,17 +222,42 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
   if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
     (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))&&(build.review===undefined||build.review===true)))throw Error('Check the build label')
-  const smsOn=smsEnabled===true||sms?.enabled===true
+  // Explicit smsEnabled:false wins over JSON sms.enabled so an env rollback can turn SMS off.
+  const smsOn=smsEnabled===false?false:smsEnabled===true||sms?.enabled===true
   const allowlist=normalizeAllowlist(smsAllowlist??sms?.allowlist)
   const caps=normalizeSmsCaps(smsCaps??sms?.caps)
   if(smsOn&&((smsAllowlist??sms?.allowlist)!==undefined&&!allowlist||(smsCaps??sms?.caps)!==undefined&&!caps))throw Error('Check SMS settings')
   const delivery=createPinDelivery({emailSend:send,pinSms:pinSms||undefined,smsConfig:smsOn?sms||undefined:undefined,smsEnabled:smsOn})
   const smsInFlight=new Set()
   const smsPhoneHour=new Map(),smsPhoneDay=new Map(),smsGlobalHour=new Map(),smsGlobalDay=new Map()
+  const pinReadyLimits=new Map()
+  let pinReadyCache={until:0,sms:false}
   function chargeSmsCap(map,key,max,duration){
     let entry=map.get(key)
     if(!entry||entry.until<=now()) map.set(key,entry={until:now()+duration,count:0})
     return ++entry.count>max?'over':'ok'
+  }
+  function sendWouldBlock(email){
+    const minuteEntry=sendLimits.get('send:'+email)
+    if(minuteEntry&&minuteEntry.until>now()&&minuteEntry.count>=1)return true
+    const hourEntry=sendLimits.get('hour:'+email)
+    if(hourEntry&&hourEntry.until>now()&&hourEntry.count>=5)return true
+    return false
+  }
+  function chargePinReady(ip){
+    let entry=pinReadyLimits.get(ip)
+    if(!entry||entry.until<=now()){
+      if(!entry&&pinReadyLimits.size>=pinReadyRate.maxEntries){
+        const oldest=pinReadyLimits.keys().next().value
+        if(oldest!==undefined)pinReadyLimits.delete(oldest)
+      }
+      pinReadyLimits.set(ip,entry={until:now()+pinReadyRate.window,count:0})
+    }
+    return ++entry.count>pinReadyRate.perIp?'over':'ok'
+  }
+  function pruneSmsState(){
+    prunePinDeliveries(pinDeliveries,now(),pinDeliveryTtl,pinDeliveryMax)
+    for(const [ip,entry] of pinReadyLimits)if(entry.until<=now())pinReadyLimits.delete(ip)
   }
   function smsAllowed(phone){
     if(!smsOn||!delivery.sms||!phone)return false
@@ -340,6 +365,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       map.delete(k)
       if(map===sessions)dropped(k)
     }
+    pruneSmsState()
     let b={}
     if(capture || worker || revision){
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -403,13 +429,17 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         const canEmail=channel==='email'&&known&&typeof send==='function'
         let allowed=false
         if(smsCandidate){
-          const capsOk=chargeSmsCap(smsPhoneHour,phoneKey,caps.phoneHour,60*minute)==='ok'
-            &&chargeSmsCap(smsPhoneDay,phoneKey,caps.phoneDay,24*60*minute)==='ok'
-            &&chargeSmsCap(smsGlobalHour,'sms',caps.globalHour,60*minute)==='ok'
-            &&chargeSmsCap(smsGlobalDay,'sms',caps.globalDay,24*60*minute)==='ok'
-          if(capsOk&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
-            allowed=true
-            smsInFlight.add(email)
+          // Check the per-email cooldown before charging SMS caps so a dropped
+          // duplicate cannot exhaust the global SMS budget for other members.
+          if(!sendWouldBlock(email)){
+            const capsOk=chargeSmsCap(smsPhoneHour,phoneKey,caps.phoneHour,60*minute)==='ok'
+              &&chargeSmsCap(smsPhoneDay,phoneKey,caps.phoneDay,24*60*minute)==='ok'
+              &&chargeSmsCap(smsGlobalHour,'sms',caps.globalHour,60*minute)==='ok'
+              &&chargeSmsCap(smsGlobalDay,'sms',caps.globalDay,24*60*minute)==='ok'
+            if(capsOk&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
+              allowed=true
+              smsInFlight.add(email)
+            }
           }
         }else if(canEmail&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
           allowed=true
@@ -429,6 +459,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
               result=await delivery.email.send({email:person.email,code})
             }
             pinDeliveries.set(deliveryId,{userId:person.id,channel,providerId:result.id||null,state:result.state||'sent',created:stamp,updated:now()})
+            pruneSmsState()
             if(channel==='sms'&&result.id&&delivery.sms.status){
               try{
                 const latest=await delivery.sms.status(result.id)
@@ -439,6 +470,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
           }catch(err){
             if(err&&err.ambiguous){
               pinDeliveries.set(deliveryId,{userId:person.id,channel,providerId:null,state:'queued',created:stamp,updated:now()})
+              pruneSmsState()
               console.error('Kitchen PIN delivery failed')
               return
             }
@@ -446,6 +478,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
             const minuteLimit=sendLimits.get('send:'+email)
             if(minuteLimit&&minuteLimit.count>0)minuteLimit.count--
             pinDeliveries.set(deliveryId,{userId:person.id,channel,providerId:null,state:'failed',created:stamp,updated:now()})
+            pruneSmsState()
             console.error('Kitchen PIN delivery failed')
           }finally{
             if(channel==='sms')smsInFlight.delete(email)
@@ -469,10 +502,15 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       return reply(200)
     }
     if(!post && path==='/pin/ready'){
+      const ip=req.socket.remoteAddress||'unknown'
+      if(chargePinReady(ip)==='over')return reply(429)
+      const stamp=now()
+      if(pinReadyCache.until>stamp)return reply(200,{sms:pinReadyCache.sms})
       let smsReady=false
       if(smsOn){
         try{smsReady=await delivery.smsReady()}catch{smsReady=false}
       }
+      pinReadyCache={until:stamp+pinReadyCacheMs,sms:smsReady}
       return reply(200,{sms:smsReady})
     }
     if(!post && (path==='/family/login.js'||path==='/family/webmail.js'||path==='/assets/haven-creek-logo.png'))return reply(200,read(path.slice(1)),types[extname(path)])
@@ -600,5 +638,6 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   })
   server.on('close',()=>db.close())
   Object.defineProperty(server,'signInLimits',{value:limits})
+  Object.defineProperty(server,'pinDeliveryCount',{get:()=>pinDeliveries.size})
   return server
 }

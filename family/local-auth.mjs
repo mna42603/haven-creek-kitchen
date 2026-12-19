@@ -17,7 +17,7 @@ import {loopbackOrigin} from './pilot.js'
 import {pinMail} from './pin-mail.js'
 import {normalizePhone} from './pin-delivery.js'
 import {createRustybeePinSms,rustybeeApiKey,rustybeeBaseUrl,rustybeeDeviceId} from './rustybee.js'
-import {normalizeAllowlist,normalizeSmsCaps} from './pin-delivery.js'
+import {normalizeAllowlist,normalizeSmsCaps,resolveSmsAllowlist,smsEnabledFlag} from './pin-delivery.js'
 
 export const maxAuthBytes=64*1024
 export const authMessages={
@@ -354,14 +354,17 @@ export async function loadDesktopAuth({
   const from=config.from
   const replyTo=config.replyTo
   let pinSms
-  const smsEnabled=config.sms?.enabled===true
+  const smsEnabled=smsEnabledFlag(config.sms?.enabled===true)
+  const smsAllowlist=resolveSmsAllowlist(config.sms?.allowlist)
+  if(smsAllowlist===null)throw refusal(authMessages.invalid)
   if(smsEnabled){
+    if(!config.sms)throw refusal(authMessages.invalid)
     try{pinSms=createRustybeePinSms({baseUrl:config.sms.baseUrl,apiKey:config.sms.apiKey,deviceId:config.sms.deviceId,timeoutMs:config.sms.timeoutMs})}
     catch{throw refusal(authMessages.invalid)}
   }
   return {
     email:true,users:config.users,groups:config.groups,pinSms,smsEnabled,
-    smsAllowlist:config.sms?.allowlist,smsCaps:config.sms?.caps,
+    smsAllowlist,smsCaps:config.sms?.caps,
     async send(to,code){
       await mail.sendMail({
         from,replyTo,to,...pinMail(code),
