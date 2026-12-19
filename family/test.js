@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
+import './pin-email.test.js'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0
@@ -963,3 +964,4 @@ test('a full attempt map evicts member and unknown keys alike, and leaves send c
   assert.equal(await post('/pin',member),202)
   assert.notEqual(inbox.get(member),code)
 })
+
