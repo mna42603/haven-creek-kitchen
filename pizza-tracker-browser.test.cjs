@@ -85,6 +85,55 @@ async function fits(page){
  assert.ok(overflow<=0,'Horizontal overflow by '+overflow+'px');
 }
 
+async function trackerFits(page){
+ const report=await page.evaluate(()=>{
+  const wordChar=ch=>/[0-9A-Za-z]/.test(ch);
+  function midWordBreaks(el){
+   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+   while(walker.nextNode()){
+    const node=walker.currentNode,text=node.textContent||'';
+    const range=document.createRange();
+    let prevTop=null,prevChar='';
+    for(let i=0;i<text.length;i++){
+     range.setStart(node,i);range.setEnd(node,i+1);
+     const rect=range.getBoundingClientRect();
+     if(!rect.width&&!rect.height)continue;
+     const ch=text[i];
+     if(prevTop!==null&&Math.abs(rect.top-prevTop)>2&&wordChar(prevChar)&&wordChar(ch))return text;
+     prevTop=rect.top;prevChar=ch;
+    }
+   }
+   return '';
+  }
+  const root=document.documentElement;
+  const tracker=[...document.querySelectorAll('.pizza-tracker')].find(el=>!el.hidden&&el.querySelector('.pizza-step-label'));
+  const steps=tracker&&tracker.querySelector('.pizza-tracker-steps');
+  const nodes=tracker?[...tracker.querySelectorAll('.pizza-step-label,.pizza-chip,.pizza-tracker-actions a,.pizza-tracker-actions button,.pizza-batch-list a,.pizza-flag-badge')]:[];
+  return {
+   pageOverflow:root.scrollWidth-root.clientWidth,
+   trackerOverflow:tracker?tracker.scrollWidth-tracker.clientWidth:null,
+   stepsWidth:steps?steps.clientWidth:null,
+   labels:tracker?[...tracker.querySelectorAll('.pizza-step-label')].map(el=>({
+    text:el.textContent,
+    width:el.getBoundingClientRect().width,
+    wrap:getComputedStyle(el).overflowWrap
+   })):[],
+   chips:tracker?[...tracker.querySelectorAll('.pizza-chip')].map(el=>({
+    text:el.textContent,wrap:getComputedStyle(el).overflowWrap
+   })):[],
+   breaks:nodes.map(el=>({text:el.textContent,broken:midWordBreaks(el)})).filter(item=>item.broken)
+  };
+ });
+ assert.ok(report.pageOverflow<=0,'Horizontal overflow by '+report.pageOverflow+'px');
+ assert.ok(report.trackerOverflow<=0,'Tracker overflow by '+report.trackerOverflow+'px');
+ assert.equal(report.breaks.length,0,'Mid-word wrap: '+report.breaks.map(item=>item.broken).join(', '));
+ for(const label of report.labels){
+  assert.equal(label.wrap,'break-word',label.text);
+  assert.ok(label.width>=report.stepsWidth-2,label.text+' label width '+Math.round(label.width)+'px in '+report.stepsWidth+'px steps');
+ }
+ for(const chip of report.chips)assert.equal(chip.wrap,'break-word',chip.text);
+}
+
 test('photo-first process shows the five-step tracker and batch chips',{
  skip:chromium?false:'Supply playwright-core to run'
 },async t=>{
@@ -259,4 +308,32 @@ test('scan and review stay within 360px and 390px without inline styles',{
   assert.equal(await page.locator('script:not([src])').count(),0);
   await page.close();
  }
+});
+
+test('tracker labels and chips wrap between words at 360px and 200% text',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({
+  executablePath:process.env.CHROME_PATH,
+  args:['--blink-settings=defaultFontSize=32']
+ });
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:360,height:900},isMobile:true,hasTouch:true});
+ await page.addInitScript(mockFamily,{job:{state:'queued',stage:'queued',workerOnline:false,flaggedCount:0},counts:{waiting:2,active:0,readyForReview:1,completed:2}});
+ await page.goto(origin+'/scan.html');
+ await page.getByRole('heading',{name:'Add a recipe'}).waitFor();
+ await page.setInputFiles('#camera',await card(page,'Oats'));
+ await page.locator('#pages figure').first().waitFor();
+ await page.getByRole('button',{name:'Process recipe'}).tap();
+ await page.locator('#scan-tracker .pizza-step-label').first().waitFor();
+ await page.evaluate(()=>{
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'done',stage:'ready',flaggedCount:3},
+   counts:{waiting:2,readyForReview:1,completed:2},
+   uploaded:true,captureId:'cap-1',showAddAnother:true
+  });
+ });
+ await page.locator('#scan-tracker').getByRole('link',{name:'Review recipe'}).waitFor();
+ await trackerFits(page);
 });

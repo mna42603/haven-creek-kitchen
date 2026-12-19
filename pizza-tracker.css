@@ -47,7 +47,8 @@
  font-size:.82rem;
  line-height:1.25;
  color:#3f3428;
- overflow-wrap:anywhere;
+ max-width:100%;
+ overflow-wrap:break-word;
 }
 .pizza-step-status{
  position:absolute;
@@ -87,12 +88,22 @@
 .pizza-batch-chips{display:flex;flex-wrap:wrap;gap:.5rem}
 .pizza-chip{
  min-height:2.75rem;
+ max-width:100%;
  padding:.45rem .85rem;
  border-radius:2rem;
  border:1px solid #123333;
  background:#fffdf7;
  color:#123333;
  font-weight:700;
+ overflow-wrap:break-word;
+}
+.pizza-tracker .pizza-chip,
+.pizza-tracker .pizza-batch-list a,
+.pizza-tracker .pizza-tracker-actions a,
+.pizza-tracker .pizza-tracker-actions button,
+.pizza-tracker .pizza-flag-badge{
+ max-width:100%;
+ overflow-wrap:break-word;
 }
 .pizza-batch-drawer{
  border:1px solid #d8c6a7;
@@ -104,8 +115,10 @@
 .pizza-batch-list li{display:grid;gap:.2rem}
 .pizza-batch-list a,.pizza-tracker-actions a,.pizza-tracker-actions button{
  min-height:2.75rem;
+ max-width:100%;
  display:inline-flex;
  align-items:center;
+ overflow-wrap:break-word;
 }
 .pizza-tracker-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
 .pizza-flag-badge{
@@ -132,16 +145,25 @@
 @container (max-width:24rem){
  .pizza-tracker-steps{grid-template-columns:1fr;gap:.45rem}
  .pizza-step{
-  grid-template-columns:2.75rem minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr);
   justify-items:start;
-  align-items:center;
+  align-items:start;
   text-align:left;
-  column-gap:.65rem;
  }
- .pizza-step-label{font-size:1rem}
+ .pizza-step-label{font-size:1rem;width:100%}
  .pizza-step-current .pizza-step-dot{width:2.75rem;height:2.75rem}
  .pizza-tracker-compact{display:block}
 }
 @media (max-width:24rem){
- .pizza-tracker-steps{grid-template-columns:1fr}
+ .pizza-tracker{padding-inline:0}
+ .pizza-tracker-steps{grid-template-columns:1fr;gap:.45rem}
+ .pizza-step{
+  grid-template-columns:minmax(0,1fr);
+  justify-items:start;
+  align-items:start;
+  text-align:left;
+ }
+ .pizza-step-label{font-size:1rem;width:100%}
+ .pizza-step-current .pizza-step-dot{width:2.75rem;height:2.75rem}
+ .pizza-tracker-compact{display:block}
 }
