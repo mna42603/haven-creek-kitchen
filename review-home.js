@@ -37,10 +37,20 @@ Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'n
   el.hidden=false;
   wait=4000;
   if(globalThis.ScanProgress){
+   const previous=el.querySelector('.pizza-batch-drawer');
+   const drawerOpen=!!(previous&&!previous.hidden);
    ScanProgress.mount(el,{
     job:current.job,counts,uploaded:true,captureId:current.id,showAddAnother:true,
     onBatch:drawer=>ScanProgress.fillBatch(drawer,rows)
    });
+   if(drawerOpen){
+    const drawer=el.querySelector('.pizza-batch-drawer');
+    if(drawer){
+     drawer.hidden=false;
+     for(const chip of el.querySelectorAll('.pizza-chip'))chip.setAttribute('aria-expanded','true');
+     ScanProgress.fillBatch(drawer,rows);
+    }
+   }
   }
   timer=setTimeout(tick,wait);
  }

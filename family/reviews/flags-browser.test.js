@@ -40,3 +40,71 @@ test('review UI shows uncertain ingredient badges and reasons as text',{skip},as
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.ok(submitted)
 })
+
+test('save to cookbook keeps ingredient edits, looks-right checks, yield and directions after reload',{skip},async t=>{
+  const {login,origin,worker}=await browsers(t)
+  const page=await login('cook',390,844,true)
+  page.setDefaultTimeout(15000)
+  const saved=await seed(page)
+  await page.evaluate(async c=>{
+    await FamilyKitchen.captureAPI.save(c.id,{version:c.version,
+      fields:{title:'',yield:'',ingredients:'',instructions:''},
+      pages:c.pages})
+  },saved)
+  const submitted=await page.evaluate(async id=>{
+    const capture=await FamilyKitchen.captureAPI.read(id)
+    return FamilyKitchen.captureAPI.submit(id,capture.version)
+  },saved.id)
+  const leased=await worker('lease',{pipelines:['v1']})
+  assert.equal(leased.status,200)
+  const job=leased.data
+  const result=await worker(job.id+'/result',{
+    lease:job.lease,version:job.version,hashes:job.pages.map(p=>p.sha256),pipeline:'v1',
+    evidence:[
+      {pageId:job.pages[0].id,box:[0,0,1,1],raw:'1/2 cup oats',alternatives:[],engine:'four-pass/1',
+        uncertain:true,reason:'quantity_uncertain',review_reasons:['Check the fraction']},
+      {pageId:job.pages[0].id,box:[0,0,1,1],raw:'1 pinch salt',alternatives:[],engine:'four-pass/1',
+        uncertain:true,reason:'quantity_uncertain',review_reasons:['Check the pinch']}
+    ],
+    recipe:{title:'Oat bowl',yield:'1 bowl',ingredients:[
+      {raw:'1/2 cup oats',quantity:'1/2',unit:'cup',item:'oats',uncertain:true,review_reasons:['Check the fraction']},
+      {raw:'1 pinch salt',quantity:'1',unit:'count',item:'salt',uncertain:true,review_reasons:['Check the pinch']}
+    ],steps:['Stir.'],uncertain_spans:[],abstained:false},
+    quality:{pipeline_version:'four-pass-1',pass2_json_status:'ok',ingredient_count:2,flagged_count:2,flagged_ratio:1,
+      pass3_used:true,pass4_triggered:false,pass4_checked_count:0,pass4_added_flags:0,abstained:false,uncertain_spans_count:0}
+  })
+  assert.equal(result.status,200)
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  const confirm=page.locator('#review-confirm')
+  await confirm.getByText('2 to double-check').waitFor()
+  const oats=confirm.locator('.confirm-line').filter({hasText:'1/2 cup oats'})
+  await oats.getByRole('button',{name:'Edit'}).click()
+  await confirm.locator('.confirm-line input').fill('3/4 cup oats')
+  await confirm.getByRole('button',{name:'Save edit'}).click()
+  await confirm.getByText('1 to double-check').waitFor()
+  await confirm.getByRole('button',{name:'Looks right'}).click()
+  await confirm.getByText('0 to double-check').waitFor()
+  await confirm.getByLabel('Yield').fill('2 bowls')
+  await confirm.getByLabel('Directions').fill('Stir well and serve.')
+  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+  await page.locator('#private-status').getByText('Saved. This recipe stays private until it is published.').waitFor()
+  const stored=await page.evaluate(async id=>{
+    const rows=await fetch('/api/revisions',{cache:'no-store'}).then(r=>r.json())
+    const row=rows.find(item=>item.captureId===id)
+    return fetch('/api/revisions/'+row.id,{cache:'no-store'}).then(r=>r.json())
+  },saved.id)
+  assert.equal(stored.fields.ingredients,'3/4 cup oats\n1 pinch salt')
+  assert.equal(stored.fields.yield,'2 bowls')
+  assert.equal(stored.fields.instructions,'Stir well and serve.')
+  assert.equal(stored.questions.find(q=>q.field==='ingredient.0')?.outcome,'yes')
+  assert.equal(stored.questions.find(q=>q.field==='ingredient.1')?.outcome,'yes')
+  await page.reload()
+  await confirm.getByLabel('Yield').waitFor()
+  assert.equal(await confirm.getByLabel('Yield').inputValue(),'2 bowls')
+  assert.equal(await confirm.getByLabel('Directions').inputValue(),'Stir well and serve.')
+  await confirm.getByText('3/4 cup oats').waitFor()
+  await confirm.getByText('1 pinch salt').waitFor()
+  await confirm.getByText('0 to double-check').waitFor()
+  assert.equal(await confirm.getByText('Check this').count(),0)
+  assert.ok(submitted)
+})

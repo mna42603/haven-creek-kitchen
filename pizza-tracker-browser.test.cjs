@@ -219,6 +219,32 @@ test('review confirm deep-link shows flags, decrements the counter and asks befo
  await fits(page);
 });
 
+test('home batch drawer stays open across the tracker refresh',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.addInitScript(()=>{
+  window.FamilyKitchen={
+   id:'cook',name:'Synthetic Cook',reviews:true,captures:true,guard:'g',people:[],key:k=>k+'-test',
+   captureAPI:{
+    counts:async()=>({waiting:1,active:0,readyForReview:1,completed:0}),
+    list:async()=>[{id:'cap-home',title:'Oat bowl',job:{state:'done',stage:'ready',flaggedCount:0}}]
+   }
+  };
+ });
+ await page.goto(origin+'/index.html');
+ await page.locator('#scan-home-progress').waitFor();
+ await page.getByRole('button',{name:'1 waiting'}).click();
+ await page.locator('.pizza-batch-drawer').waitFor();
+ assert.equal(await page.locator('.pizza-batch-drawer').isHidden(),false);
+ await page.waitForTimeout(4500);
+ assert.equal(await page.locator('.pizza-batch-drawer').isHidden(),false);
+ await page.getByText('Oat bowl').waitFor();
+});
+
 test('scan and review stay within 360px and 390px without inline styles',{
  skip:chromium?false:'Supply playwright-core to run'
 },async t=>{

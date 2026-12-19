@@ -537,11 +537,15 @@ function privateReviews(family){
    confirmRoot.replaceChildren(N('p','This recipe is still being read. You can leave this page.'));
    return;
   }
-  const record=listed&&listed.id?await request(api+'/'+encodeURIComponent(listed.id)):
+  let record=listed&&listed.id?await request(api+'/'+encodeURIComponent(listed.id)):
    await request(api,{captureId:capture.id,version:capture.version});
   const recipe=record.recipe||job.result&&job.result.recipe||{};
   const ingredients=Array.isArray(recipe.ingredients)?recipe.ingredients:[];
   const confirmed=new Set();
+  for(const q of record.questions||[]){
+   const match=/^ingredient\.(\d+)$/.exec(q.field||'');
+   if(match&&(q.outcome==='yes'||q.outcome==='correct'))confirmed.add(+match[1]);
+  }
   const fields={
    title:record.fields.title||recipe.title||'',
    yield:record.fields.yield||recipe.yield||'',
@@ -549,7 +553,13 @@ function privateReviews(family){
    instructions:record.fields.instructions||(recipe.steps||[]).join('\n')
   };
   const photoUrls=[];
+  function revokePhotos(){
+   for(const url of photoUrls)URL.revokeObjectURL(url);
+   photoUrls.length=0;
+  }
+  addEventListener('pagehide',revokePhotos);
   async function draw(){
+   revokePhotos();
    confirmRoot.replaceChildren();
    const layout=N('div');layout.className='confirm-layout';
    const photos=N('div');photos.className='confirm-photos';
@@ -646,9 +656,32 @@ function privateReviews(family){
     const finish=async()=>{
      try{
       let current=record;
-      if(fields.title!==current.fields.title){
-       current=await request(api+'/'+encodeURIComponent(current.id)+'/decisions',{version:current.version,field:'title',outcome:'correct',value:fields.title});
+      const question=field=>(current.questions||[]).find(q=>q.field===field);
+      const post=async body=>{
+       current=await request(api+'/'+encodeURIComponent(current.id)+'/decisions',{version:current.version,...body});
+      };
+      const correct=async(field,value)=>{
+       const next=String(value||'').trim();
+       const prev=String(question(field)?.value??current.fields[field]??'').trim();
+       if(!next||next===prev)return;
+       await post({field,outcome:'correct',value:next});
+      };
+      await correct('title',fields.title);
+      await correct('yield',fields.yield);
+      await correct('instructions',fields.instructions);
+      const lines=(fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      for(let i=0;i<lines.length;i++){
+       const field='ingredient.'+i;
+       await correct(field,lines[i]);
+       if(!confirmed.has(i))continue;
+       const latest=question(field);
+       if(!latest||latest.outcome==='yes')continue;
+       const body={field,outcome:'yes',line:{kind:'manual'}};
+       const pageId=latest.pageId||((current.pages||[]).length>1?current.pages[0]?.id:null);
+       if(pageId)body.pageId=pageId;
+       await post(body);
       }
+      record=current;
       announce('Saved. This recipe stays private until it is published.');
      }catch(err){
       announce(err.status===409?'This recipe changed. Reload and try again.':'Could not save. Try again.');
