@@ -51,7 +51,28 @@ def check_endpoint(url: str) -> str:
     return f"http://{p.hostname if ':' not in p.hostname else '[' + p.hostname + ']'}:{p.port or 11434}"
 
 
-def build_request(model: str, image_png: bytes) -> dict:
+DEFAULT_KEEP_ALIVE = "30m"
+
+
+def keep_alive_from_env(env=None) -> str:
+    """How long Ollama keeps the vision model loaded after a request (#92 PR C).
+
+    HCK_OLLAMA_KEEP_ALIVE: minutes as a whole number, or a duration like "30m" or "1h".
+    Default 30m: longer than a pause between scans in one sitting, so the next job
+    starts warm, and short enough to free the memory afterwards. "-1" keeps it loaded.
+    Invalid values fall back to the default.
+    """
+    import os
+    import re
+
+    env = os.environ if env is None else env
+    raw = (env.get("HCK_OLLAMA_KEEP_ALIVE") or "").strip()
+    if re.fullmatch(r"-1|\d{1,4}[smh]?", raw):
+        return raw + "m" if raw.isdigit() else raw
+    return DEFAULT_KEEP_ALIVE
+
+
+def build_request(model: str, image_png: bytes, keep_alive: Optional[str] = None) -> dict:
     """The full request body. Deliberately has no 'tools' key."""
     return {
         "model": model,
@@ -59,7 +80,7 @@ def build_request(model: str, image_png: bytes) -> dict:
         "think": False,
         "format": RESPONSE_SCHEMA,
         "options": {"temperature": 0, "seed": 7, "num_predict": 200},
-        "keep_alive": "10m",
+        "keep_alive": keep_alive if keep_alive is not None else keep_alive_from_env(),
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": USER_PROMPT, "images": [base64.b64encode(image_png).decode("ascii")]},
@@ -142,7 +163,7 @@ class OllamaVisionEngine:
     def read_region(self, rgb: np.ndarray) -> RawRead:
         buf = io.BytesIO()
         Image.fromarray(rgb).save(buf, format="PNG")
-        body = json.dumps(build_request(self.model, buf.getvalue())).encode()
+        body = json.dumps(build_request(self.model, buf.getvalue(), keep_alive_from_env())).encode()
         req = urllib.request.Request(f"{self.endpoint}/api/chat", data=body, headers={"Content-Type": "application/json"})
         t0 = time.perf_counter()
         with loopback_only():
@@ -156,3 +177,37 @@ class OllamaVisionEngine:
             return RawRead((0, 0, rgb.shape[1], rgb.shape[0]), None, None, False)  # truncated: no reading
         text, illegible = parse_reply(content)
         return RawRead((0, 0, rgb.shape[1], rgb.shape[0]), text, None, illegible)
+
+
+def vision_model_status(model: str, endpoint: Optional[str] = None, opener=None, timeout: float = 5.0) -> str:
+    """'ready', 'not_running' or 'not_installed' for the local vision model (#92).
+
+    Asks Ollama on loopback which models are installed (GET /api/tags). Loads nothing.
+    """
+    import urllib.error
+
+    try:
+        url = check_endpoint(endpoint) if endpoint else endpoint_from_env()
+    except EndpointNotLocal:
+        return "not_running"
+    open_ = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+    try:
+        with loopback_only():
+            with open_(f"{url}/api/tags", timeout=timeout) as r:
+                tags = json.loads(r.read())
+    except Exception:  # not running, timeout, HTTP error, non-JSON reply (#94 P2)
+        return "not_running"
+    try:
+        names = set()
+        models = tags.get("models") if isinstance(tags, dict) else None
+        if not isinstance(models, list):
+            return "not_running"  # unexpected reply shape: treat as unavailable
+        for m in models:
+            if isinstance(m, dict):
+                for key in ("name", "model"):
+                    if isinstance(m.get(key), str):
+                        names.add(m[key])
+        wanted = {model, model if ":" in model else model + ":latest"}
+        return "ready" if names & wanted else "not_installed"
+    except Exception:  # any unexpected reply or error: fall back to the text reader (#94 P2)
+        return "not_running"

@@ -4,9 +4,11 @@
 
 ## Desktop-only decision
 
-**Owner decision • Windows desktop only.** Run the application, SQLite, private originals, recognition worker and Ollama on the same PC. Use IPv4 loopback only. The pilot address is `http://127.0.0.1:43810`. Keep the worker endpoint configurable and retain dedicated token authentication, host and port checks, network restrictions and lease validation. Use local test identities and console PINs only.
+**Owner decision • Windows desktop only.** Run the application, SQLite, private originals, recognition worker and Ollama on the same PC. Use IPv4 loopback only. The pilot address is `http://127.0.0.1:43810`. For this pilot, leave `KITCHEN_BIND` unset so the family service stays on its default `127.0.0.1`, and never set it to `0.0.0.0`, `::`, or a LAN address. The #38 launcher listens only at that same address. Keep the worker endpoint configurable and retain dedicated token authentication, host and port checks, network restrictions and lease validation. Synthetic test accounts and console PINs stay the public default. An optional private `DesktopPilot-v3/local-auth.json` on this PC, kept outside git and ignored in review builds, may send that desktop's email PINs.
 
-**No NAS changes until separately authorized, including after December 18.** Defer Tailscale, LAN or public listeners, external SMTP, family invitations, phone networking and deployment to shared services. Leave wedding services and public GitHub Pages behavior untouched. Use synthetic data until the Windows junction fix in #62 is independently verified and private testing is cleared.
+**No NAS changes until separately authorized, including after December 18.** Defer Tailscale, LAN or public listeners, NAS and shared-service mail, family invitations, phone networking and deployment to shared services. Leave wedding services and public GitHub Pages behavior untouched. Use synthetic data until the Windows junction fix in #62 is independently verified and private testing is cleared. Gates before any NAS use: #46 item 2, plus #62's must-fix item before real family photos.
+
+Any access from off the desktop is decided by the owner and the team lead. It goes tailnet first, then a LAN-only port with a token plus an IP allowlist, and never the public reverse proxy. The HTTPS reverse-proxy text in the deferred runbooks (`family/README.md` and `docs/synology-family-service.md`) does not apply until that decision.
 
 | Priority | Lead | Deliverable |
 |---|---|---|
@@ -16,7 +18,7 @@
 | P0 | Arthur / ChatGPT | Verify #24, #29 and the #38 consistency fix against #25 and #26. Reject half a cup becoming 112 cups and tsp becoming tbsp. Check that corrections require fresh review. |
 | P1 | Grok team | Verify offline inference, network isolation, desktop restart, interrupted leases, cleanup and recovery. |
 | P1 | Arthur / ChatGPT | Run the #27 benchmark per #30. Separate synthetic results from the 30 private examples and report missed quantities. |
-| P2 | Grok team | Continue #46, #49, remaining #58 and #63 without delaying desktop integration. Keep #20 on hold. |
+| P2 | Grok team | Continue #46, #49, remaining #58 and #63 without delaying desktop integration. Keep #20 on hold. Private-staging exit criteria: #20 stays open until real SMTP, real-device sign-in, and Container Manager checks pass. |
 
 ## Acceptance demo
 

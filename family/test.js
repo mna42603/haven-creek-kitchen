@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {kitchen} from './server.js'
+import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
 
-async function fixture(t,database=':memory:',captureDirectory,workerToken){
+async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0
   const inbox=new Map()
   const users=['one','two','three','four','five','six','seven','eight','nine'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='one'}))
@@ -12,7 +12,7 @@ async function fixture(t,database=':memory:',captureDirectory,workerToken){
     {id:'solo',name:'Solo',members:['three']},
     {id:'pair',name:'Pair',members:['six','seven']},
     {id:'parents',name:'Parents',members:['eight','nine']}],
-    legacyContributor:'two',database,now:()=>time,send:(email,code)=>inbox.set(email,code)})
+    legacyContributor:'two',database,now:()=>time,send:(email,code)=>inbox.set(email,code),...extra})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
   t.after(()=>{if(app.listening)app.close()})
@@ -44,7 +44,7 @@ async function fixture(t,database=':memory:',captureDirectory,workerToken){
     const api=(method,path,body,type='application/json')=>call(path,body,cookie,host,method,{'X-Kitchen-Guard':guard,'Content-Type':type})
     return {boot,post,cookie,guard,api,get:path=>call(path,null,cookie)}
   }
-  return {app,call,login,inbox,tick:ms=>time+=ms}
+  return {app,call,login,inbox,tick:ms=>time+=ms,host}
 }
 
 test('unknown email, cooldown, attempt cap, expiry, replay and session expiry',async t=>{
@@ -276,12 +276,12 @@ test('private capture recovery, revision conflicts, grants, restore and rollback
   await stop(rollback.app)
 })
 
-async function jobFixture(t){
+async function jobFixture(t,extra){
   const {mkdtempSync,rmSync}=await import('node:fs')
   const {tmpdir}=await import('node:os')
   const root=mkdtempSync(tmpdir()+'/job-')
   const workerToken='synthetic-'.repeat(4)
-  const start=()=>fixture(t,root+'/family.db',root+'/originals',workerToken)
+  const start=()=>fixture(t,root+'/family.db',root+'/originals',workerToken,extra)
   let f
   const stop=()=>new Promise(done=>f.app.close(done))
   t.after(async()=>{if(f?.app.listening)await stop();rmSync(root,{recursive:true,force:true})})
@@ -422,4 +422,544 @@ test('heartbeat, expiry, bounded retry, manual restart and stale recognition',as
   assert.equal((await source(stale.lease)).status,409)
   assert.equal((await result(stale,{evidence:[]})).status,409)
   assert.equal((await read()).text,'human correction')
+})
+
+
+// Desktop pilot phone origin (#38 tailnet). Synthetic hosts only, never a real tailnet name.
+const phone='https://pilot.example.invalid:8449'
+const loop='http://127.0.0.1:43810'
+async function phoneFixture(t,{origin=phone,workerOrigin=loop,pilot=true}={}){
+  const {mkdtempSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const {request}=await import('node:http')
+  const root=mkdtempSync(tmpdir()+'/phone-')
+  const workerToken='synthetic-'.repeat(4)
+  const inbox=new Map()
+  const users=[{id:'owner',name:'Owner',email:'owner@example.invalid',admin:true}]
+  const app=kitchen({origin,workerOrigin:workerOrigin??undefined,pilot,users,workerToken,groups:[{id:'demo',name:'Test',members:['owner']}],
+    database:root+'/pilot.db',captureDirectory:root+'/originals',send:(email,code)=>inbox.set(email,code)})
+  app.listen(0,'127.0.0.1')
+  await once(app,'listening')
+  t.after(async()=>{if(app.listening)await new Promise(done=>app.close(done));rmSync(root,{recursive:true,force:true})})
+  // Send exactly the given headers, as a TLS proxy or a rebinding page would.
+  const raw=(path,{method='GET',body,headers={}}={})=>new Promise((resolve,reject)=>{
+    const req=request({agent:false,hostname:'127.0.0.1',port:app.address().port,path,method,headers},res=>{
+      const parts=[]
+      res.on('data',c=>parts.push(c))
+      res.on('end',()=>resolve({status:res.statusCode,data:Buffer.concat(parts).toString(),cookie:res.headers['set-cookie']?.[0]}))
+    })
+    req.on('error',reject)
+    req.end(body===undefined?undefined:Buffer.isBuffer(body)?body:JSON.stringify(body))
+  })
+  const browserHost=new URL(origin).host
+  const browser=(path,body,{host=browserHost,from=origin,cookie='',method=body===undefined?'GET':'POST',type='application/json',extra={}}={})=>
+    raw(path,{method,body,headers:{Host:host,Origin:from,Cookie:cookie,'Content-Type':type,...extra}})
+  const worker=(part,body,{host=new URL(workerOrigin||origin).host,extra={}}={})=>
+    raw('/internal/jobs/'+part,{method:'POST',body,headers:{Host:host,Authorization:'Bearer '+workerToken,'Content-Type':'application/json',...extra}})
+  async function login(){
+    const email='owner@example.invalid'
+    assert.equal((await browser('/pin',{email})).status,202)
+    const res=await browser('/verify',{email,code:inbox.get(email)})
+    assert.equal(res.status,200)
+    const cookie=res.cookie.split(';')[0]
+    const page=await browser('/',undefined,{cookie})
+    assert.equal(page.status,200)
+    const {guard}=JSON.parse(page.data.match(/application\/json">(.+?)<\/script>/)[1])
+    return {set:res.cookie,cookie,guard}
+  }
+  return {app,raw,browser,worker,login,inbox}
+}
+
+test('phone origin validation accepts one exact HTTPS origin and never echoes the value',async()=>{
+  const {publicOrigin,loopbackOrigin}=await import('./pilot.js')
+  assert.equal(loopbackOrigin,loop)
+  assert.equal(publicOrigin(phone),phone)
+  assert.equal(publicOrigin('https://pilot.example.invalid'),'https://pilot.example.invalid')
+  assert.equal(publicOrigin(loop),null)
+  for(const bad of [undefined,'','pilot.example.invalid','http://pilot.example.invalid:8449','http://127.0.0.1:43811',
+    'http://localhost:43810','ftp://pilot.example.invalid','https://pilot.example.invalid:8449/','https://pilot.example.invalid:8449/scan.html',
+    'https://pilot.example.invalid:8449?next=1','https://pilot.example.invalid:8449#x','https://user@pilot.example.invalid:8449',
+    'https://user:pass@pilot.example.invalid:8449','https://*.example.invalid:8449','https://pilot.*.invalid','https://100.64.0.1:8449',
+    'https://[::1]:8449','https://pilot:8449','https://Pilot.example.invalid:8449','https://pilot.example.invalid:443',
+    'https://pilot.example.invalid.:8449','https://-pilot.example.invalid','https://pilot..example.invalid',' https://pilot.example.invalid']){
+    assert.throws(()=>publicOrigin(bad),err=>!String(bad).length||!err.message.includes(String(bad).trim()),String(bad))
+  }
+  const common={users:[{id:'a',name:'A',email:'a@example.invalid'}],groups:[{id:'g',name:'G',members:['a']}],database:':memory:',send(){}}
+  for(const [origin,workerOrigin] of [[loop,loop],[phone,'https://127.0.0.1:43810'],[phone,'http://localhost:43810'],
+    [phone,'http://127.0.0.1:43810/'],[phone,'http://10.0.0.2:43810'],[phone,'']])
+    assert.throws(()=>kitchen({...common,origin,workerOrigin}),/Worker origin/)
+})
+
+test('phone origin: exact Host and Origin, Secure __Host- cookie, rebinding and loopback browser requests refused',async t=>{
+  const {browser,login,worker}=await phoneFixture(t)
+  const {set,cookie,guard}=await login()
+  assert.match(set,/^__Host-kitchen=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure$/)
+  assert.equal((await browser('/',undefined,{cookie})).status,200)
+  // DNS rebinding: a page on another name reaches the proxy or the port with its own Host.
+  for(const host of ['attacker.example.invalid','attacker.example.invalid:8449','pilot.example.invalid','pilot.example.invalid:8450',
+    '127.0.0.1:43810','localhost:43810','127.0.0.1','[::1]:43810',''])
+    for(const [path,body] of [['/',undefined],['/pin',{email:'owner@example.invalid'}],['/check',{guard}],['/api/captures',undefined]])
+      assert.equal((await browser(path,body,{host,cookie})).status,403,host+' '+path)
+  // CSRF: the exact phone origin only, and the loopback origin is not a browser origin in this mode.
+  for(const from of [loop,'https://pilot.example.invalid','https://attacker.example.invalid:8449','http://pilot.example.invalid:8449','null'])
+    assert.equal((await browser('/check',{guard},{cookie,from})).status,403,from)
+  assert.equal((await browser('/api/captures',{},{cookie,from:loop,extra:{'X-Kitchen-Guard':guard}})).status,403)
+  assert.equal((await browser('/check',{guard},{cookie})).status,200)
+  // A public Funnel request is refused even with the right Host.
+  assert.equal((await browser('/',undefined,{cookie,extra:{'Tailscale-Funnel-Request':'?1'}})).status,403)
+  // Tailscale Serve sets forwarded headers. They are not trusted and not needed for browser routes.
+  assert.equal((await browser('/check',{guard},{cookie,extra:{'X-Forwarded-Host':'pilot.example.invalid:8449','X-Forwarded-Proto':'https','X-Forwarded-For':'100.64.0.2'}})).status,200)
+  // Worker routes answer only on loopback Host and never through the proxy.
+  assert.equal((await worker('lease',{pipelines:['v1']})).status,204)
+  assert.equal((await worker('lease',{pipelines:['v1']},{host:'pilot.example.invalid:8449'})).status,403)
+  for(const extra of [{'X-Forwarded-Host':'pilot.example.invalid:8449'},{'X-Forwarded-For':'100.64.0.2'},{'X-Forwarded-Proto':'https'},
+    {Forwarded:'for=100.64.0.2'},{'Tailscale-User-Login':'someone@example.invalid'},{'Tailscale-Funnel-Request':'?1'}])
+    assert.equal((await worker('lease',{pipelines:['v1']},{extra})).status,403,Object.keys(extra)[0])
+  assert.equal((await worker('lease',{pipelines:['v1']},{host:'attacker.example.invalid'})).status,403)
+})
+
+test('phone origin: the loopback worker completes a job the phone submitted, with the recorded result shape',async t=>{
+  const {readFileSync}=await import('node:fs')
+  const image=readFileSync(new URL('../worker/fixtures/clean_print.jpg',import.meta.url))
+  const recorded=JSON.parse(readFileSync(new URL('./fixtures/worker-result.json',import.meta.url)))
+  assert.equal(recorded.evidence.length,7)
+  const {browser,login,worker,raw}=await phoneFixture(t)
+  const {cookie,guard}=await login()
+  const api=(method,path,body,type='application/json')=>browser('/api/captures'+path,body,{cookie,method,type,extra:{'X-Kitchen-Guard':guard}})
+  const ok=r=>{assert.equal(r.status,200,r.data);return JSON.parse(r.data||'null')}
+  const path='/'+ok(await api('POST','',{})).id
+  const source=ok(await api('PUT',path+'/sources/front',image,'image/jpeg'))
+  ok(await api('PATCH',path,{version:1,pages:[{id:'p1',sourceId:source.id,side:'front'}],text:'manual'}))
+  ok(await api('POST',path+'/submit',{version:2}))
+  assert.equal((await worker('lease',{pipelines:['v1']},{host:'pilot.example.invalid:8449'})).status,403)
+  const job=ok(await worker('lease',{pipelines:['v1']}))
+  const got=await raw('/internal/jobs/'+job.id+'/sources/'+source.id,{headers:{Host:'127.0.0.1:43810',Authorization:'Bearer '+'synthetic-'.repeat(4),'X-Lease':job.lease}})
+  assert.equal(got.status,200)
+  ok(await worker(job.id+'/result',{lease:job.lease,...recorded}))
+  const saved=ok(await api('GET',path))
+  assert.equal(saved.job.state,'done')
+  assert.deepEqual(saved.job.result,recorded)
+  assert.equal(saved.text,'manual')
+})
+
+test('normal pilot mode keeps direct loopback behaviour and fails closed behind a proxy',async t=>{
+  const {browser,login,worker}=await phoneFixture(t,{origin:loop,workerOrigin:null})
+  const {set,cookie,guard}=await login()
+  assert.match(set,/^kitchen=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200$/)
+  assert.equal((await browser('/check',{guard},{cookie})).status,200)
+  assert.equal((await browser('/',undefined,{cookie,host:'pilot.example.invalid:8449'})).status,403)
+  assert.equal((await browser('/check',{guard},{cookie,from:phone})).status,403)
+  assert.equal((await worker('lease',{pipelines:['v1']})).status,204)
+  assert.equal((await worker('lease',{pipelines:['v1']},{host:'pilot.example.invalid:8449'})).status,403)
+  // No proxy is expected without a phone origin, so a forwarded request is refused (#86 review).
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:{'X-Forwarded-For':'192.0.2.1'}})).status,403)
+})
+
+// What Tailscale Serve sends when a client leaves Host empty: Go falls back to the target host.
+const serveEmptyHost={'X-Forwarded-Host':'','X-Forwarded-For':'100.64.0.2','X-Forwarded-Proto':'https'}
+const proxyHeaders=[{'X-Forwarded-For':'100.64.0.2'},{'X-Forwarded-Host':''},{'X-Forwarded-Proto':'https'},{Forwarded:'for=100.64.0.2'},
+  {'Tailscale-User-Login':'someone@example.invalid'},{'Tailscale-Funnel-Request':'?1'}]
+async function noHost(port,path,headers){
+  const {connect}=await import('node:net')
+  return new Promise((resolve,reject)=>{
+    const socket=connect(port,'127.0.0.1',()=>socket.end('GET '+path+' HTTP/1.0\r\n'+Object.entries(headers).map(([k,v])=>k+': '+v+'\r\n').join('')+'\r\n'))
+    let data=''
+    socket.setEncoding('utf8')
+    socket.on('data',c=>data+=c)
+    socket.on('end',()=>resolve(Number(data.match(/^HTTP\/1\.[01] (\d{3})/)?.[1])))
+    socket.on('error',reject)
+  })
+}
+
+test('normal pilot mode refuses Funnel and every proxied request on every route, and issues no PIN',async t=>{
+  const {app,browser,login,worker,inbox}=await phoneFixture(t,{origin:loop,workerOrigin:null})
+  const email='owner@example.invalid'
+  // The reviewed attack: empty Host through Serve arrives as the loopback Host with a forged loopback Origin.
+  assert.equal((await browser('/pin',{email},{extra:serveEmptyHost})).status,403)
+  for(const extra of proxyHeaders){
+    const name=Object.keys(extra)[0]
+    assert.equal((await browser('/pin',{email},{extra})).status,403,name)
+    assert.equal((await browser('/verify',{email,code:'000000'},{extra})).status,403,name)
+    assert.equal((await browser('/',undefined,{extra})).status,403,name)
+    assert.equal((await browser('/family/login.js',undefined,{extra})).status,403,name)
+    assert.equal((await worker('lease',{pipelines:['v1']},{extra})).status,403,name)
+  }
+  assert.equal(inbox.size,0)
+  assert.equal(await noHost(app.address().port,'/',{'X-Forwarded-For':'100.64.0.2'}),403)
+  // Signed-in session routes are refused through a proxy too.
+  const {cookie,guard}=await login()
+  for(const extra of proxyHeaders){
+    const name=Object.keys(extra)[0]
+    assert.equal((await browser('/',undefined,{cookie,extra})).status,403,name)
+    assert.equal((await browser('/check',{guard},{cookie,extra})).status,403,name)
+    assert.equal((await browser('/api/captures',undefined,{cookie,extra:{...extra,'X-Kitchen-Guard':guard}})).status,403,name)
+  }
+  assert.equal((await browser('/check',{guard},{cookie})).status,200)
+})
+
+test('phone mode refuses Funnel on every route and an empty-Host proxied request, and accepts the Serve-proxied phone Host',async t=>{
+  const {app,browser,login,worker,inbox}=await phoneFixture(t)
+  const email='owner@example.invalid'
+  const funnel={'Tailscale-Funnel-Request':'?1'}
+  assert.equal((await browser('/pin',{email},{extra:funnel})).status,403)
+  assert.equal((await browser('/verify',{email,code:'000000'},{extra:funnel})).status,403)
+  assert.equal((await browser('/',undefined,{extra:funnel})).status,403)
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:funnel})).status,403)
+  assert.equal((await browser('/pin',{email},{host:'127.0.0.1:43810',from:phone,extra:serveEmptyHost})).status,403)
+  assert.equal(inbox.size,0)
+  assert.equal(await noHost(app.address().port,'/',{'X-Forwarded-For':'100.64.0.2'}),403)
+  assert.equal(await noHost(app.address().port,'/internal/jobs/lease',{'X-Forwarded-For':'100.64.0.2'}),403)
+  const serve={'X-Forwarded-Host':'pilot.example.invalid:8449','X-Forwarded-For':'100.64.0.2','X-Forwarded-Proto':'https','Tailscale-User-Login':'someone@example.invalid'}
+  assert.equal((await browser('/pin',{email},{extra:serve})).status,202)
+  assert.equal(inbox.size,1)
+  const {cookie}=await login()
+  assert.equal((await browser('/',undefined,{cookie,extra:serve})).status,200)
+})
+
+test('production settings (no pilot flag) keep the original forwarded-header behaviour',async t=>{
+  const {worker}=await phoneFixture(t,{origin:'https://kitchen.example.invalid',workerOrigin:null,pilot:false})
+  assert.equal((await worker('lease',{pipelines:['v1']})).status,204)
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:{'X-Forwarded-For':'192.0.2.1'}})).status,204)
+  assert.equal((await worker('lease',{pipelines:['v1']},{extra:{'Tailscale-Funnel-Request':'?1'}})).status,204)
+})
+
+test('auto reader runs one job at a time, backs off on errors and stops cleanly',async()=>{
+  const {autoReader}=await import('./pilot.js')
+  for(const interval of [0,999,NaN,400000])assert.throws(()=>autoReader({run(){},interval}),/interval/)
+  const pending=[]
+  const timers={now:0,queue:[],setTimeout(fn,ms){const e={fn,at:this.now+ms,ms};this.queue.push(e);return e},
+    clearTimeout(e){this.queue=this.queue.filter(x=>x!==e)}}
+  const fire=async()=>{
+    assert.equal(timers.queue.length,1)
+    const [e]=timers.queue.splice(0)
+    timers.now=e.at
+    e.fn()
+    await new Promise(r=>setImmediate(r))
+    return e.ms
+  }
+  let active=0,peak=0,calls=0
+  const run=()=>new Promise(resolve=>{calls++;active++;peak=Math.max(peak,active);pending.push(v=>{active--;resolve(v)})})
+  const loop=autoReader({run,interval:5000,max:60000,timers})
+  loop.start()
+  assert.equal(await fire(),0)
+  assert.equal(loop.running,true)
+  loop.poke();loop.poke()
+  assert.equal(timers.queue.length,0)
+  assert.equal(calls,1)
+  const settle=async v=>{pending.shift()(v);await new Promise(r=>setImmediate(r))}
+  await settle('result')
+  assert.equal(await fire(),250)
+  await settle('idle')
+  assert.equal(await fire(),5000)
+  const waits=[]
+  for(let i=0;i<6;i++){await settle('error');waits.push(await fire())}
+  assert.deepEqual(waits,[10000,20000,40000,60000,60000,60000])
+  assert.equal(loop.failures,6)
+  await settle('idle')
+  assert.equal(loop.failures,0)
+  assert.equal(timers.queue[0].ms,5000)
+  await fire()
+  const stopped=loop.stop()
+  let done=false
+  stopped.then(()=>done=true)
+  await new Promise(r=>setImmediate(r))
+  assert.equal(done,false)
+  await settle('result')
+  await stopped
+  assert.equal(timers.queue.length,0)
+  loop.poke()
+  assert.equal(timers.queue.length,0)
+  assert.equal(peak,1)
+  // A throwing run counts as an error instead of stopping the loop.
+  const failing=autoReader({run(){throw Error('synthetic')},interval:5000,timers})
+  failing.start()
+  assert.equal(await fire(),0)
+  assert.equal(timers.queue[0].ms,10000)
+  await failing.stop()
+})
+
+
+
+// Desktop pilot sign-ins survive restarts (#96): hashed rows in the owner-only pilot database.
+async function persistFixture(t){
+  const {mkdtempSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const {request}=await import('node:http')
+  const root=mkdtempSync(tmpdir()+'/persist-')
+  const database=root+'/pilot.sqlite'
+  let time=5000000,app
+  const inbox=new Map()
+  const users=['owner','reviewer'].map(id=>({id,name:id,email:id+'@example.invalid',admin:id==='owner'}))
+  const stop=()=>app?.listening?new Promise(done=>{app.close(done);app.closeAllConnections()}):undefined
+  async function start(extra={}){
+    await stop()
+    app=kitchen({origin:phone,workerOrigin:loop,pilot:true,users,groups:[{id:'demo',name:'Test',members:['owner','reviewer']}],
+      database,captureDirectory:root+'/originals',now:()=>time,send:(email,code)=>inbox.set(email,code),persistSessions:1,...extra})
+    app.listen(0,'127.0.0.1')
+    await once(app,'listening')
+  }
+  t.after(async()=>{await stop();rmSync(root,{recursive:true,force:true})})
+  const call=(path,body,cookie='')=>new Promise((resolve,reject)=>{
+    const req=request({agent:false,hostname:'127.0.0.1',port:app.address().port,path,method:body===undefined?'GET':'POST',
+      headers:{Host:new URL(phone).host,Origin:phone,Cookie:cookie,'Content-Type':'application/json'}},res=>{
+      let data=''
+      res.on('data',c=>data+=c)
+      res.on('end',()=>resolve({status:res.statusCode,data,cookie:res.headers['set-cookie']?.[0]}))
+    })
+    req.on('error',reject)
+    req.end(body===undefined?undefined:JSON.stringify(body))
+  })
+  async function login(id){
+    const email=id+'@example.invalid'
+    await call('/pin',{email})
+    const pin=inbox.get(email)
+    const res=await call('/verify',{email,code:pin})
+    assert.equal(res.status,200)
+    const cookie=res.cookie.split(';')[0]
+    const boot=JSON.parse((await call('/',undefined,cookie)).data.match(/application\/json">(.+?)<\/script>/)[1])
+    return {cookie,guard:boot.guard,pin,boot,check:async()=>(await call('/check',{guard:boot.guard},cookie)).status,
+      post:(path,body={})=>call(path,{guard:boot.guard,...body},cookie)}
+  }
+  return {start,stop,call,login,database,tick:ms=>time+=ms}
+}
+
+test('desktop pilot sign-ins survive a restart, keep their 12-hour end, and store no cookie or PIN',async t=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {readFileSync,existsSync}=await import('node:fs')
+  const f=await persistFixture(t)
+  await f.start()
+  const owner=await f.login('owner'),reviewer=await f.login('reviewer')
+  await f.start()
+  assert.equal(await owner.check(),200,'owner still signed in after restart')
+  assert.equal(await reviewer.check(),200,'reviewer still signed in after restart')
+  await f.stop()
+  const db=new DatabaseSync(f.database,{readOnly:true})
+  const rows=db.prepare('SELECT * FROM pilot_sessions').all()
+  db.close()
+  assert.equal(rows.length,2)
+  const raw=c=>decodeURIComponent(c.cookie.split('=').slice(1).join('='))
+  const stored=JSON.stringify(rows)
+  for(const s of [owner,reviewer]){
+    assert.ok(!stored.includes(raw(s)),'no raw cookie')
+    assert.ok(!stored.includes(s.pin),'no PIN')
+  }
+  for(const file of [f.database,f.database+'-wal'])if(existsSync(file)){
+    const bytes=readFileSync(file,'latin1')
+    for(const s of [owner,reviewer])assert.ok(!bytes.includes(raw(s)),'no raw cookie on disk')
+  }
+  assert.ok(rows.every(r=>r.version===1&&r.until===5000000+12*60*60*1000&&/^[0-9a-f]{64}$/.test(r.key)))
+
+  // Removing a member and signing out both last across a restart.
+  await f.start()
+  assert.equal((await owner.post('/members/remove',{id:'reviewer'})).status,200)
+  assert.equal(await reviewer.check(),401)
+  await f.start()
+  assert.equal(await reviewer.check(),401,'removed member stays signed out')
+  assert.equal(await owner.check(),200)
+  assert.equal((await owner.post('/logout')).status,200)
+  await f.start()
+  assert.equal(await owner.check(),401,'logout stays logged out')
+
+  // The original end still applies after a restart.
+  const again=await f.login('owner')
+  f.tick(12*60*60*1000-1)
+  await f.start()
+  assert.equal(await again.check(),200)
+  f.tick(1)
+  await f.start()
+  assert.equal(await again.check(),401,'expired at the original 12-hour end')
+})
+
+test('bumping the pilot session version signs every phone out; without persistence a restart signs out',async t=>{
+  const f=await persistFixture(t)
+  await f.start()
+  const owner=await f.login('owner')
+  await f.start({persistSessions:2})
+  assert.equal(await owner.check(),401,'version bump invalidates')
+  await f.start({persistSessions:1})
+  assert.equal(await owner.check(),401,'old rows are deleted, not just ignored')
+  const next=await f.login('owner')
+  await f.start({persistSessions:undefined})
+  assert.equal(await next.check(),401,'production default: sessions are memory only')
+  const common={origin:phone,workerOrigin:loop,users:[{id:'a',name:'A',email:'a@example.invalid'}],groups:[{id:'g',name:'G',members:['a']}],database:':memory:',send(){}}
+  for(const bad of [0,-1,1.5,'1',null])assert.throws(()=>kitchen({...common,pilot:true,persistSessions:bad}),/Session version/)
+  assert.throws(()=>kitchen({...common,persistSessions:1}),/desktop pilot only/)
+})
+
+test('build label: boot carries the short SHA and PR or branch; bad labels are refused',async t=>{
+  const {buildLabel,pilotBase,sessionVersion}=await import('./pilot.js')
+  const sha='0123456789abcdef0123456789abcdef01234567'
+  assert.deepEqual(buildLabel(JSON.stringify({sha,pr:96})),{sha:'0123456',pr:96})
+  assert.deepEqual(buildLabel(JSON.stringify({sha,branch:'intake/38-loopback-pilot'})),{sha:'0123456',branch:'intake/38-loopback-pilot'})
+  assert.deepEqual(buildLabel(JSON.stringify({sha,pr:96,review:true})),{sha:'0123456',pr:96,review:true})
+  assert.equal(buildLabel(undefined),undefined)
+  assert.equal(buildLabel(''),undefined)
+  for(const bad of ['x','{}',JSON.stringify({sha:'abc'}),JSON.stringify({sha,pr:0}),JSON.stringify({sha,pr:'7'}),JSON.stringify({sha,pr:1,branch:'x'}),
+    JSON.stringify({sha,branch:'<b>'}),JSON.stringify({sha,branch:'a b'}),JSON.stringify({sha,extra:1}),JSON.stringify({sha,review:false}),JSON.stringify({sha,review:'yes'}),JSON.stringify({sha:sha.toUpperCase()})])
+    assert.throws(()=>buildLabel(bad),undefined,bad)
+  assert.equal(sessionVersion,1)
+  assert.equal(pilotBase({platform:'win32',env:{LOCALAPPDATA:'C:\\Users\\example\\AppData\\Local'}}),'C:\\Users\\example\\AppData\\Local')
+  assert.equal(pilotBase({platform:'linux',env:{},home:'/home/example'}),'/home/example/.local/share')
+
+  const f=await persistFixture(t)
+  await f.start({build:{sha:'0123456',pr:96}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',pr:96})
+  await f.start({build:{sha:'0123456',pr:96,review:true}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',pr:96,review:true})
+  await f.start({build:{sha:'0123456',branch:'intake/38-loopback-pilot'}})
+  assert.deepEqual((await f.login('owner')).boot.build,{sha:'0123456',branch:'intake/38-loopback-pilot'})
+  await f.start()
+  assert.equal((await f.login('owner')).boot.build,undefined)
+  const common={origin:phone,workerOrigin:loop,pilot:true,users:[{id:'a',name:'A',email:'a@example.invalid'}],groups:[{id:'g',name:'G',members:['a']}],database:':memory:',send(){}}
+  for(const build of [null,{},{sha:'xyz1234'},{sha:'0123456',pr:-1},{sha:'0123456',branch:'"><script>'},{sha:'0123456',review:1},{sha:'0123456789abcdef'}])
+    assert.throws(()=>kitchen({...common,build}),/build label/,JSON.stringify(build))
+})
+
+test('a finished reader job reports only timing, page count and engine names to the desktop status',async t=>{
+  const {readFileSync}=await import('node:fs')
+  const image=readFileSync(new URL('../worker/fixtures/clean_print.jpg',import.meta.url))
+  const recorded=JSON.parse(readFileSync(new URL('./fixtures/worker-result.json',import.meta.url)))
+  const summaries=[]
+  const {login,ok,worker,lease}=await jobFixture(t,{onJobResult:s=>summaries.push(s)})
+  const {api}=await login('one')
+  const path='/api/captures/'+ok(await api('POST','/api/captures',{})).id
+  const source=ok(await api('PUT',path+'/sources/front',image,'image/jpeg'))
+  ok(await api('PATCH',path,{version:1,pages:[{id:'p1',sourceId:source.id,side:'front'}],text:'manual'}))
+  ok(await api('POST',path+'/submit',{version:2}))
+  const job=ok(await lease())
+  assert.equal(summaries.length,0)
+  ok(await worker(job.id+'/result',{lease:job.lease,...recorded}))
+  assert.deepEqual(summaries,[{timingMs:225,pages:1,engines:[{name:'mock-region',failed:false}]}])
+  const text=JSON.stringify(summaries)
+  for(const e of recorded.evidence)if(e.raw)assert.ok(!text.includes(e.raw),'no recipe text')
+})
+
+test('a valid PIN is refused once that email exceeds the verify limit, and another email still signs in',async t=>{
+  assert.deepEqual(signInRate,{pinPerEmail:100,verifyPerEmail:100,globalPerRoute:1000,window:600000,maxEntries:512})
+  const {call,inbox,tick,app,host}=await fixture(t)
+  const email='one@example.invalid'
+  const verify=(address,code,headers)=>call('/verify',{email:address,code},'',host,'POST',headers)
+  await call('/pin',{email:'  One@Example.invalid'})
+  const wrong=inbox.get(email)==='123456'?'000000':'123456'
+  for(let i=0;i<signInRate.verifyPerEmail;i++){
+    const presented=i%2?email:' ONE@example.invalid '
+    assert.equal((await verify(presented,wrong,{'X-Forwarded-For':'203.0.113.'+(i%200)})).status,401)
+  }
+  // The per-email ceiling locks this address even after a new PIN. Five tries on a PIN still apply first.
+  tick(61000)
+  await call('/pin',{email})
+  const fresh=inbox.get(email)
+  assert.match(fresh,/^\d{6}$/)
+  assert.equal((await verify(email,fresh,{'X-Forwarded-For':'198.51.100.20'})).status,429)
+  for(let i=signInRate.verifyPerEmail+1;i<signInRate.globalPerRoute+5;i++)
+    assert.equal((await call('/verify',{email,code:fresh})).status,429)
+  await call('/pin',{email:'two@example.invalid'})
+  assert.equal((await call('/verify',{email:'two@example.invalid',code:inbox.get('two@example.invalid')})).status,200)
+  assert.equal((await call('/verify',{email,code:fresh})).status,429)
+  assert.equal(app.signInLimits.size,6)
+  for(const key of app.signInLimits.keys())assert.equal(key.includes('203.0.113')||key.includes('198.51.100'),false)
+})
+
+test('pin limit is per email, unknown addresses still get 202, and forwarded headers are not keys',async t=>{
+  const {call,inbox,app,host}=await fixture(t)
+  const email='one@example.invalid'
+  const open=await call('/pin',{email:'two@example.invalid'})
+  const anon=await call('/pin',{email:'  Nobody@Example.invalid '})
+  assert.equal(open.status,202)
+  assert.deepEqual(anon,open)
+  assert.equal(inbox.has('two@example.invalid'),true)
+  assert.equal(inbox.has('nobody@example.invalid'),false)
+  const posted=(address,headers)=>call('/pin',{email:address},'',host,'POST',headers)
+  for(let i=0;i<signInRate.pinPerEmail;i++){
+    const presented=i%2?email:' ONE@example.invalid '
+    assert.equal((await posted(presented,{'X-Forwarded-For':'203.0.113.'+(i%200)})).status,202)
+  }
+  const code=inbox.get(email)
+  assert.match(code,/^\d{6}$/)
+  assert.equal(inbox.size,2)
+  assert.equal((await posted(email,{'X-Forwarded-For':'198.51.100.8'})).status,429)
+  for(let i=signInRate.pinPerEmail+1;i<signInRate.globalPerRoute+5;i++)
+    assert.equal((await call('/pin',{email})).status,429)
+  assert.equal(inbox.get(email),code)
+  assert.equal((await call('/pin',{email:'two@example.invalid'})).status,202)
+  assert.deepEqual(await call('/pin',{email:'other@example.invalid'}),await call('/pin',{email:'three@example.invalid'}))
+  assert.equal(inbox.has('other@example.invalid'),false)
+  assert.equal(inbox.has('three@example.invalid'),true)
+  for(const key of app.signInLimits.keys())assert.equal(key.includes('203.0.113')||key.includes('198.51.100'),false)
+})
+
+test('rotating unknown emails stay inside the limit map until each route ceiling returns 429',async t=>{
+  const {call,inbox,app}=await fixture(t)
+  const member='one@example.invalid'
+  let pins=0
+  const pin=async email=>{
+    pins++
+    const res=await call('/pin',{email})
+    assert.ok(app.signInLimits.size<=signInRate.maxEntries)
+    return res
+  }
+  for(let i=0;i<signInRate.maxEntries+50;i++)assert.equal((await pin(`n${i}@example.invalid`)).status,202)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  assert.equal((await pin(member)).status,202)
+  assert.equal((await call('/verify',{email:member,code:inbox.get(member)})).status,200)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  while(pins<signInRate.globalPerRoute)assert.equal((await pin(`n${pins}@example.invalid`)).status,202)
+  assert.equal(pins,signInRate.globalPerRoute)
+  assert.equal((await pin('over@example.invalid')).status,429)
+  assert.equal((await pin('two@example.invalid')).status,429)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  let verifies=1
+  while(verifies<signInRate.globalPerRoute){
+    verifies++
+    const res=await call('/verify',{email:`v${verifies}@example.invalid`,code:'000000'})
+    assert.equal(res.status,401,'pin ceiling does not spend the verify ceiling')
+    assert.ok(app.signInLimits.size<=signInRate.maxEntries)
+  }
+  assert.equal(verifies,signInRate.globalPerRoute)
+  assert.equal((await call('/verify',{email:'v-over@example.invalid',code:'000000'})).status,429)
+  assert.equal((await call('/verify',{email:member,code:inbox.get(member)})).status,429)
+  assert.equal(app.signInLimits.size,signInRate.maxEntries)
+})
+
+test('a full attempt map evicts member and unknown keys alike, and leaves send cooldowns',async t=>{
+  const {call,inbox,tick,app}=await fixture(t)
+  const member='one@example.invalid'
+  const unknown='nobody@example.invalid'
+  async function post(path,email,code='000000'){
+    const res=await call(path,{email,code})
+    assert.ok(app.signInLimits.size<=signInRate.maxEntries)
+    return res.status
+  }
+  async function exhaust(path,email,open,code){
+    for(let i=0;i<signInRate.pinPerEmail;i++)assert.equal(await post(path,email,code),open)
+    assert.equal(await post(path,email,code),429)
+  }
+  async function fill(path,label){
+    const open=path==='/pin'?202:401
+    for(let i=0;i<signInRate.maxEntries;i++)assert.equal(await post(path,`fill-${label}-${i}@example.invalid`),open)
+    assert.equal(app.signInLimits.size,signInRate.maxEntries)
+  }
+  await exhaust('/pin',member,202)
+  const code=inbox.get(member)
+  assert.match(code,/^\d{6}$/)
+  assert.equal(inbox.size,1)
+  await exhaust('/pin',unknown,202)
+  assert.equal(inbox.has(unknown),false)
+  await fill('/pin','pin')
+  const memberPin=await post('/pin',member), unknownPin=await post('/pin',unknown)
+  assert.equal(memberPin,unknownPin)
+  assert.equal(memberPin,202)
+  assert.equal(inbox.get(member),code,'send cooldown survives the flood')
+  assert.equal(inbox.size,1)
+  const bad=code==='123456'?'000000':'123456'
+  await exhaust('/verify',member,401,bad)
+  await exhaust('/verify',unknown,401,bad)
+  await fill('/verify','verify')
+  const memberVerify=await post('/verify',member,bad), unknownVerify=await post('/verify',unknown,bad)
+  assert.equal(memberVerify,unknownVerify)
+  assert.equal(memberVerify,401)
+  for(const key of app.signInLimits.keys())assert.equal(key.startsWith('pin:')||key.startsWith('verify:')||key.startsWith('route:'),true)
+  tick(61000)
+  assert.equal(await post('/pin',member),202)
+  assert.notEqual(inbox.get(member),code)
 })

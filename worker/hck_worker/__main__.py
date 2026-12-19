@@ -40,9 +40,17 @@ def build_engines():
 
             page.append(PaddleEngine())
         elif n == "ollama":
-            from .engines.ollama_vision import OllamaVisionEngine
+            from .engines.ollama_vision import OllamaVisionEngine, vision_model_status
 
-            region.append(OllamaVisionEngine(os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct")))
+            model = os.environ.get("HCK_OLLAMA_MODEL", "qwen3-vl:2b-instruct")
+            status = vision_model_status(model)
+            if status == "ready":
+                region.append(OllamaVisionEngine(model))
+            else:
+                # Fall back to the other engines instead of failing the job (#92).
+                why = ("Ollama is not running on this PC" if status == "not_running"
+                       else f"the vision model {model} is not installed in Ollama")
+                print(f"Private reader skipped: {why}. Reading with the text reader only.", file=sys.stderr, flush=True)
         else:
             raise SystemExit(f"unknown engine {n!r}")
     return page, region
@@ -76,12 +84,22 @@ def main(argv=None) -> int:
     from .client import JobClient
     from .worker import Worker
 
-    url = os.environ.get("HCK_SERVER_URL")
+    # Surrounding whitespace (a trailing newline from an env file) is dropped; spaces or
+    # control characters inside the URL are refused by JobClient (#107 N1).
+    url = (os.environ.get("HCK_SERVER_URL") or "").strip()
     token = os.environ.get("HCK_WORKER_TOKEN", "")
     if not url:
         raise SystemExit("set HCK_SERVER_URL")
     page, region = build_engines()
-    w = Worker(JobClient(url, token), default_state_dir(), page, region)
+    from .client import ResolveError, ServerAddressRefused
+
+    try:
+        client = JobClient(url, token)
+    except (ResolveError, ServerAddressRefused, ValueError) as exc:
+        # One clear line instead of a traceback when the server cannot be used (#79 F5).
+        print(f"Cannot start the worker: {exc}", file=sys.stderr)
+        return 2
+    w = Worker(client, default_state_dir(), page, region)
     if args.command == "once":
         print(w.run_once())
     else:

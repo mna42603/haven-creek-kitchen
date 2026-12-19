@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
@@ -16,6 +17,8 @@ from .evidence import Evidence
 from .fusion import Candidate, fuse
 from .storage import DerivedStore
 
+log = logging.getLogger(__name__)
+
 
 @dataclass
 class PageResult:
@@ -25,6 +28,7 @@ class PageResult:
     evidence: list[Evidence]
     quality: Optional[dict] = None
     timings_ms: dict = field(default_factory=dict)
+    failed_engines: list = field(default_factory=list)
 
     def summary(self) -> dict:
         out = {"pageId": self.pageId, "status": self.status}
@@ -97,6 +101,7 @@ def process_image(
     region_engines: Sequence = (),
     derived: Optional[DerivedStore] = None,
     preprocess: bool = True,
+    on_progress=None,
 ) -> PageResult:
     timings = {}
     t0 = time.perf_counter()
@@ -105,7 +110,14 @@ def process_image(
     flat = pp.remove_shadow(gray) if preprocess else gray
     ink = pp.binarize(flat)
     skew = pp.estimate_skew(ink) if preprocess else 0.0
-    quality = pp.measure_quality(gray, skew)
+    quality = pp.measure_quality(gray, skew)  # at the captured resolution, before any downscale
+    if max(work.shape[:2]) > pp.OCR_LONG_EDGE:
+        # Large phone photos: shrink before shadow removal, segmentation and OCR (#92).
+        work, t = pp.downscale_for_ocr(work, t)
+        gray = pp.to_gray(work)
+        flat = pp.remove_shadow(gray) if preprocess else gray
+        ink = pp.binarize(flat)
+        skew = pp.estimate_skew(ink) if preprocess else 0.0
     flat_d, t2 = pp.deskew(flat, skew, t) if preprocess else (flat, t)
     ink_d = pp.binarize(flat_d)
     regions = pp.segment_lines(ink_d)
@@ -139,13 +151,30 @@ def process_image(
             text, conf = _merge_reads(buckets[i] if i < len(buckets) else [])
             candidates[i].append(Candidate(label(eng), text, conf, False))
 
+    failed_engines: list = []
     for eng in region_engines:
         t1 = time.perf_counter()
+        failed = False
         for i, (x, y, w, h) in enumerate(regions):
+            if failed:
+                # The engine stopped answering on this page: no reading, not a failed job (#92).
+                candidates[i].append(Candidate(label(eng), None, None, False))
+                continue
             crop_img = engine_rgb[y : y + h, x : x + w]
-            r = eng.read_region(np.ascontiguousarray(crop_img))
+            try:
+                r = eng.read_region(np.ascontiguousarray(crop_img))
+            except Exception as exc:  # e.g. Ollama stopped or the model failed to load
+                failed = True
+                log.warning("region engine %s failed (%s); its remaining lines get no reading",
+                            label(eng), type(exc).__name__)
+                candidates[i].append(Candidate(label(eng), None, None, False))
+                continue
             candidates[i].append(Candidate(label(eng), r.text, r.confidence, r.illegible))
+            if on_progress is not None:
+                on_progress()  # lets the worker extend its lease during a long read (#92)
         timings[label(eng)] = round((time.perf_counter() - t1) * 1000, 1)
+        if failed:
+            failed_engines.append(getattr(eng, "name", label(eng)))
 
     evidence: list[Evidence] = []
     abstained = 0
@@ -175,7 +204,7 @@ def process_image(
     if not regions:
         status, reasons = "retake", reasons + ["no_text_found"]
     timings["total"] = round((time.perf_counter() - t0) * 1000, 1)
-    return PageResult(page_id, status, reasons, evidence, quality.__dict__, timings)
+    return PageResult(page_id, status, reasons, evidence, quality.__dict__, timings, failed_engines)
 
 
 def process_native_pdf_page(native_page, page_id: str) -> PageResult:

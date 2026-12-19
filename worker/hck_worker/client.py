@@ -10,6 +10,7 @@ environment and is never logged, journaled or included in errors.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import logging
@@ -19,7 +20,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Optional
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlsplit
 
 from .netguard import is_loopback_host, loopback_only, normalize_ip
 
@@ -57,10 +58,60 @@ def allow_public_server(environ=None) -> bool:
     return env.get("HCK_ALLOW_PUBLIC_SERVER", "").strip() == "1"
 
 
+_NOT_LOCAL_NETWORKS = (ipaddress.ip_network("64:ff9b:1::/48"), ipaddress.ip_network("240.0.0.0/4"))
+
+
 def is_local_address(ip: str) -> bool:
-    """Loopback, private (RFC 1918, ULA) or link-local. Documentation ranges count as private."""
+    """Loopback, private (RFC 1918, ULA) or link-local. Documentation ranges count as private.
+
+    Unspecified addresses (0.0.0.0, ::) and IPv6 transition addresses that embed an
+    IPv4 address (6to4 2002::/16, Teredo 2001::/32) are not local, even though
+    ipaddress reports them as private (#79 F4). The same goes for the NAT64 local-use
+    range 64:ff9b:1::/48, which can embed a public IPv4 address, and the reserved
+    240.0.0.0/4 range (including 255.255.255.255), which is not a usable local network (#107 N3).
+    A server at one of these addresses needs HCK_ALLOW_PUBLIC_SERVER=1.
+    """
     addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    if addr.is_unspecified:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and (addr.sixtofour is not None or addr.teredo is not None):
+        return False
+    if any(addr in net for net in _NOT_LOCAL_NETWORKS):
+        return False
     return addr.is_loopback or addr.is_private or addr.is_link_local
+
+
+def _bracket(ip: str) -> str:
+    """Host text for a URL: IPv6 literals are bracketed and a scope "%%" is written "%25"."""
+    return "[" + ip.replace("%", "%25") + "]" if ":" in ip else ip
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connect to the pinned IP but send SNI and verify the certificate for the configured name (#79 F1)."""
+
+    def __init__(self, host, *args, tls_server_name: str = "", **kwargs):
+        super().__init__(host, *args, **kwargs)
+        self._tls_server_name = tls_server_name or host
+
+    def connect(self):
+        http.client.HTTPConnection.connect(self)
+        server_hostname = self._tls_server_name
+        if self._tunnel_host:
+            self._tunnel()
+            server_hostname = self._tunnel_host
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, tls_server_name: str):
+        super().__init__()
+        self._tls_server_name = tls_server_name
+
+    def https_open(self, req):
+        def factory(host, **kwargs):
+            return _PinnedHTTPSConnection(host, tls_server_name=self._tls_server_name,
+                                          context=self._context, **kwargs)
+        return self.do_open(factory, req)
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -95,21 +146,40 @@ class Response:
 
 class JobClient:
     def __init__(self, base_url: str, token: str, timeout: float = 60.0, max_source_bytes: int = 12 * 1024 * 1024, max_result_bytes: int = 3 * 1024 * 1024):
-        p = urlparse(base_url)
-        if not p.hostname:
+        # Fragments, whitespace and control characters are refused, not normalized: urlsplit
+        # silently drops tabs and newlines, and a "#fragment" would replace the job path (#107 N1).
+        if any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in base_url):
+            raise ValueError("no spaces, tabs, newlines or control characters in the server URL")
+        p = urlsplit(base_url)
+        if "#" in base_url:
+            raise ValueError("no fragment (#) in the server URL")
+        # RFC 6874 writes a link-local zone as %25 in a URL, e.g. [fe80::1%25eth0] (#79 F3).
+        url_host = p.hostname.replace("%25", "%") if p.hostname else p.hostname
+        if not url_host:
             raise ValueError("server URL needs a host")
-        if p.scheme != "https" and not (p.scheme == "http" and is_loopback_host(p.hostname)):
+        if p.scheme != "https" and not (p.scheme == "http" and is_loopback_host(url_host)):
             raise ValueError("server URL must be https (plain http only for loopback mocks)")
-        if p.username or p.password or p.query:
+        if p.username or p.password or p.query or "?" in base_url:
             raise ValueError("no credentials or query strings in the server URL")
         if not token:
             raise ValueError("worker token missing (set HCK_WORKER_TOKEN)")
         self.base = base_url.rstrip("/")
-        self.host = p.hostname
+        self._base_path = p.path.rstrip("/")
+        self.host = url_host
+        self.scheme = p.scheme
         self.port = p.port or (443 if p.scheme == "https" else 80)
         # Pin the server's addresses once at startup (#41). Loopback hosts stay
         # covered by the loopback rule; named hosts are allowed only at these IPs.
         self.pinned_ips = frozenset() if is_loopback_host(self.host) else resolve_host(self.host.rstrip("."), self.port)
+        # Named (and IP-literal non-loopback) servers are contacted at a pinned IP directly,
+        # so a request never resolves DNS again and cannot hang outside the socket timeout (#79 F1).
+        self._pinned_targets = sorted(self.pinned_ips)
+        self._host_header = None
+        handlers = []
+        if self._pinned_targets:
+            self._host_header = self._authority(self.host)
+            handlers.append(_PinnedHTTPSHandler(self.host.strip("[]")))
+
         # Pinned (ip, port) pairs: only the configured server port is allowed (#58 N3).
         self.pinned_endpoints = frozenset((ip, self.port) for ip in self.pinned_ips)
         if self.pinned_ips:
@@ -125,14 +195,43 @@ class JobClient:
         self.max_source_bytes = max_source_bytes
         self.max_result_bytes = max_result_bytes
         # No proxies: the worker talks directly to the configured server only.
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects(), *handlers)
 
     def __repr__(self) -> str:
         return f"JobClient({self.base!r}, token=<redacted>)"
 
+    def _authority(self, host: str) -> str:
+        default = 443 if self.scheme == "https" else 80
+        text = _bracket(host)
+        return text if self.port == default else f"{text}:{self.port}"
+
+    def _targets(self, path: str) -> list:
+        """URLs to try: the configured URL, or one URL per pinned IP with the name kept in Host."""
+        if not self._pinned_targets:
+            return [self.base + path]
+        # Built from parsed parts (scheme, pinned IP, port, base path), never by slicing the URL text (#107 N1).
+        return [self.scheme + "://" + self._authority(ip) + self._base_path + path for ip in self._pinned_targets]
+
     def _request(self, method: str, path: str, body: Optional[dict] = None, headers: Optional[dict] = None, limit: Optional[int] = None) -> Response:
+        targets = self._targets(path)
+        for i, url in enumerate(targets):
+            try:
+                return self._request_url(method, url, body, headers, limit)
+            except (urllib.error.URLError, OSError) as exc:
+                # Any failure without an HTTP answer moves to the next pinned address:
+                # a refused or failed connection, a TLS or certificate failure, a timeout,
+                # or a network-guard block. Every attempt still goes only to a pinned IP,
+                # never to the hostname. An HTTP answer (including a refused redirect or a
+                # rejected token) is returned or raised at once (#107 N4).
+                if isinstance(exc, urllib.error.HTTPError) or i == len(targets) - 1:
+                    raise
+        raise AssertionError("unreachable")
+
+    def _request_url(self, method: str, url: str, body: Optional[dict], headers: Optional[dict], limit: Optional[int]) -> Response:
         data = json.dumps(body, separators=(",", ":")).encode() if body is not None else None
-        req = urllib.request.Request(self.base + path, data=data, method=method)
+        req = urllib.request.Request(url, data=data, method=method)
+        if self._host_header:
+            req.add_header("Host", self._host_header)
         req.add_header("Authorization", f"Bearer {self._token}")
         req.add_header("User-Agent", "hck-worker")
         if data is not None:

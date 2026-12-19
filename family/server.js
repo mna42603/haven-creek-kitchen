@@ -15,6 +15,10 @@ const read = path => readFileSync(new URL('../'+path, import.meta.url))
 const hash = s => createHash('sha256').update(s).digest('hex')
 const token = () => randomBytes(32).toString('hex')
 const minute = 60000
+// Per email, not per client. 100 is above a full burst of PIN tries (5 sends × 5
+// tries); the 5 tries on the PIN remain the guessing cap. 1000/10min is a flood
+// backstop for each route. maxEntries caps pin/verify keys; send cooldowns are separate.
+export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:1000,window:10*minute,maxEntries:512}
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
@@ -29,11 +33,16 @@ function validPlan(data){
     /^\d{4}-\d{2}-\d{2}$/.test(key)&&week(w)
   )&&typeof data.pantry==='string'
 }
+const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult}) {
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
+  // workerOrigin (desktop pilot only): the browser uses the HTTPS origin above through a
+  // local TLS proxy, while the worker reaches the same process over loopback. Only the
+  // token-authenticated /internal/jobs/ routes accept this Host, and never via a proxy.
+  if(workerOrigin!==undefined && (!secure || !/^http:\/\/127\.0\.0\.1:\d+$/.test(workerOrigin))) throw Error('Worker origin must be loopback HTTP beside an HTTPS origin')
   const byId = new Map(users.map(u=>[u.id,u]))
   const byMail = new Map(users.map(u=>[u.email.trim().toLowerCase(),u]))
   const households=new Map()
@@ -53,7 +62,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const db = new DatabaseSync(database)
   db.exec('CREATE TABLE IF NOT EXISTS plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT); CREATE TABLE IF NOT EXISTS credits(recipe TEXT PRIMARY KEY, person TEXT); CREATE TABLE IF NOT EXISTS drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT)')
   const sql = q=>db.prepare(q)
-  const pins=new Map(), sessions=new Map(), limits=new Map()
+  const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map()
   // Settings seed the initial roster. Membership changes live in SQLite.
   db.exec(`CREATE TABLE IF NOT EXISTS members(
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -84,7 +93,26 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
   }
   refresh()
-  const captures=captureDirectory && captureStore(db,captureDirectory,now)
+  // Desktop pilot only (persistSessions: a version number): keep sign-ins across restarts.
+  // Rows hold the SHA-256 of the cookie, never the cookie or a PIN, and keep their original
+  // 12-hour end. A different version, an expired row or an inactive member is dropped.
+  const persist=Number.isSafeInteger(persistSessions)&&persistSessions>0
+  if(persistSessions!==undefined&&!persist)throw Error('Session version must be a positive integer')
+  if(persist&&!pilot)throw Error('Persisted sessions are for the desktop pilot only')
+  if(persist){
+    db.exec('CREATE TABLE IF NOT EXISTS pilot_sessions(key TEXT PRIMARY KEY, user TEXT NOT NULL, guard TEXT NOT NULL, until INTEGER NOT NULL, version INTEGER NOT NULL)')
+    sql('DELETE FROM pilot_sessions WHERE version<>? OR until<=?').run(persistSessions,now())
+    for(const row of sql('SELECT * FROM pilot_sessions').all()){
+      if(byId.has(row.user)&&households.has(row.user))sessions.set(row.key,{user:byId.get(row.user),guard:row.guard,until:row.until})
+      else sql('DELETE FROM pilot_sessions WHERE key=?').run(row.key)
+    }
+  }
+  const saved=(key,s)=>{if(persist)sql('INSERT OR REPLACE INTO pilot_sessions VALUES(?,?,?,?,?)').run(key,s.user.id,s.guard,s.until,persistSessions)}
+  const dropped=key=>{if(persist)sql('DELETE FROM pilot_sessions WHERE key=?').run(key)}
+  // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
+  if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
+    (build.branch===undefined||typeof build.branch==='string'&&/^[\w./-]{1,100}$/.test(build.branch))&&(build.review===undefined||build.review===true)))throw Error('Check the build label')
+  const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult)
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
   const publications=reviews && publicationFactory && publicationFactory(db,now,reviews)
@@ -97,7 +125,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(!target||target.owner||byId.get(target.id).admin)return reply(403)
       sql('UPDATE members SET active=0 WHERE id=?').run(target.id)
       pins.delete(target.email)
-      for(const [key,s] of sessions)if(s.user.id===target.id)sessions.delete(key)
+      for(const [key,s] of sessions)if(s.user.id===target.id){sessions.delete(key);dropped(key)}
       refresh()
     }else if(create||path==='/members/add'){
       const clean=x=>typeof x==='string'&&x.length<=80?x.trim():''
@@ -115,10 +143,28 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     return reply(200,{members:list()})
   }
   const cookie=secure?'__Host-kitchen':'kitchen'
-  function limit(key,max,duration){
+  // Buckets are the normalized email, never the client address or a forwarded header.
+  // pin: and verify: share `limits` with the two route keys. At the cap the oldest
+  // pin: or verify: key is dropped, member or not, so a full map cannot show who is
+  // on the roster. Route keys are never dropped. send: and hour: live in sendLimits,
+  // one pair per member who asks for a PIN, and a flood cannot clear them. A
+  // per-email rejection does not add to the route count.
+  function evictAttempt(){
+    for(const key of limits.keys()) if(key.startsWith('pin:')||key.startsWith('verify:')){limits.delete(key);return true}
+    return false
+  }
+  function charge(key,max,duration){
     let entry=limits.get(key)
-    if(!entry) limits.set(key,entry={until:now()+duration,count:0})
-    return ++entry.count>max
+    if(!entry){
+      if(limits.size>=signInRate.maxEntries&&!evictAttempt())return 'full'
+      limits.set(key,entry={until:now()+duration,count:0})
+    }
+    return ++entry.count>max?'over':'ok'
+  }
+  function chargeSend(key,max,duration){
+    let entry=sendLimits.get(key)
+    if(!entry) sendLimits.set(key,entry={until:now()+duration,count:0})
+    return ++entry.count>max?'over':'ok'
   }
   function drafts(){
     return sql('SELECT * FROM drafts').all().map(row=>{
@@ -146,12 +192,19 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }
       return reply(status)
     }
-    if(req.headers.host!==new URL(origin).host)return worker?rejectWorker(403):reply(403)
+    if(req.headers.host!==new URL(worker && workerOrigin || origin).host)return worker?rejectWorker(403):reply(403)
+    // Tailscale Serve always sets X-Forwarded-Host, and Tailscale-Funnel-Request on a public
+    // Funnel request. These headers are only ever reasons to refuse, never trusted as identity.
+    // Desktop pilot (pilot:true, both modes): never serve Funnel. Without a phone origin no proxy
+    // is expected at all, so any forwarded request is refused on every route: a proxied request
+    // with an empty Host arrives as Host 127.0.0.1:43810 (#86 review). With a phone origin only
+    // the worker routes refuse them. Production start.js sets neither option.
+    if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?rejectWorker(403):reply(403)
     if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
-    for(const map of [limits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()) map.delete(k)
+    for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){map.delete(k);if(map===sessions)dropped(k)}
     let b={}
     if(capture || worker || revision){
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
@@ -195,9 +248,13 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(post && ['/pin','/verify'].includes(path)){
       const email=typeof b.email==='string'?b.email.trim().toLowerCase().slice(0,256):''
       const person=byMail.get(email)
-      if(limit(path,100,10*minute))return reply(429)
+      const known=!!person
       if(path==='/pin'){
-        const allowed=!limit('send:'+email,1,minute)&&!limit('hour:'+email,5,60*minute)
+        const pinLimit=charge('pin:'+email,signInRate.pinPerEmail,signInRate.window)
+        if(pinLimit==='over')return reply(429)
+        if(charge('route:/pin',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
+        if(pinLimit==='full')return reply(202)
+        const allowed=known&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'
         reply(202)
         if(allowed && person){
           const code=String(randomInt(1000000)).padStart(6,'0')
@@ -210,13 +267,18 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         }
         return
       }
+      const verifyLimit=charge('verify:'+email,signInRate.verifyPerEmail,signInRate.window)
+      if(verifyLimit==='over')return reply(429)
+      if(charge('route:/verify',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
       const pin=pins.get(email)
       if(!person || !pin)return reply(401)
       if(++pin.tries>=5)pins.delete(email)
       if(typeof b.code!=='string'||!/^\d{6}$/.test(b.code)||!timingSafeEqual(Buffer.from(pin.code),Buffer.from(b.code)))return reply(401)
       pins.delete(email)
       const raw=token()
-      sessions.set(hash(raw),{user:person,guard:token(),until:now()+12*60*minute})
+      const fresh={user:person,guard:token(),until:now()+12*60*minute}
+      sessions.set(hash(raw),fresh)
+      saved(hash(raw),fresh)
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
       return reply(200)
     }
@@ -234,6 +296,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(['/members','/members/add','/members/remove','/households'].includes(path))return manage(path,user,space,b,reply)
       if(path==='/logout'){
         sessions.delete(key)
+        dropped(key)
         res.setHeader('Set-Cookie',cookie+'=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
         return reply(200)
       }
@@ -275,7 +338,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(captures && path==='/family/captures/client.js')return reply(200,read('family/captures/client.js'),types['.js'])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name}))}
+      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       const captureScript=captures && path==='/scan.html'?'<script src="/family/captures/client.js"></script>':''
@@ -293,5 +356,6 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     handle(req,res).catch(err=>{if(!res.headersSent)res.writeHead(err.code==='ENOENT'?404:500);res.end()})
   })
   server.on('close',()=>db.close())
+  Object.defineProperty(server,'signInLimits',{value:limits})
   return server
 }

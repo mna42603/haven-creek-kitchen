@@ -2,12 +2,50 @@ window.FamilyKitchen=(()=>{
   const user=JSON.parse(document.getElementById('family-data').textContent)
   const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''})
   const status=el('span')
+  // Desktop pilot: show which build this phone is on (#96). textContent only, no inline styles.
+  function showBuild(){
+    const b=user.build
+    if(!b||typeof b.sha!=='string')return
+    const text=(b.review?'Review build (unreviewed) ':'Build ')+b.sha+(b.pr?' · PR #'+b.pr:b.branch?' · '+b.branch:'')
+    for(const host of document.querySelectorAll('.nav-more-panel, footer')){
+      const tag=el('small',text)
+      tag.className=b.review?'build-tag review-build':'build-tag'
+      tag.dataset.build=b.sha
+      host.append(tag)
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',showBuild,{once:true})
+  else showBuild()
   let rev=user.rev,last=JSON.stringify(user.initial),pending,running,failed=false
-  function leave(){
+  const key=k=>k+'-'+user.id
+  let signedOut=false
+  // Logout may start on any family page, including one without recipe-sources.js.
+  function clearWorkingCopy(){
+    return new Promise((resolve,reject)=>{
+      const open=indexedDB.open(key('hcf-originals-v1'),1)
+      open.onupgradeneeded=()=>open.result.createObjectStore('sources')
+      open.onerror=open.onblocked=()=>reject(Error('Cannot open local draft'))
+      open.onsuccess=()=>{
+        const db=open.result
+        try{
+          const tx=db.transaction('sources','readwrite')
+          tx.oncomplete=()=>resolve()
+          tx.onabort=()=>reject(tx.error)
+          tx.objectStore('sources').delete('capture-in-progress')
+        }catch(err){reject(err)}finally{db.close()}
+      }
+    })
+  }
+  async function leave(){
+    if(signedOut)return
+    signedOut=true
     failed=false
     pending=null
     running=null
     document.documentElement.replaceChildren()
+    try{await clearWorkingCopy()}catch{
+      alert('Signed out. Could not erase the local draft. Clear site data before sharing this device.')
+    }
     location.replace('/')
   }
   async function post(path,body={}){
@@ -50,7 +88,7 @@ window.FamilyKitchen=(()=>{
   addEventListener('beforeunload',e=>{if(running||failed){e.preventDefault();e.returnValue=true}})
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('kitchen-session'):null
   if(channel)channel.onmessage=leave
-  addEventListener('pageshow',e=>{if(e.persisted)leave()})
+  addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   const check=()=>post('/check').catch(()=>{})
   setInterval(check,60000)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})
@@ -207,5 +245,5 @@ window.FamilyKitchen=(()=>{
     const contributor=document.getElementById('contributor')
     if(contributor){contributor.value=user.name;contributor.readOnly=true}
   })
-  return {...user,save,library,credit,contribute,key:k=>k+'-'+user.id}
+  return {...user,save,library,credit,contribute,key,leave,get signedOut(){return signedOut}}
 })()

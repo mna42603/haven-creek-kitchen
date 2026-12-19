@@ -147,15 +147,42 @@ class Worker:
 
     def _engines(self) -> list[dict]:
         seen = {}
+        failed = getattr(self, "_failed_engines", set())
         for e in self.page_engines + self.region_engines:
             seen[e.name] = {"name": e.name, "version": e.version}
+            if e.name in failed:
+                # Stopped answering during this job, so it did not read every line (#94 P3).
+                seen[e.name]["failed"] = True
         return list(seen.values())
+
+    def _keep_lease(self, job: dict):
+        """Extend the lease at most every 60 s while a page is read (#92). Best effort."""
+        beat = getattr(self.client, "heartbeat", None)
+        if beat is None or not job.get("lease"):
+            return lambda: None
+        state = {"last": time.monotonic()}
+
+        def progress():
+            now = time.monotonic()
+            if now - state["last"] < 60:
+                return
+            state["last"] = now
+            try:
+                expires = beat(job["id"], job["lease"])
+            except (ClientError, OSError) as exc:
+                log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
+                return
+            if expires:
+                job["expires"] = int(expires)
+
+        return progress
 
     def _recognize(self, job: dict, workdir: Path) -> tuple[list, list]:
         originals = OriginalStore(workdir / "originals")
         derived = DerivedStore(workdir / "derived", originals)
         cache: dict[str, bytes] = {}
         evidence, pages = [], []
+        self._failed_engines = set()
         for page in job["pages"]:
             if not valid_page_id(page.get("id")):
                 # Page ids become derived file names; reject anything outside [A-Za-z0-9_-] (#44).
@@ -182,13 +209,16 @@ class Worker:
                 else:
                     rgb = native_pdf.rasterize(data, idx)
                     result = process_image(rgb, page["id"], page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)),
-                                           self.page_engines, self.region_engines, derived)
+                                           self.page_engines, self.region_engines, derived,
+                                       on_progress=self._keep_lease(job))
             else:
                 rgb = decode_image(data)
                 result = process_image(rgb, page["id"], page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)),
-                                       self.page_engines, self.region_engines, derived)
+                                       self.page_engines, self.region_engines, derived,
+                                       on_progress=self._keep_lease(job))
             evidence.extend(e.to_dict() for e in result.evidence)
             pages.append(result.summary())
+            self._failed_engines.update(result.failed_engines)
             if "after_page" in self.hooks:
                 self.hooks["after_page"](job, page)
         return evidence, pages

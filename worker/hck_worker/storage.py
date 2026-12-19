@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import logging
 import os
@@ -144,6 +145,95 @@ def _is_link_or_junction(path) -> bool:
     return bool(getattr(st, "st_file_attributes", 0) & reparse) and stat.S_ISDIR(st.st_mode)
 
 
+def _chmod_add_write(path) -> None:
+    """Add the write bit on path itself, never on a symlink or junction target.
+
+    The link check and the later chmod are not one operation (#62 N1). On Linux,
+    os.chmod follows the final component. follow_symlinks=False uses
+    fchmodat(AT_SYMLINK_NOFOLLOW): a regular file is updated, including a file
+    this process cannot open for reading, and a symlink raises NotImplementedError
+    without changing its target. The O_NOFOLLOW fallback covers a platform where
+    that flag is missing, and it fails with ELOOP when the final component is a
+    symlink. On Windows, os.chmod follows NTFS junctions (Python 3.12), so the
+    read-only bit is cleared on a handle opened with FILE_FLAG_OPEN_REPARSE_POINT.
+    """
+    if os.name == "nt":
+        _windows_chmod_add_write(path)
+        return
+    mode = os.lstat(path).st_mode | stat.S_IWRITE
+    try:
+        os.chmod(path, mode, follow_symlinks=False)
+        return
+    except NotImplementedError:
+        if not hasattr(os, "fchmod") or not hasattr(os, "O_NOFOLLOW"):
+            raise OSError(errno.ELOOP, "refusing to chmod through a symlink", os.fspath(path)) from None
+    flags = os.O_RDONLY | os.O_NOFOLLOW
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    fd = os.open(path, flags)
+    try:
+        os.fchmod(fd, os.fstat(fd).st_mode | stat.S_IWRITE)
+    finally:
+        os.close(fd)
+
+
+def _windows_chmod_add_write(path) -> None:
+    """Clear the read-only attribute on path without following a reparse point."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle_type = wintypes.HANDLE
+    create_file = ctypes.WINFUNCTYPE(
+        handle_type, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, handle_type,
+    )(("CreateFileW", kernel32))
+    get_info = ctypes.WINFUNCTYPE(
+        wintypes.BOOL, handle_type, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    )(("GetFileInformationByHandleEx", kernel32))
+    set_info = ctypes.WINFUNCTYPE(
+        wintypes.BOOL, handle_type, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    )(("SetFileInformationByHandle", kernel32))
+    close_handle = ctypes.WINFUNCTYPE(wintypes.BOOL, handle_type)(("CloseHandle", kernel32))
+    get_last_error = ctypes.WINFUNCTYPE(wintypes.DWORD)(("GetLastError", kernel32))
+
+    class FILE_BASIC_INFO(ctypes.Structure):
+        _fields_ = [
+            ("CreationTime", ctypes.c_longlong),
+            ("LastAccessTime", ctypes.c_longlong),
+            ("LastWriteTime", ctypes.c_longlong),
+            ("ChangeTime", ctypes.c_longlong),
+            ("FileAttributes", wintypes.DWORD),
+        ]
+
+    # Bits SetFileAttributes cannot set. Writing them back makes the call fail.
+    not_settable = 0x10 | 0x40 | 0x200 | 0x400 | 0x800 | 0x4000 | 0x8000
+    readonly = 0x1
+    normal = 0x80
+    invalid = handle_type(-1).value
+    share = 0x1 | 0x2 | 0x4  # read, write, delete
+    flags = 0x02000000 | 0x00200000  # backup semantics, open reparse point
+    handle = create_file(os.fsdecode(path), 0x0080 | 0x0100, share, None, 3, flags, None)
+    if handle is None or handle == invalid:
+        raise ctypes.WinError(get_last_error())
+    try:
+        info = FILE_BASIC_INFO()
+        if not get_info(handle, 0, ctypes.byref(info), ctypes.sizeof(info)):
+            err = get_last_error()
+            raise ctypes.WinError(err)
+        attrs = info.FileAttributes & ~readonly & ~not_settable
+        info.CreationTime = 0
+        info.LastAccessTime = 0
+        info.LastWriteTime = 0
+        info.ChangeTime = 0
+        info.FileAttributes = attrs or normal
+        if not set_info(handle, 0, ctypes.byref(info), ctypes.sizeof(info)):
+            err = get_last_error()
+            raise ctypes.WinError(err)
+    finally:
+        close_handle(handle)
+
+
 def _clear_readonly_and_retry(func, path, exc) -> None:
     """rmtree callback: Windows refuses to delete read-only files; clear the bit and retry."""
     if not isinstance(exc, PermissionError):
@@ -152,8 +242,9 @@ def _clear_readonly_and_retry(func, path, exc) -> None:
         # Never chmod through a symlink or junction: os.chmod follows it and could
         # change a file or directory outside the temp tree (#56, #62 N2).
         raise exc
-    # Add only the write bit; keep the rest of the mode.
-    os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
+    # Add only the write bit; keep the rest of the mode. Do not follow a link that
+    # replaced this name after the check above (#62 N1).
+    _chmod_add_write(path)
     func(path)
 
 
@@ -163,7 +254,7 @@ def _remove_file(path) -> None:
     except PermissionError:
         if _is_link_or_junction(path):
             raise
-        os.chmod(path, os.lstat(path).st_mode | stat.S_IWRITE)
+        _chmod_add_write(path)
         os.unlink(path)
 
 

@@ -1,4 +1,4 @@
-"""Regression tests for #62 N2: cleanup must never chmod or delete through a Windows junction."""
+"""Regression tests for #62: junction cleanup, the chmod race, and _remove_file."""
 import os
 import stat
 import subprocess
@@ -9,6 +9,16 @@ import pytest
 import hck_worker.storage as storage
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="NTFS junctions exist only on Windows")
+
+
+def _symlink_or_skip(target, link, target_is_directory=False):
+    """Create a symlink. In CI a missing privilege fails the test (#62 N4)."""
+    try:
+        os.symlink(target, link, target_is_directory=target_is_directory)
+    except (OSError, NotImplementedError) as exc:
+        if os.environ.get("CI"):
+            pytest.fail(f"symlinks cannot be created in CI ({type(exc).__name__})")
+        pytest.skip(f"symlinks cannot be created here ({type(exc).__name__})")
 
 
 def _make_junction(link, target):
@@ -50,10 +60,7 @@ def test_junction_check_falls_back_safely_without_isjunction(tmp_path, monkeypat
     monkeypatch.delattr(os.path, "isjunction", raising=False)
     assert storage._is_link_or_junction(d) is False
     link = tmp_path / "link"
-    try:
-        os.symlink(d, link, target_is_directory=True)
-    except (OSError, NotImplementedError):
-        pytest.skip("symlinks cannot be created here")
+    _symlink_or_skip(d, link, target_is_directory=True)
     assert storage._is_link_or_junction(link) is True
 
 
@@ -166,6 +173,108 @@ def test_windows_directory_reparse_point_is_treated_as_a_link(tmp_path, monkeypa
 
     monkeypatch.setattr(os, "lstat", lambda p, *a, **kw: FakeStat(real_lstat(p)) if os.fspath(p) == str(d) else real_lstat(p))
     assert storage._is_link_or_junction(d) is True
+
+
+def _readonly_outside_file(tmp_path):
+    outside = tmp_path / "outside-readonly.txt"
+    outside.write_bytes(b"synthetic outside file")
+    outside.chmod(stat.S_IRUSR | stat.S_IRGRP)
+    return outside, stat.S_IMODE(os.lstat(outside).st_mode)
+
+
+def test_remove_file_reraise_on_symlink_to_readonly_outside_file(tmp_path, monkeypatch):
+    """#62 N3: a symlink to a read-only outside file is not chmod'd; the error is re-raised."""
+    outside, before = _readonly_outside_file(tmp_path)
+    link = tmp_path / "link-to-outside"
+    _symlink_or_skip(outside, link)
+
+    def denied(path, *a, **kw):
+        raise PermissionError(13, "denied", str(path))
+
+    monkeypatch.setattr(os, "unlink", denied)
+    with pytest.raises(PermissionError):
+        storage._remove_file(link)
+    assert stat.S_IMODE(os.lstat(outside).st_mode) == before
+    assert outside.read_bytes() == b"synthetic outside file"
+    assert os.path.lexists(link)
+
+
+def test_remove_file_removes_a_readonly_regular_file(tmp_path, monkeypatch):
+    """#62 N3: a read-only regular file is removed, including the Windows chmod retry."""
+    target = tmp_path / "readonly.txt"
+    target.write_bytes(b"synthetic")
+    target.chmod(stat.S_IREAD)
+    real_unlink = os.unlink
+
+    def guard(path, *a, **kw):
+        mode = os.lstat(path).st_mode
+        if stat.S_ISREG(mode) and not (mode & stat.S_IWRITE):
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_unlink(path, *a, **kw)
+
+    monkeypatch.setattr(os, "unlink", guard)
+    storage._remove_file(target)
+    assert not target.exists()
+
+
+def test_chmod_add_write_does_not_need_read_permission(tmp_path):
+    """#62 N1: no-follow chmod still adds write when the file cannot be opened for reading."""
+    target = tmp_path / "no-read"
+    target.write_bytes(b"synthetic")
+    target.chmod(0)
+    storage._chmod_add_write(target)
+    assert os.lstat(target).st_mode & stat.S_IWRITE
+
+
+def test_chmod_retry_does_not_follow_a_symlink_when_the_link_check_misses(tmp_path, monkeypatch):
+    """#62 N1: a symlink swapped in after the link check must not chmod the outside file."""
+    outside, before = _readonly_outside_file(tmp_path)
+    link = tmp_path / "link-to-outside"
+    _symlink_or_skip(outside, link)
+    monkeypatch.setattr(storage, "_is_link_or_junction", lambda path: False)
+    try:
+        storage._clear_readonly_and_retry(lambda p: None, os.fspath(link), PermissionError(13, "denied"))
+    except OSError:
+        pass
+    assert stat.S_IMODE(os.lstat(outside).st_mode) == before
+    assert outside.read_bytes() == b"synthetic outside file"
+
+
+def test_remove_file_chmod_does_not_follow_a_symlink_when_the_link_check_misses(tmp_path, monkeypatch):
+    """#62 N1: _remove_file's chmod retry must not follow a symlink the link check missed."""
+    outside, before = _readonly_outside_file(tmp_path)
+    link = tmp_path / "link-to-outside"
+    _symlink_or_skip(outside, link)
+    monkeypatch.setattr(storage, "_is_link_or_junction", lambda path: False)
+
+    def denied(path, *a, **kw):
+        raise PermissionError(13, "denied", str(path))
+
+    monkeypatch.setattr(os, "unlink", denied)
+    with pytest.raises(OSError):
+        storage._remove_file(link)
+    assert stat.S_IMODE(os.lstat(outside).st_mode) == before
+    assert outside.read_bytes() == b"synthetic outside file"
+
+
+@windows_only
+def test_chmod_retry_does_not_follow_a_junction_when_the_link_check_misses(tmp_path, monkeypatch):
+    """#62 N1: a junction swapped in after the link check must not chmod the outside directory."""
+    outside = _outside(tmp_path)
+    before = _snapshot(outside)
+    junction = tmp_path / "junction-to-outside"
+    try:
+        _make_junction(junction, outside)
+        monkeypatch.setattr(storage, "_is_link_or_junction", lambda path: False)
+        try:
+            storage._clear_readonly_and_retry(lambda p: None, os.fspath(junction), PermissionError(13, "denied"))
+        except OSError:
+            pass
+        assert _snapshot(outside) == before
+    finally:
+        if os.path.lexists(junction):
+            os.rmdir(junction)
+        outside.chmod(stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
 
 
 def test_derived_put_replaces_a_hardlink_instead_of_writing_through_it(tmp_path):
