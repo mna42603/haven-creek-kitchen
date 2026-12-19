@@ -616,7 +616,7 @@ function privateReviews(family){
     const blob=await sourceBlob(page);
     if(!blob)return null;
     const image=await loadImage(blobUrl(blob));
-    if(!image||!globalThis.FractionReview||!FractionReview.validBox(box))return null;
+    if(!image||!globalThis.FractionReview||!FractionReview.measuredBox(box))return null;
     const canvas=N('canvas');
     canvas.className='fraction-crop';
     canvas.width=Math.max(1,Math.round(image.naturalWidth*box[2]));
@@ -647,7 +647,8 @@ function privateReviews(family){
     figure.append(cap);
     try{
      const blob=await sourceBlob(page);
-     if(blob&&['image/png','image/jpeg','image/webp',''].includes(page.type||'')){
+     const imageType=page.type||blob&&blob.type||'';
+     if(blob&&['image/png','image/jpeg','image/webp'].includes(imageType)){
       const img=N('img');
       img.alt='Original page '+(i+1);
       img.src=blobUrl(blob);
@@ -703,13 +704,14 @@ function privateReviews(family){
       try{
        const page=pages[0];
        const blob=page?await sourceBlob(page):null;
-       if(blob){
+       const imageType=page&&(page.type||blob&&blob.type)||'';
+       if(blob&&['image/png','image/jpeg','image/webp'].includes(imageType)){
         const img=N('img');
         img.className='fraction-full';
         img.alt='Full original page for comparison';
         img.src=blobUrl(blob);
         pair.append(img);
-       }
+       }else if(blob)pair.append(N('p','Original document page 1'));
       }catch{pair.append(N('p','Could not load the original page.'));}
      }
      const amountBox=N('div');amountBox.className='fraction-amount';

@@ -10,7 +10,7 @@
  ];
  const HEADINGS={
   uploaded:'Saving your card…',
-  saved:'Saved on this computer',
+  saved:'Saved on this device',
   queued:'Waiting for the reader',
   reading:'Reading handwriting',
   structuring:'Organizing the recipe',
@@ -92,7 +92,7 @@
   const step=trackerStep(job,opts);
   if(opts&&opts.uploadFailed)return opts.interrupted?"Upload was interrupted. Your photos are still on this device.":"Couldn't upload yet. We'll retry when you're back online.";
   if(step.failed)return "Couldn't read this one. Your photos are safe.";
-  if(step.saved)return 'Saved on this computer. The reader has not started.';
+  if(step.saved)return 'Saved on this device. The reader has not started.';
   const parts=[];
   if(step.id==='uploaded')parts.push('Uploading');
   else if(step.id==='queued')parts.push(job&&job.workerOnline===false?'Waiting':'Queued');
@@ -212,7 +212,7 @@
   if(!api||!job)return null;
   const pages=state&&Array.isArray(state.pages)?state.pages:[];
   const plan=api.reviewPlan(job,pages);
-  const hit=plan.regions.find(row=>row.region);
+  const hit=plan.regions.find(row=>row.region&&api.measuredBox(row.region.box));
   if(!hit||!hit.region)return null;
   const box=hit.region.box;
   return {x:box[0]+box[2]/2,y:box[1]+box[3]/2};
@@ -220,7 +220,7 @@
  function statusSentence(job,state,viewState,step){
   if(viewState.uploadFailed)return viewState.live;
   if(viewState.failed)return "Couldn't read this one. Your photos are safe.";
-  if(viewState.saved)return 'Saved on this computer. The reader has not started.';
+  if(viewState.saved)return 'Saved on this device. The reader has not started.';
   if(step.id==='queued'|| (job&&job.workerOnline===false&&pending(job))){
    if(job&&job.workerOnline===false)
     return 'Waiting for scanner — saved safely. It will start by itself when the scanner is back.';
@@ -658,5 +658,5 @@
   if(!list.childNodes.length)drawer.append(el('p','No recipes in this batch yet.'));
   else drawer.append(list);
  }
- root.ScanProgress={view,pending,tracker,countsOf,chipLabels,mount,fillBatch,STEPS,sceneMode,lensMotion,pagePhrase};
+ root.ScanProgress={view,pending,tracker,countsOf,chipLabels,mount,fillBatch,STEPS,sceneMode,lensMotion,pagePhrase,verifiedPoint};
 })(globalThis);

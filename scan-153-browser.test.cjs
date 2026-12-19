@@ -190,7 +190,7 @@ test('simulated saved-without-job and failed job at 100 percent stay honest',{
    job:null,counts:{waiting:0,active:0,readyForReview:0,completed:0},uploaded:true,captureId:'cap-saved',showAddAnother:true
   });
  });
- await page.locator('.pizza-tracker-live').filter({hasText:'Saved on this computer. The reader has not started.'}).waitFor();
+ await page.locator('.pizza-tracker-live').filter({hasText:'Saved on this device. The reader has not started.'}).waitFor();
  await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
   job:{state:'manual',stage:'failed',progressPct:100},
   counts:{waiting:0,active:0,readyForReview:0,completed:0},
@@ -331,6 +331,82 @@ test('simulated review falls back to count and full original without inventing a
  await page.getByText('Left unresolved').waitFor();
  await page.getByRole('button',{name:'Confirm'}).click();
  await page.locator('#review-confirm').getByText('0 to double-check').waitFor();
+});
+
+test('simulated four-pass placeholder boxes fall back to the full original',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome'});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.addInitScript(()=>{
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  window.FamilyKitchen={
+   id:'cook',name:'Synthetic Cook',reviews:true,captures:true,guard:'g',people:[],key:k=>k+'-test',
+   captureAPI:{
+    counts:async()=>({waiting:0,active:0,readyForReview:1,completed:0}),
+    list:async()=>[{id:'cap-slice',job:{state:'done',stage:'ready',flaggedCount:1}}],
+    read:async()=>({
+     id:'cap-slice',version:2,text:'1/3 cup brown sugar',
+     fields:{title:'Brown sugar cake',yield:'1 cake',ingredients:'1/3 cup brown sugar',instructions:'Stir.'},
+     pages:[{id:'page-front',sourceId:'src-front',type:'image/png'}],
+     sources:[{id:'src-front'}],
+     job:{state:'done',stage:'ready',flaggedCount:1,result:{
+      evidence:[
+       {pageId:'page-front',box:[0,0,1,0.5],raw:'Brown sugar cake'},
+       {pageId:'page-front',box:[0,0.5,1,0.5],raw:'Stir.'},
+       {pageId:'page-front',box:[0,0.4,1,0.01],raw:'1/3 cup brown sugar'}
+      ],
+      recipe:{title:'Brown sugar cake',ingredients:[{raw:'1/3 cup brown sugar',quantity:'1/3',unit:'cup',item:'brown sugar',uncertain:true,review_reasons:['Check the fraction']}],steps:['Stir.']}
+     }}
+    })
+   }
+  };
+  const original=window.fetch;
+  window.fetch=async(url,opts)=>{
+   const path=String(url);
+   if(path.includes('/sources/')){
+    const blob=await original(png).then(r=>r.blob());
+    return new Response(blob,{status:200,headers:{'Content-Type':'image/png'}});
+   }
+   if(path.includes('/api/revisions')&&!path.includes('/api/revisions/')&&opts?.method==='POST'){
+    return new Response(JSON.stringify({
+     id:'rev-slice',captureId:'cap-slice',version:1,owner:true,approved:false,published:false,
+     fields:{title:'Brown sugar cake',yield:'1 cake',ingredients:'1/3 cup brown sugar',instructions:'Stir.'},
+     text:'1/3 cup brown sugar',pages:[{id:'page-front',sourceId:'src-front',type:'image/png'}],questions:[],history:[],
+     recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true,review_reasons:['Check the fraction']}]}
+    }),{status:200,headers:{'Content-Type':'application/json'}});
+   }
+   if(path.includes('/api/revisions')&&!path.includes('/api/revisions/'))return new Response(JSON.stringify([{id:'rev-slice',captureId:'cap-slice',version:1,title:'Brown sugar cake',owner:true}]),{status:200,headers:{'Content-Type':'application/json'}});
+   if(path.includes('/api/revisions/'))return new Response(JSON.stringify({
+    id:'rev-slice',captureId:'cap-slice',version:1,owner:true,
+    fields:{title:'Brown sugar cake',ingredients:'1/3 cup brown sugar'},
+    pages:[{id:'page-front',sourceId:'src-front',type:'image/png'}],questions:[],history:[],
+    recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true}]}
+   }),{status:200,headers:{'Content-Type':'application/json'}});
+   return original(url,opts);
+  };
+ });
+ await page.goto(origin+'/review.html?capture=cap-slice');
+ await page.locator('.fraction-fallback').waitFor();
+ assert.equal(await page.locator('.fraction-crop').count(),0);
+ await page.locator('.fraction-full').waitFor();
+ await page.evaluate(()=>ScanProgress.mount(document.getElementById('review-tracker'),{
+  job:{state:'done',stage:'ready',flaggedCount:1,result:{
+   evidence:[{pageId:'page-front',box:[0,0.4,1,0.01],raw:'1/3 cup brown sugar'}],
+   recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true}]}
+  }},
+  pages:[{id:'page-front',sourceId:'src-front'}],
+  uploaded:true,captureId:'cap-slice'
+ }));
+ assert.equal(await page.evaluate(()=>ScanProgress.verifiedPoint({
+  state:'done',stage:'ready',flaggedCount:1,
+  result:{
+   evidence:[{pageId:'page-front',box:[0,0.4,1,0.01],raw:'1/3 cup brown sugar'}],
+   recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true}]}
+  }
+ },{pages:[{id:'page-front'}]})),null);
 });
 
 test('simulated layout stays usable at 320, 390 and 1280 including 200 percent text',{

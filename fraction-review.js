@@ -5,6 +5,17 @@
   return Array.isArray(box)&&box.length===4&&box.every(n=>Number.isFinite(n)&&n>=0)&&
    box[2]>0&&box[3]>0&&box[0]+box[2]<=1.0001&&box[1]+box[3]<=1.0001;
  }
+ function placeholderBox(box){
+  if(!validBox(box))return true;
+  const [x,,w,h]=box;
+  const fullWidth=x<=0.001&&w>=0.999;
+  return fullWidth||h<=0.015&&fullWidth;
+ }
+ function measuredBox(box,mark){
+  if(!validBox(box))return false;
+  if(mark===true)return true;
+  return !placeholderBox(box);
+ }
  function pageById(pages,pageId){
   if(typeof pageId!=='string'||!pageId)return null;
   return (Array.isArray(pages)?pages:[]).find(page=>page&&page.id===pageId)||null;
@@ -12,26 +23,28 @@
  function textOf(value){
   return typeof value==='string'?value.replace(/\s+/g,' ').trim().toLowerCase():'';
  }
- function regionFrom(pageId,box,pages){
+ function regionFrom(pageId,box,pages,mark){
   const page=pageById(pages,pageId);
-  if(!page||!validBox(box))return null;
+  if(!page||!measuredBox(box,mark))return null;
   return {pageId:page.id,box:box.slice(0,4),sourceId:page.sourceId||null,page};
  }
  function matchIngredient(ingredient,evidence,pages){
   if(!ingredient||typeof ingredient!=='object')return null;
-  const direct=regionFrom(ingredient.pageId,ingredient.box,pages);
+  const direct=regionFrom(ingredient.pageId,ingredient.box,pages,ingredient.measured===true);
   if(direct)return {...direct,raw:ingredient.raw||null,matched:'field'};
   const needle=textOf(ingredient.raw||[ingredient.quantity,ingredient.unit,ingredient.item].filter(Boolean).join(' '));
   if(!needle)return null;
   const rows=Array.isArray(evidence)?evidence:[];
-  const exact=rows.find(item=>item&&textOf(item.raw)===needle&&regionFrom(item.pageId,item.box,pages));
-  if(exact)return {...regionFrom(exact.pageId,exact.box,pages),raw:exact.raw,matched:'evidence'};
-  const partial=rows.find(item=>{
-   if(!item||!regionFrom(item.pageId,item.box,pages))return false;
+  const located=item=>item&&regionFrom(item.pageId,item.box,pages,item.measured===true);
+  const exact=rows.filter(item=>located(item)&&textOf(item.raw)===needle);
+  if(exact.length===1)return {...regionFrom(exact[0].pageId,exact[0].box,pages,exact[0].measured===true),raw:exact[0].raw,matched:'evidence'};
+  if(exact.length>1)return null;
+  const partial=rows.filter(item=>{
+   if(!located(item))return false;
    const raw=textOf(item.raw);
    return raw&&(needle.includes(raw)||raw.includes(needle));
   });
-  if(partial)return {...regionFrom(partial.pageId,partial.box,pages),raw:partial.raw,matched:'evidence'};
+  if(partial.length===1)return {...regionFrom(partial[0].pageId,partial[0].box,pages,partial[0].measured===true),raw:partial[0].raw,matched:'evidence'};
   return null;
  }
  function flaggedItems(recipe){
@@ -59,13 +72,13 @@
    fallback:count>0&&located.length===0
   };
  }
- function cropStyle(box){
-  if(!validBox(box))return null;
+ function cropStyle(box,mark){
+  if(!measuredBox(box,mark))return null;
   return {
    x:box[0],y:box[1],w:box[2],h:box[3]
   };
  }
- const api={validBox,pageById,matchIngredient,flaggedItems,reviewPlan,cropStyle};
+ const api={validBox,placeholderBox,measuredBox,pageById,matchIngredient,flaggedItems,reviewPlan,cropStyle};
+ host.FractionReview=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
- else host.FractionReview=api;
 })(globalThis);
