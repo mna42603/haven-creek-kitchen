@@ -5,6 +5,7 @@ import {once} from 'node:events'
 import './pin-email.test.js'
 import './pin-sms.test.js'
 import './captures/progress.test.js'
+import './captures/cloud-vision.test.js'
 import './suite/suite.test.js'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
@@ -338,7 +339,7 @@ test('capture accepts the recorded Python worker result and preserves its eviden
     const saved=ok(await get(path))
     assert.equal(saved.job.state,'done')
     assert.equal(saved.text,'manual')
-    assert.deepEqual(saved.job.result,payload)
+    assert.deepEqual(saved.job.result,{...payload,readerEngine:'local'})
   }
 })
 
@@ -736,7 +737,7 @@ test('phone origin: the loopback worker completes a job the phone submitted, wit
   ok(await worker(job.id+'/result',{lease:job.lease,...recorded}))
   const saved=ok(await api('GET',path))
   assert.equal(saved.job.state,'done')
-  assert.deepEqual(saved.job.result,recorded)
+  assert.deepEqual(saved.job.result,{...recorded,readerEngine:'local'})
   assert.equal(saved.text,'manual')
 })
 

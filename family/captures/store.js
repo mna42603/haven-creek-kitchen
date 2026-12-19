@@ -39,7 +39,7 @@ function validate(pages,sources) {
   })
 }
 
-export function captureStore(db, directory, now=Date.now, onResult) {
+export function captureStore(db, directory, now=Date.now, onResult, options={}) {
   if (!isAbsolute(directory)) throw Error('Absolute private volume required')
   privateRoot(directory)
   const root=realpathSync(directory)
@@ -112,7 +112,7 @@ export function captureStore(db, directory, now=Date.now, onResult) {
     }
     return {id:row.id,type,size:row.size,sha256}
   }
-  const jobs=jobQueue(db,now,checked,onResult)
+  const jobs=jobQueue(db,now,checked,onResult,options)
   function request(user,home,method,path,body,headers,reply) {
     const [, , ,id,action,item,...extra]=path.split('/')
     if (extra.length) fail(404)
@@ -154,6 +154,7 @@ export function captureStore(db, directory, now=Date.now, onResult) {
     }
     const sources=sql('SELECT id,type,name,size,sha256 FROM originals WHERE capture=? AND ready=1 ORDER BY rowid').all(id)
     if (action==='submit' && !item && method==='POST') return jobs.submit(c,sources,body,reply)
+    if (action==='cloud-reread' && !item && method==='POST') return jobs.cloudReread(c,body,reply)
     if (action==='job' && !item && method==='GET') return reply(200,jobs.status(c))
     if (action!==undefined) fail(404)
     if (method==='PATCH') {

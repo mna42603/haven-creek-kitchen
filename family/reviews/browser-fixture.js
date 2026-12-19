@@ -13,7 +13,7 @@ try{({chromium}=require('playwright-core'))}catch(e){if(e.code!=='MODULE_NOT_FOU
 export const skip=!chromium?'Supply playwright-core via NODE_PATH':
   !existsSync(new URL('../captures/store.js',import.meta.url))?'Requires #31':false
 
-export async function browsers(t) {
+export async function browsers(t, extra={}) {
   const root=await mkdtemp(join(tmpdir(),'kitchen-ui-'))
   const reserve=createServer()
   reserve.listen(0,'127.0.0.1')
@@ -26,7 +26,7 @@ export async function browsers(t) {
   const workerToken='synthetic-'.repeat(4)
   const app=kitchen({origin,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
     workerToken,send:(email,pin)=>inbox.set(email,pin),users,groups:[
-      {id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}]})
+      {id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}],...extra})
   app.listen(port,'127.0.0.1')
   await once(app,'listening')
   let browser

@@ -13,6 +13,7 @@ Part of the [family recipe intake pilot](../docs/recipe-intake.md) ([tracker #19
 | `hck_worker/preprocess.py` | OpenCV: decode limits, manifest crop/rotation, shadow removal, deskew, binarize, line regions, strike-through and illegible-mark detection. Every derived image keeps a matrix back to original pixels. |
 | `hck_worker/engines/` | Adapters: `native_pdf` (embedded PDF text first), `paddle` (PaddleOCR), `ollama_vision` (local vision model, loopback only), `mock` (tests). |
 | `hck_worker/four_pass.py` | Four-pass handwriting reader: whole-page transcription, structured JSON, second-model quantity check, and a conditional zoomed-crop fraction check. |
+| `hck_worker/cloud_vision.py` | Optional OpenAI-compatible vision adapter. Off unless `HCK_CLOUD_VISION_ENABLED=1`. Caller supplies the prompt and images. |
 | `hck_worker/fusion.py` | Combines independent readings: quantity disagreement, noise, low confidence, and illegible marks become flags or abstentions. Never a guess. |
 | `hck_worker/evidence.py` | Evidence record: `pageId, box [x,y,w,h] normalized to the original, raw, alternatives, engine, uncertain, reason, confidence, kind, struck, abstain, cropRef`. |
 | `hck_worker/storage.py` | Write-once, read-only originals (by SHA-256), a separate derived-crop store, and a per-attempt temp folder that is always deleted. |
@@ -50,6 +51,15 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 | `HCK_STATE_DIR` | Journal folder (default `%LOCALAPPDATA%\HavenCreekWorker\worker-state` on Windows, `~/.local/state/HavenCreekWorker/worker-state` elsewhere; git-ignored). |
 | `HCK_ALLOW_PUBLIC_SERVER` | Set to `1` to allow a named server that resolves to a public address. By default the worker refuses to start if the configured server resolves outside loopback, private, link-local, and RFC 6598 `100.64.0.0/10` shared address space (#58 N4). |
 | `HCK_FAILURE_WARN_AFTER` | Consecutive server failures before an extra warning is logged. Default `5`. Invalid values use the default. |
+| `HCK_CLOUD_VISION_ENABLED` | Optional cloud vision fallback. Default `0` (off). Local Ollama stays the default reader. No API key is required and the worker makes no outbound cloud calls while this is off. |
+| `HCK_CLOUD_VISION_AUTO` | Automatic escalation for tough local reads. Default `0`. Used only when cloud fallback is enabled. |
+| `HCK_CLOUD_VISION_BASE_URL` | OpenAI-compatible HTTPS base URL, for example `https://vision.example.invalid/v1`. HTTP is refused except a loopback test override. No userinfo, query, or fragment. Redirects are refused. |
+| `HCK_CLOUD_VISION_API_KEY` | Provider key from the local environment only. Never commit, log, or put it in a job payload. |
+| `HCK_CLOUD_VISION_MODEL` | Model label sent to the provider. Stored on the review as a non-secret engine label. |
+| `HCK_CLOUD_VISION_DAILY_CAP` / `HCK_CLOUD_VISION_MONTHLY_CAP` | Per-day and per-month call caps. Defaults `20` and `200`. A reached cap keeps the local reading. |
+| `HCK_CLOUD_VISION_TIMEOUT_S` | Cloud request timeout in seconds. Default `45`. |
+| `HCK_CLOUD_VISION_UNCERTAINTY` | `[?]` ratio that counts as a tough local read. Default `0.35`. |
+| `HCK_CLOUD_VISION_ALLOW_HTTP` | Test-only loopback HTTP override. Leave unset in normal use. |
 
 `python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls with backoff (15 s doubling to 5 min, jittered) and stops on 401/403.
 
@@ -68,7 +78,8 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 ## Safety rules enforced in code
 
 - **Content is data.** The vision prompt asks for a literal transcription with `[?]` for unreadable characters. Requests carry no `tools`. A reply with `tool_calls` or anything other than the expected JSON is discarded as an abstention. Output is cleaned of control characters and capped.
-- **No external inference.** The Ollama adapter accepts only `http://` loopback endpoints, bypasses proxies, and runs inside `netguard.loopback_only()`. PaddleOCR runs with model-source checks disabled after weights are cached. The job client only connects to its configured host.
+- **No external inference by default.** The Ollama adapter accepts only `http://` loopback endpoints, bypasses proxies, and runs inside `netguard.loopback_only()`. PaddleOCR runs with model-source checks disabled after weights are cached. The job client only connects to its configured host. Optional cloud vision stays off unless `HCK_CLOUD_VISION_ENABLED=1`. When it is off, netguard still allows recognition traffic only to loopback. When it is on, one pinned `(ip, port)` for the configured HTTPS provider may be used for that request, with a timeout, a bounded response, and daily/monthly caps. A cap, timeout, or provider error keeps the local reading.
+- **Cloud fallback privacy.** Automatic escalation is off unless `HCK_CLOUD_VISION_AUTO=1`. A family member can also ask to re-read a scan from the review screen after a plain-English notice that the private photo will leave the home network. Each result records `readerEngine` as `local` or `cloud_fallback`.
 - **Originals stay immutable.** Downloaded bytes are verified against the leased SHA-256, stored read-only by hash, and never overwritten. Crops go to a separate store. Both live in a per-attempt temp folder that is deleted after every attempt.
 - **Abstain, don't guess.** An abstention has `raw: null` and a reason. Engines disagreeing on digits/fractions, illegible marks next to a reading, struck-through text, low confidence, and gibberish are all flagged. Confidence is informational and never approval.
 - **Four-pass reader.** Pass 1 transcribes each page. Pass 2 extracts structured JSON with tolerant repair. Pass 3 cross-checks quantities with a second local model. Pass 4 zooms only when an unflagged bare fraction remains. Disagreements set `uncertain` and `review_reasons` on that ingredient. A `quality` summary (`pipeline_version`, `pass2_json_status`, `flagged_ratio`, pass-3/4 counters) is stored with the result for later optional fallback decisions.

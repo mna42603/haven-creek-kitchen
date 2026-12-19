@@ -14,11 +14,13 @@ console.log('kitchen-image-rev '+rev)
 // Both stay off unless the private config sets them. Never invent a workerToken here.
 console.log(config.captureDirectory ? 'kitchen-captures configured' : 'kitchen-captures off')
 console.log(typeof config.workerToken==='string' && config.workerToken.length>=32 ? 'kitchen-worker configured' : 'kitchen-worker off')
+const cloudVisionEnabled=config.cloudVision?.enabled===true || process.env.HCK_CLOUD_VISION_ENABLED==='1'
+console.log(cloudVisionEnabled ? 'kitchen-cloud-vision configured' : 'kitchen-cloud-vision off')
 const mail=createMail(config)
 await mail.verify()
 const sms=createSms(config)
 const port=config.port||3080
-const server=kitchen({...config,pinSms:sms.pinSms,smsEnabled:sms.enabled,smsAllowlist:sms.allowlist,smsCaps:sms.caps,send:(to,code)=>mail.sendMail({
+const server=kitchen({...config,cloudVisionEnabled,pinSms:sms.pinSms,smsEnabled:sms.enabled,smsAllowlist:sms.allowlist,smsCaps:sms.caps,send:(to,code)=>mail.sendMail({
   from:config.from,replyTo:config.replyTo,to,...pinMail(code)
 })})
 server.on('error',()=>{console.error('kitchen-listen-failed');process.exit(1)})

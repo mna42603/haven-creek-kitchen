@@ -91,9 +91,24 @@ test('review API keeps per-ingredient uncertain flags, reasons and quality metad
   assert.equal(r.fields.ingredients,'1/2 cup oats')
   assert.equal(r.recipe.ingredients[0].uncertain,true)
   assert.equal(r.quality.flagged_count,1)
+  assert.equal(r.readerEngine,'local')
   const q=r.questions.find(x=>x.kind==='ingredient')
   assert.equal(q.uncertain,true)
   assert.deepEqual(q.review_reasons,['<img src=x onerror=alert(1)>'])
+})
+test('a cloud fallback result opens a new review revision with engine metadata',t=>{
+  const {db,start}=fixture(t)
+  const first=start()
+  assert.equal(first.readerEngine,'local')
+  db.prepare("UPDATE capture_jobs SET result=? WHERE capture='card'").run(JSON.stringify({
+    evidence:[{pageId:'p',box:[.2,.1,.3,.4],raw:'1 cup oats',engine:'cloud_fallback/1',alternatives:[],uncertain:false,reason:null}],
+    readerEngine:'cloud_fallback',readerModel:'synthetic-vision'
+  }))
+  const second=start()
+  assert.notEqual(second.id,first.id)
+  assert.equal(second.readerEngine,'cloud_fallback')
+  assert.equal(second.readerModel,'synthetic-vision')
+  assert.equal(start().id,second.id)
 })
 test('a multipage ingredient uses the selected original and server crop across revisions',t=>{
   const {db,start,post}=fixture(t)

@@ -276,6 +276,29 @@ function privateReviews(family){
    show(updated,index,message);
   });
  }
+ function readerPill(record,job){
+  const engine=(record&&record.readerEngine)||(job&&job.readerEngine)||(job&&job.result&&job.result.readerEngine)||'local';
+  const pill=N('span',engine==='cloud_fallback'?'Cloud fallback':'Read locally');
+  pill.className='reader-engine-pill';
+  pill.dataset.readerEngine=engine==='cloud_fallback'?'cloud_fallback':'local';
+  return pill;
+ }
+ function cloudRereadBox(captureId,version,owner){
+  if(!family.cloudVision||!owner||!captureId||!FamilyKitchen.captureAPI?.cloudReread)return null;
+  const box=N('div');box.className='cloud-reread';
+  const open=button('Re-read with Cloud AI',()=>{noticeBox.hidden=false;confirmSend.focus();});
+  const noticeBox=N('div');noticeBox.className='cloud-reread-notice';noticeBox.hidden=true;
+  noticeBox.append(N('p','This sends the private recipe photo to the configured external vision provider outside this home network. Local reading stays on this computer unless you continue.'));
+  const confirmSend=button('Send photo to Cloud AI',()=>run(async()=>{
+   await FamilyKitchen.captureAPI.cloudReread(captureId,version);
+   announce('Cloud re-read queued. The private photo leaves this home network only for that request.');
+   list();
+  }),true);
+  const cancel=button('Keep local reading',()=>{noticeBox.hidden=true;open.focus();});
+  noticeBox.append(group(confirmSend,cancel));
+  box.append(open,noticeBox);
+  return box;
+ }
  function assignment(record){
   const details=N('details'),label=N('label','Reviewer'),select=N('select');
   details.append(N('summary',record.reviewer?'Assigned to '+person(record.reviewer):'Assign a reviewer'));
@@ -458,6 +481,9 @@ function privateReviews(family){
   const status=record.published?'Shared with the family':record.approved?'Approved':record.openEssential?record.openEssential+' left to check':'Ready for approval';
   const top=group(back,title,N('strong',status));
   work.replaceChildren(top);
+  work.append(readerPill(record));
+  const cloud=cloudRereadBox(record.captureId,record.sourceVersion,record.owner&&!record.approved);
+  if(cloud)work.append(cloud);
   const flagged=(record.recipe?.ingredients||[]).filter(ing=>ing&&ing.uncertain);
   if(flagged.length){
    const summaryFlags=N('p',flagged.length===1?'1 ingredient needs a quick measurement check':flagged.length+' ingredients need a quick measurement check');
@@ -597,7 +623,9 @@ function privateReviews(family){
    const counter=N('p',openFlags.length===1?'1 to double-check':openFlags.length+' to double-check');
    counter.className='confirm-counter';
    counter.setAttribute('role','status');
-   form.append(N('h2','Review and confirm'),counter);
+   form.append(N('h2','Review and confirm'),readerPill(record,job),counter);
+   const cloud=cloudRereadBox(capture.id,capture.version,record.owner&&!record.approved);
+   if(cloud)form.append(cloud);
    const titleLabel=N('label','Recipe title'),title=N('input');title.value=fields.title;titleLabel.append(title);
    const yieldLabel=N('label','Yield'),yieldInput=N('input');yieldInput.value=fields.yield;yieldLabel.append(yieldInput);
    form.append(titleLabel,yieldLabel);

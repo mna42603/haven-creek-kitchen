@@ -135,6 +135,9 @@ class Worker:
         self.warn_after = failure_warn_after() if warn_after is None else warn_after
         self.consecutive_failures = 0
         self._four_pass_result = None
+        self._page_images = []
+        self._reader_engine = "local"
+        self._reader_model = None
 
     # -- recovery -----------------------------------------------------------
     def recover(self) -> list[tuple[str, int]]:
@@ -149,6 +152,75 @@ class Worker:
     # -- one job ------------------------------------------------------------
     def _now_ms(self) -> int:
         return int(self.clock() * 1000)
+
+    def _local_model_label(self) -> Optional[str]:
+        extra = (self._four_pass_result or {}).get("engines") or []
+        for item in extra:
+            if isinstance(item, dict) and item.get("name") == "ollama" and item.get("version"):
+                return str(item["version"])[:80]
+        for engine in self.region_engines + self.page_engines:
+            version = getattr(engine, "version", None) or getattr(engine, "name", None)
+            if version:
+                return str(version)[:80]
+        return None
+
+    def _maybe_cloud_fallback(self, job: dict, evidence: list, extra: dict) -> tuple[list, dict]:
+        """Keep the local result unless cloud fallback is enabled and requested or auto-triggered."""
+        from .cloud_vision import (CloudVisionAdapter, CloudVisionCapped, CloudVisionError, RECIPE_PROMPT,
+                                   load_config, should_escalate)
+        from .four_pass import evidence_from_result, jpeg_bytes, quality_summary, safety_verify
+        from .json_repair import loads_object
+
+        reader_mode = job.get("readerMode") if job.get("readerMode") == "cloud_fallback" else "local"
+        recipe = extra.get("recipe") if isinstance(extra, dict) else None
+        quality = extra.get("quality") if isinstance(extra, dict) else None
+        transcription = extra.get("transcription") if isinstance(extra, dict) else ""
+        if not should_escalate(reader_mode=reader_mode, recipe=recipe, quality=quality,
+                               transcription=transcription or ""):
+            return evidence, extra
+        config = load_config(state_dir=self.state)
+        if config is None or not self._page_images:
+            return evidence, extra
+        adapter = CloudVisionAdapter(config)
+        try:
+            if not adapter.caps.remaining():
+                log.info("job %s: cloud fallback capped; keeping the local reading", job["id"])
+                return evidence, extra
+            images = [jpeg_bytes(rgb, 1280) for rgb in self._page_images[:8]]
+            reply = adapter.complete(RECIPE_PROMPT, images)
+        except CloudVisionCapped:
+            log.info("job %s: cloud fallback capped; keeping the local reading", job["id"])
+            return evidence, extra
+        except CloudVisionError as exc:
+            log.warning("job %s: cloud fallback failed (%s); keeping the local reading", job["id"], exc.code)
+            return evidence, extra
+        except Exception as exc:
+            log.warning("job %s: cloud fallback failed (%s); keeping the local reading", job["id"], type(exc).__name__)
+            return evidence, extra
+        try:
+            parsed, status = loads_object(reply if isinstance(reply, str) else "")
+        except RecursionError:
+            parsed, status = None, "failed"
+        if parsed is None:
+            log.warning("job %s: cloud fallback reply was unreadable; keeping the local reading", job["id"])
+            return evidence, extra
+        cloud_recipe = safety_verify(parsed, reply)
+        page_ids = [p.get("id") for p in job.get("pages") or [] if isinstance(p, dict)]
+        cloud_quality = quality_summary(
+            cloud_recipe, pass2_json_status=status, pass3_used=False, pass4_triggered=False,
+            pass4_checked_count=0, pass4_added_flags=0,
+        )
+        cloud_extra = {
+            "recipe": cloud_recipe,
+            "quality": cloud_quality,
+            "transcription": reply[:100000],
+            "engines": [{"name": "cloud_fallback", "version": config.model}],
+        }
+        self._four_pass_result = {**(self._four_pass_result or {}), **cloud_extra}
+        self._reader_engine = "cloud_fallback"
+        self._reader_model = config.model
+        log.info("job %s: cloud fallback produced a reading", job["id"])
+        return evidence_from_result(page_ids, reply, cloud_recipe), cloud_extra
 
     def _engines(self) -> list[dict]:
         seen = {}
@@ -259,10 +331,13 @@ class Worker:
         decoded = []
         total = len(job["pages"])
         pages = []
+        self._page_images = []
         for index, page in enumerate(job["pages"], start=1):
             self._report(job, "reading_pages", index, total)
             _data, rgb, native_text = self._decode_page(job, page, originals, cache)
             decoded.append({"id": page["id"], "rgb": rgb, "text": native_text})
+            if rgb is not None:
+                self._page_images.append(rgb)
             pages.append({"pageId": page["id"], "status": "ok"})
             if "after_page" in self.hooks:
                 self.hooks["after_page"](job, page)
@@ -283,6 +358,7 @@ class Worker:
         cache: dict[str, bytes] = {}
         evidence, pages = [], []
         self._failed_engines = set()
+        self._page_images = []
         total = len(job["pages"])
         for index, page in enumerate(job["pages"], start=1):
             self._report(job, "reading_pages", index, total)
@@ -299,6 +375,7 @@ class Worker:
                 originals.put(data, page["sha256"])  # immutable, read-only copy
                 cache[sid] = data
             data = originals.get(page["sha256"])
+            rgb = None
             if data[:5] == b"%PDF-":
                 from .engines import native_pdf
 
@@ -308,6 +385,7 @@ class Worker:
                     raise InputRejected("bad_crop")
                 if native[idx].has_text:
                     result = process_native_pdf_page(native[idx], page["id"])
+                    rgb = native_pdf.rasterize(data, idx)
                 else:
                     rgb = native_pdf.rasterize(data, idx)
                     result = process_image(rgb, page["id"], page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)),
@@ -318,6 +396,8 @@ class Worker:
                 result = process_image(rgb, page["id"], page.get("rotation", 0), page.get("crop", (0, 0, 1, 1)),
                                        self.page_engines, self.region_engines, derived,
                                        on_progress=self._keep_lease(job))
+            if rgb is not None:
+                self._page_images.append(rgb)
             evidence.extend(e.to_dict() for e in result.evidence)
             pages.append(result.summary())
             self._failed_engines.update(result.failed_engines)
@@ -345,6 +425,20 @@ class Worker:
                 body["quality"] = extra["quality"]
             if extra.get("transcription"):
                 body["transcription"] = extra["transcription"]
+            self._reader_engine = "local"
+            self._reader_model = self._local_model_label()
+            evidence, extra = self._maybe_cloud_fallback(job, evidence, extra)
+            body["evidence"] = evidence
+            if extra.get("recipe") is not None:
+                body["recipe"] = extra["recipe"]
+            if extra.get("quality") is not None:
+                body["quality"] = extra["quality"]
+            if extra.get("transcription"):
+                body["transcription"] = extra["transcription"]
+            body["readerEngine"] = self._reader_engine
+            if self._reader_model:
+                body["readerModel"] = self._reader_model
+            body["engines"] = self._engines()
         except IntegrityError:
             body = {**base, "error": True, "code": "hash_mismatch", "retryable": True}
         except InputRejected as exc:
