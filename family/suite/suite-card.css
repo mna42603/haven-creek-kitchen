@@ -1,0 +1,166 @@
+.suite-card {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 28rem);
+  padding: 1rem;
+  background: #fffaf0;
+  color: #342c24;
+  border: 0.0625rem solid #d8c8ab;
+  box-sizing: border-box;
+}
+.suite-card[hidden] {
+  display: none;
+}
+.suite-card-compact {
+  width: min(100%, 22rem);
+}
+.suite-card-header,
+.suite-card-brand,
+.suite-card-dinner,
+.suite-card-counts,
+.suite-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.suite-card-header {
+  justify-content: space-between;
+}
+.suite-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  background: #dce1ce;
+  color: #123333;
+  border-radius: 0.75rem;
+}
+.suite-card-name,
+.suite-card-dinner-title {
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  color: #123333;
+}
+.suite-card-sub,
+.suite-card-note,
+.suite-card-fresh,
+.suite-card-kicker,
+.suite-card-empty,
+.suite-card-chips {
+  color: #574c3f;
+  margin: 0;
+}
+.suite-card-kicker {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.suite-card-pill {
+  margin: 0;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.7rem;
+  border-radius: 62.5rem;
+}
+.suite-card-pill-ok {
+  background: #dce1ce;
+  color: #123333;
+}
+.suite-card-pill-busy {
+  background: #efe6d3;
+  color: #9a4320;
+}
+.suite-card-pill-warn,
+.suite-card-pill-stale {
+  background: #f3e0d4;
+  color: #9a4320;
+}
+.suite-card-thumb {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+}
+.suite-card-count {
+  flex: 1 1 8rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  background: #faf5eb;
+  border: 0.0625rem solid #d8c8ab;
+}
+.suite-card-count strong,
+.suite-card-count span {
+  display: block;
+}
+.suite-card-tracker {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.suite-card-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  color: #574c3f;
+}
+.suite-card-step.is-done,
+.suite-card-step.is-current {
+  color: #123333;
+}
+.suite-card-step.is-current {
+  color: #9a4320;
+  font-weight: 700;
+}
+.suite-card-step-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0.0625rem solid currentColor;
+  border-radius: 62.5rem;
+}
+.suite-card-primary,
+.suite-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  text-decoration: none;
+}
+.suite-card-primary {
+  background: #9a4320;
+  color: #faf5eb;
+}
+.suite-card-link {
+  color: #123333;
+}
+.suite-card :focus-visible {
+  outline: 0.1875rem solid #9a4320;
+  outline-offset: 0.125rem;
+  box-shadow: 0 0 0 0.125rem #fff9ed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .suite-card,
+  .suite-card-step {
+    transition: none;
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .suite-card,
+  .suite-card-count,
+  .suite-card-pill,
+  .suite-card-primary,
+  .suite-card-icon {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+}

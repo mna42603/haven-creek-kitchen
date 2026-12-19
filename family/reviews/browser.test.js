@@ -80,3 +80,5 @@ test('reviewers choose a real ingredient page and recipe markup stays text',{ski
   await press('Previous')
   assert.equal(await work.getByLabel('Original page').inputValue(),'back')
 })
+
+import '../suite/browser.test.js'

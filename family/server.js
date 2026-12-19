@@ -4,6 +4,9 @@ import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
 import {extname} from 'node:path'
 import {captureStore} from './captures/store.js'
+import {resolveSuite} from './suite/config.js'
+import {applySuiteShell} from './suite/html.js'
+import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
 
 // Independently shipped pilot modules. A missing module leaves its routes off.
 const reviewModule=new URL('./reviews/index.js',import.meta.url)
@@ -36,7 +39,8 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite}) {
+  const suiteMode=resolveSuite(suite)
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   // workerOrigin (desktop pilot only): the browser uses the HTTPS origin above through a
@@ -396,6 +400,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(!bound)return reply(401)
     const {real,effective:user,space}=bound
     const {guard}=session
+    if(path==='/api/suite/status' && req.method!=='GET')return reply(405)
     if(post){
       if(b.guard!==guard)return reply(401)
       if(['/members','/members/add','/members/remove'].includes(path))return manage(path,user,space,b,reply)
@@ -473,13 +478,28 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
     if(path==='/review-data.json')return reply(200,{...review,records:[...review.records,...drafts().map(r=>({id:r.id,recent:true,questions:[],directions:r.instructions}))]})
     if(captures && path==='/family/captures/client.js')return reply(200,read('family/captures/client.js'),types['.js'])
+    if(path==='/api/suite/status'){
+      if(req.method!=='GET')return reply(405)
+      const view=parseView(url)
+      if(!view)return reply(400)
+      if(view==='management'&&!canManage(user))return reply(403)
+      try{
+        const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
+        return reply(200,suiteStatus({view,space,user,planRow:row,suite:suiteMode,now,version:process.env.KITCHEN_IMAGE_REV||'1',captures,publications}))
+      }catch{
+        return reply(503,unavailableBody)
+      }
+    }
+    if(['/family/suite/suite-rail.css','/family/suite/suite-rail.js','/family/suite/suite-card.css','/family/suite/suite-card.js'].includes(path))
+      return reply(200,readFileSync(new URL('.'+path.slice('/family'.length),import.meta.url)),types[extname(path)])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
       const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
       const captureScript=captures && ['/scan.html','/','/index.html','/review.html'].includes(path)?'<script src="/family/captures/client.js"></script>':''
-      return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script+captureScript)),types['.html'])
+      const page=html.replace('<head>',()=>'<head>'+script+captureScript)
+      return reply(200,Buffer.from(applySuiteShell(page,path,suiteMode)),types['.html'])
     }
     if(asset.test(path)||['/assets/ocrad.js','/assets/ocrad-source.tgz','/assets/ocrad-license.txt'].includes(path))return reply(200,read(path.slice(1)),types[extname(path)])
     reply(404)

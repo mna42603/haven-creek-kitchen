@@ -4,6 +4,7 @@ import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
 import './pin-email.test.js'
 import './captures/progress.test.js'
+import './suite/suite.test.js'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0
