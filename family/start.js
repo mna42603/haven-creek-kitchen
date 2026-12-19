@@ -1,5 +1,7 @@
 import {kitchen} from './server.js'
 import {pinMail} from './pin-mail.js'
+import {createRustybeePinSms,rustybeeApiKey,rustybeeBaseUrl,rustybeeDeviceId} from './rustybee.js'
+import {normalizeAllowlist,normalizeSmsCaps,smsEnabledFlag} from './pin-delivery.js'
 import {appendFileSync, mkdirSync, readFileSync} from 'node:fs'
 import {dirname} from 'node:path'
 import nodemailer from 'nodemailer'
@@ -14,8 +16,9 @@ console.log(config.captureDirectory ? 'kitchen-captures configured' : 'kitchen-c
 console.log(typeof config.workerToken==='string' && config.workerToken.length>=32 ? 'kitchen-worker configured' : 'kitchen-worker off')
 const mail=createMail(config)
 await mail.verify()
+const sms=createSms(config)
 const port=config.port||3080
-const server=kitchen({...config,send:(to,code)=>mail.sendMail({
+const server=kitchen({...config,pinSms:sms.pinSms,smsEnabled:sms.enabled,smsAllowlist:sms.allowlist,smsCaps:sms.caps,send:(to,code)=>mail.sendMail({
   from:config.from,replyTo:config.replyTo,to,...pinMail(code)
 })})
 server.on('error',()=>{console.error('kitchen-listen-failed');process.exit(1)})
@@ -31,6 +34,24 @@ process.on('SIGINT',shutdown)
 
 // `smtp.transport: "log"` writes each message to a private file. It is for offline
 // tests only. The NAS config must use a real SMTP account and must not set this.
+function createSms(config){
+  const enabled=smsEnabledFlag(config.sms?.enabled===true)
+  if(!enabled){
+    console.log('kitchen-sms off')
+    return {enabled:false}
+  }
+  const sms=config.sms&&typeof config.sms==='object'&&!Array.isArray(config.sms)?config.sms:{}
+  const baseUrl=rustybeeBaseUrl(sms.baseUrl||process.env.KITCHEN_SMS_BASE_URL)
+  const apiKey=rustybeeApiKey(sms.apiKey||process.env.KITCHEN_SMS_API_KEY)
+  const deviceId=sms.deviceId||process.env.KITCHEN_SMS_DEVICE_ID||undefined
+  if(sms.provider&&sms.provider!=='rustybee')throw Error('Check kitchen settings')
+  if(!baseUrl||!apiKey||(deviceId&&!rustybeeDeviceId(deviceId)))throw Error('Check kitchen settings')
+  const allowlist=sms.allowlist===undefined?undefined:normalizeAllowlist(sms.allowlist)
+  const caps=sms.caps===undefined?undefined:normalizeSmsCaps(sms.caps)
+  if(sms.allowlist!==undefined&&!allowlist||sms.caps!==undefined&&!caps)throw Error('Check kitchen settings')
+  console.log('kitchen-sms configured')
+  return {enabled:true,allowlist,caps,pinSms:createRustybeePinSms({baseUrl,apiKey,deviceId,timeoutMs:sms.timeoutMs})}
+}
 function createMail(config){
   if(config.smtp?.transport==='log'){
     const file=config.smtp.file

@@ -146,6 +146,10 @@ test('login page markup stays CSP-safe and exposes a warm inbox link',()=>{
   assert.match(loginHtml,/target="_blank"/)
   assert.match(loginHtml,/rel="noopener noreferrer"/)
   assert.match(loginHtml,/Open your email/)
+  assert.match(loginHtml,/Email me a code/)
+  assert.match(loginHtml,/Text me a code/)
+  assert.equal(loginHtml.includes('innerHTML'),false)
+  assert.equal(loginJs.includes('innerHTML'),false)
   assert.match(loginJs,/openDetectedWebmail\(email\.value,open\)/)
   assert.match(loginJs,/from '\.\/webmail\.js'/)
   assert.match(serverJs,/path==='\/family\/webmail\.js'/)
@@ -188,7 +192,7 @@ test('blocked or missing popups still complete the PIN request',async()=>{
     assert.equal(opened[0].url,'https://mail.proton.me')
     assert.equal(calls.length,1)
     assert.equal(ui.openMailLink.textContent,'Open Proton Mail')
-    assert.match(ui.statusLine.textContent,/PIN/)
+    assert.match(ui.statusLine.textContent,/PIN|code/)
   }
 })
 

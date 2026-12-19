@@ -88,7 +88,7 @@ const app=kitchen({
   origin,workerOrigin:phone?loopbackOrigin:undefined,pilot:true,persistSessions:sessionVersion,build,
   onJobResult:summary=>report({type:'job',...summary}),users:auth.users,workerToken,groups:auth.groups,
   database:join(folder,'pilot.sqlite'),captureDirectory:join(folder,'captures'),
-  send:auth.send
+  send:auth.send,pinSms:auth.pinSms,smsEnabled:auth.smsEnabled===true,smsAllowlist:auth.smsAllowlist,smsCaps:auth.smsCaps
 })
 app.on('error',err=>{
   console.error(err.code==='EADDRINUSE'?'Port 43810 is busy. Leave the existing service alone and close this window.':'Desktop pilot could not start.')

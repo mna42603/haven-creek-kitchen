@@ -626,6 +626,8 @@ test('container definition stays off host networking, privileged mode, and commo
   assert.match(docker,/^HEALTHCHECK /m)
   assert.doesNotMatch(docker,/^USER root$/m)
   assert.match(docker,/COPY family\/captures\/ \.\/captures\//)
+  assert.match(docker,/family\/pin-delivery\.js/)
+  assert.match(docker,/family\/rustybee\.js/)
   assert.match(compose,/KITCHEN_CAPTURE_VOLUME:-kitchen_captures\}:\/captures/)
   assert.equal(compose.includes('workerToken'),false)
   assert.equal(docker.includes('workerToken'),false)
