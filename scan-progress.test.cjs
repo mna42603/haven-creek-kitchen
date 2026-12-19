@@ -33,15 +33,20 @@ test('scan progress view covers queued, active, offline, ready and failed states
 
 test('pizza tracker maps the five #135 stages and failure states',()=>{
  assert.equal(tracker(null,{uploaded:false}).label,'Uploaded');
+ assert.equal(tracker(null,{uploaded:false}).theme,'Saved');
  assert.equal(tracker({state:'queued',stage:'queued'}).label,'Queued');
+ assert.equal(tracker({state:'queued',stage:'queued'}).theme,'Tucked In');
  const reading=tracker({state:'leased',stage:'reading_pages',page:2,totalPages:3});
  assert.equal(reading.label,'Reading handwriting');
+ assert.equal(reading.theme,'Deciphering Script');
  assert.match(reading.live,/Reading page 2 of 3/);
  assert.equal(tracker({state:'leased',stage:'structuring'}).label,'Checking measurements');
+ assert.equal(tracker({state:'leased',stage:'structuring'}).theme,'Typesetting Card');
  assert.equal(tracker({state:'leased',stage:'verifying'}).label,'Checking measurements');
  assert.equal(tracker({state:'leased',stage:'zoom_checking'}).label,'Checking measurements');
  const ready=tracker({state:'done',stage:'ready',flaggedCount:3});
  assert.equal(ready.label,'Ready to review');
+ assert.equal(ready.theme,'Fresh Off the Press!');
  assert.equal(ready.flaggedCount,3);
  assert.match(ready.live,/3 ingredients to double-check/);
  const offline=tracker({state:'queued',stage:'queued',workerOnline:false});
@@ -49,6 +54,7 @@ test('pizza tracker maps the five #135 stages and failure states',()=>{
  assert.match(offline.live,/saved safely/);
  const failed=tracker({state:'manual',stage:'failed'});
  assert.equal(failed.failed,true);
+ assert.equal(failed.theme,'An ink blot over this line');
  assert.match(failed.live,/Couldn't read this one/);
  const upload=tracker(null,{uploadFailed:true});
  assert.equal(upload.uploadFailed,true);
@@ -58,8 +64,10 @@ test('pizza tracker maps the five #135 stages and failure states',()=>{
 test('batch chips bind to waiting, readyForReview and completed counts',()=>{
  assert.deepEqual(countsOf({counts:{waiting:4,active:1,readyForReview:1,completed:0}}),
   {waiting:4,active:1,readyForReview:1,completed:0});
- assert.deepEqual(chipLabels({waiting:4,readyForReview:1,completed:0}).map(c=>c.label),
-  ['4 waiting','1 ready to review']);
+ assert.deepEqual(chipLabels({waiting:4,active:1,readyForReview:1,completed:0}).map(c=>c.label),
+  ['5 tucked in · waiting','1 pressed · ready to review']);
  assert.deepEqual(chipLabels({waiting:0,readyForReview:0,completed:2}).map(c=>c.label),
-  ['0 waiting','0 ready to review','2 completed']);
+  ['2 completed']);
+ assert.deepEqual(chipLabels({waiting:2,readyForReview:1,completed:1}).map(c=>c.label),
+  ['2 tucked in · waiting','1 pressed · ready to review','1 completed']);
 });
