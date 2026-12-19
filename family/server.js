@@ -22,7 +22,7 @@ export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:100
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
 const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
-const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail)\.js)$/
+const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|scan-progress|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
   const week=w=>record(w)&&Array.isArray(w.plan)&&w.plan.every(p=>
@@ -478,7 +478,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
-      const captureScript=captures && path==='/scan.html'?'<script src="/family/captures/client.js"></script>':''
+      const captureScript=captures && ['/scan.html','/','/index.html','/review.html'].includes(path)?'<script src="/family/captures/client.js"></script>':''
       return reply(200,Buffer.from(html.replace('<head>',()=>'<head>'+script+captureScript)),types['.html'])
     }
     if(asset.test(path)||['/assets/ocrad.js','/assets/ocrad-source.tgz','/assets/ocrad-license.txt'].includes(path))return reply(200,read(path.slice(1)),types[extname(path)])

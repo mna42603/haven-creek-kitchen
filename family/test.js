@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
 import './pin-email.test.js'
+import './captures/progress.test.js'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0
@@ -423,6 +424,81 @@ test('heartbeat, expiry, bounded retry, manual restart and stale recognition',as
   assert.equal((await source(stale.lease)).status,409)
   assert.equal((await result(stale,{evidence:[]})).status,409)
   assert.equal((await read()).text,'human correction')
+})
+
+test('live scan progress persists allow-listed stages and reports queue or offline reader',async t=>{
+  const {owner,path,ok,worker,lease,read,tick,id}=await queuedCapture(t)
+  const queued=await read()
+  assert.equal(queued.job.state,'queued')
+  assert.equal(queued.job.stage,'queued')
+  assert.equal(queued.job.workerOnline,false)
+  assert.match(queued.job.availability,/Waiting for desktop reader/)
+  assert.equal(queued.job.queuePosition,0)
+  assert.equal(queued.job.lease,undefined)
+  const listed=ok(await owner.get('/api/captures'))
+  assert.equal(listed[0].job.stage,'queued')
+  assert.equal(listed[0].job.result,undefined)
+
+  const first=ok(await lease())
+  const leased=await read()
+  assert.equal(leased.job.state,'leased')
+  assert.equal(leased.job.stage,'reading_pages')
+  assert.equal(leased.job.workerOnline,true)
+  assert.equal(leased.job.page,1)
+  assert.equal(leased.job.totalPages,2)
+  assert.match(leased.job.stageLabel,/Reading page 1 of 2/)
+
+  ok(await worker(id+'/progress',{lease:first.lease,stage:'reading_pages',page:2,totalPages:2,detail:'ignore me'}))
+  assert.equal((await read()).job.stageLabel,'Reading page 2 of 2')
+  ok(await worker(id+'/heartbeat',{lease:first.lease,stage:'structuring'}))
+  assert.equal((await read()).job.stage,'structuring')
+  assert.equal((await read()).job.stageLabel,'Structuring recipe…')
+  ok(await worker(id+'/heartbeat',{lease:first.lease,stage:'verifying'}))
+  assert.equal((await read()).job.progressPct,90)
+
+  const before=await read()
+  ok(await worker(id+'/heartbeat',{lease:first.lease,stage:'not-a-stage',page:9,totalPages:9999}))
+  const ignored=await read()
+  assert.equal(ignored.job.stage,'verifying')
+  assert.equal(ignored.job.page,before.job.page)
+  ok(await worker(id+'/heartbeat',{lease:first.lease,stage:'x'.repeat(80)}))
+  assert.equal((await read()).job.stage,'verifying')
+
+  tick(1000)
+  ok(await worker(id+'/result',{lease:first.lease,version:first.version,hashes:first.pages.map(p=>p.sha256),
+    evidence:[{pageId:'a',box:[0,0,1,1],raw:'oats',alternatives:[],engine:'synthetic/1',uncertain:false,reason:null}]}))
+  const done=await read()
+  assert.equal(done.job.state,'done')
+  assert.equal(done.job.stage,'ready')
+  assert.equal(done.job.stageLabel,'Ready for review')
+  assert.equal(done.job.progressPct,100)
+})
+
+test('queue position, worker offline timeout and lease expiry revert to queued',async t=>{
+  const {login,ok,lease,tick}=await jobFixture(t)
+  const owner=await login('one')
+  const make=async key=>{
+    const path='/api/captures/'+ok(await owner.api('POST','/api/captures',{})).id
+    const source=ok(await owner.api('PUT',path+'/sources/'+key,Buffer.from(key),'text/plain'))
+    ok(await owner.api('PATCH',path,{version:1,text:'manual',pages:[{id:'p-'+key,sourceId:source.id}]}))
+    ok(await owner.api('POST',path+'/submit',{version:2}))
+    return path
+  }
+  assert.equal((await lease()).status,204)
+  const first=await make('one'), second=await make('two')
+  const read=async path=>ok(await owner.get(path))
+  assert.equal((await read(first)).job.queuePosition,0)
+  assert.equal((await read(second)).job.queuePosition,1)
+  assert.equal((await read(second)).job.workerOnline,true)
+  assert.equal((await read(second)).job.availability,'1 recipe ahead in queue')
+  const leased=ok(await lease())
+  tick(90001)
+  assert.equal((await read(first)).job.workerOnline,false)
+  tick(leased.ttlMs)
+  const expired=await read(first)
+  assert.equal(expired.job.state,'queued')
+  assert.equal(expired.job.stage,'queued')
+  assert.match(expired.job.availability,/Waiting for desktop reader|retry shortly|about a minute/)
 })
 
 

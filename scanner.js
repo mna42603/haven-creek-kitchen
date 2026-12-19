@@ -480,7 +480,7 @@ function hideReaderSuggestions(){
  const root=$('reader-suggestions');
  if(root){
   root.hidden=true;$('reader-suggestions-list').replaceChildren();
-  for(const id of ['reader-progress','reader-retake'])if($(id))$(id).hidden=true;
+  for(const id of ['reader-progress','reader-retake','scan-progress'])if($(id))$(id).hidden=true;
  }
 }
 // Page-level retake reasons, in plain words (#92).
@@ -519,23 +519,76 @@ const READER_PROGRESS={
  queued:'Queued for the reader. This page updates by itself when reading starts.',
  leased:'Reading now. This page updates by itself when the reader is done.'
 };
-let readerPoll=null,readerPollId=null,readerPollTick=null;
+let readerPoll=null,readerPollId=null,readerPollTick=null,readerPollWait=2000;
 if(document.addEventListener)document.addEventListener('visibilitychange',()=>{
  if(document.hidden||!readerPoll||!readerPollTick)return;
  clearTimeout(readerPoll);readerPoll=null;
  readerPollTick();
 });
+if(globalThis.addEventListener)globalThis.addEventListener('pagehide',()=>stopReaderPoll());
 function stopReaderPoll(){
  if(readerPoll)clearTimeout(readerPoll);
- readerPoll=null;readerPollId=null;
+ readerPoll=null;readerPollId=null;readerPollTick=null;readerPollWait=2000;
+}
+function progressView(job){
+ return globalThis.ScanProgress?ScanProgress.view(job):null;
+}
+function ensureProgressPanel(){
+ const root=$('reader-suggestions');
+ if(!root)return null;
+ let panel=$('scan-progress');
+ if(panel)return panel;
+ panel=element('div','');
+ panel.id='scan-progress';
+ panel.className='scan-progress';
+ panel.hidden=true;
+ const bar=element('div','');
+ bar.className='scan-progress-track';
+ bar.setAttribute('role','progressbar');
+ bar.setAttribute('aria-valuemin','0');
+ bar.setAttribute('aria-valuemax','100');
+ const fill=element('span','');
+ fill.className='scan-progress-fill';
+ fill.id='scan-progress-fill';
+ bar.append(fill);
+ const stage=element('p','');
+ stage.id='scan-progress-stage';
+ stage.className='scan-progress-stage';
+ const line=element('p','');
+ line.id='scan-progress-status';
+ line.className='scan-progress-status';
+ const review=element('a','Review recipe');
+ review.id='scan-progress-review';
+ review.className='button primary';
+ review.href='review.html';
+ review.hidden=true;
+ panel.append(bar,stage,line,review);
+ root.insertBefore(panel,$('reader-progress'));
+ return panel;
 }
 function showReaderProgress(job){
  const root=$('reader-suggestions'),line=$('reader-progress');
  if(!root||!line)return;
+ const view=progressView(job);
  const text=job&&READER_PROGRESS[job.state];
- if(!text){line.hidden=true;return;}
- line.textContent=text;
- line.hidden=false;
+ const panel=ensureProgressPanel();
+ if(!text&&!(view&&(view.ready||view.failed))){
+  line.hidden=true;
+  if(panel)panel.hidden=true;
+  return;
+ }
+ if(text){line.textContent=text;line.hidden=false;}
+ else line.hidden=true;
+ if(panel&&view){
+  panel.hidden=false;
+  $('scan-progress-stage').textContent=view.stageLabel;
+  $('scan-progress-status').textContent=view.availability;
+  const fill=$('scan-progress-fill');
+  fill.style.width=view.progressPct+'%';
+  panel.querySelector('.scan-progress-track').setAttribute('aria-valuenow',String(view.progressPct));
+  panel.querySelector('.scan-progress-track').setAttribute('aria-valuetext',view.stageLabel);
+  $('scan-progress-review').hidden=!view.review;
+ }else if(panel)panel.hidden=true;
  if(!readerSuggestions){
   $('reader-retake').hidden=true;
   $('reader-suggestions-note').hidden=true;
@@ -546,15 +599,17 @@ function showReaderProgress(job){
 }
 function watchReader(id,job){
  stopReaderPoll();
- if(!api||!id||!job||!(job.state in READER_PROGRESS)){showReaderProgress(null);return;}
+ const view=progressView(job);
+ if(!api||!id||!job||!(job.state in READER_PROGRESS||view&&(view.ready||view.failed))){showReaderProgress(job&&(view&&(view.ready||view.failed))?job:null);return;}
  showReaderProgress(job);
+ if(!(job.state in READER_PROGRESS))return;
  readerPollId=id;
  const started=Date.now();
  const tick=async()=>{
   readerPoll=null;
   if(readerPollId!==id||draft.id!==id)return;
   // Pause while the tab is hidden; visibilitychange checks again when it is shown.
-  if(document.hidden){if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,3000);return;}
+  if(document.hidden){if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,readerPollWait);return;}
   let current;
   try{current=await api.read(id);}catch{current=null;}
   if(readerPollId!==id||draft.id!==id)return;
@@ -562,7 +617,7 @@ function watchReader(id,job){
   const next=current?current.job:null;
   if(next&&!(next.state in READER_PROGRESS)){
    stopReaderPoll();
-   showReaderProgress(null);
+   showReaderProgress(next);
    status(describe(next));
    showReaderSuggestions(next);
    result(describe(next)+'. Private draft only.');
@@ -573,11 +628,12 @@ function watchReader(id,job){
    // Don't overwrite another message (for example a save error) the user may be reading.
    if(/- (Queued for the reader|Reading|Waiting for reader)$/.test($('sync-status').textContent))status(describe(next));
   }
+  readerPollWait=Math.min(8000,Math.round(readerPollWait*1.4));
   // Keep checking for up to 15 minutes, then leave the last status in place.
-  if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,3000);
+  if(Date.now()-started<15*60*1000)readerPoll=setTimeout(tick,readerPollWait);
  };
  readerPollTick=tick;
- readerPoll=setTimeout(tick,3000);
+ readerPoll=setTimeout(tick,readerPollWait);
 }
 function showReaderSuggestions(job){
  const root=$('reader-suggestions');
@@ -586,7 +642,7 @@ function showReaderSuggestions(job){
  if(!lines){hideReaderSuggestions();return;}
  readerSuggestions=lines;
  showVisionNote(job);
- showReaderProgress(null);
+ showReaderProgress(job&&job.state==='done'?job:null);
  const found=retakePages(job);
  const details=$('reader-lines-details'),retakeBox=$('reader-retake');
  if(found.length){
@@ -747,7 +803,7 @@ async function saveCapture(read=false){
   const job=read&&pages.length?await api.submit(draft.id,current.version,true):current.job;
   status(describe(job));
   showReaderSuggestions(job);
-  watchReader(draft.id,read?job:null);
+  watchReader(draft.id,job);
   result(describe(job)+'. Private draft only.');
   $('save-capture').textContent='Save privately';
  }catch(e){

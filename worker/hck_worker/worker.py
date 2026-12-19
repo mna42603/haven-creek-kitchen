@@ -29,7 +29,7 @@ from .client import AuthError, ClientError, JobClient, RedirectRefused
 from .netguard import NetworkBlocked
 from .engines.base import label
 from .preprocess import InputRejected, decode_image
-from .pipeline import process_image, process_native_pdf_page
+from .pipeline import process_image, process_native_pdf_page, verify_quantities
 from .storage import (DerivedStore, IntegrityError, OriginalStore, attempt_workspace, sha256_bytes,
                        valid_page_id)
 
@@ -155,20 +155,54 @@ class Worker:
                 seen[e.name]["failed"] = True
         return list(seen.values())
 
+    def _report(self, job: dict, stage: str, page: Optional[int] = None, total: Optional[int] = None, force: bool = True):
+        """Send a stage transition and refresh the lease. Best effort; never logs recipe text."""
+        beat = getattr(self.client, "heartbeat", None)
+        if beat is None or not job.get("lease"):
+            return
+        payload = {"stage": stage}
+        if page is not None:
+            payload["page"] = int(page)
+        if total is not None:
+            payload["totalPages"] = int(total)
+        job["_progress"] = payload
+        try:
+            expires = beat(job["id"], job["lease"], payload)
+        except TypeError:
+            try:
+                expires = beat(job["id"], job["lease"])
+            except (ClientError, OSError) as exc:
+                log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
+                return
+        except (ClientError, OSError) as exc:
+            log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
+            return
+        if expires:
+            job["expires"] = int(expires)
+        job["_beat_at"] = time.monotonic()
+
     def _keep_lease(self, job: dict):
         """Extend the lease at most every 60 s while a page is read (#92). Best effort."""
         beat = getattr(self.client, "heartbeat", None)
         if beat is None or not job.get("lease"):
             return lambda: None
-        state = {"last": time.monotonic()}
+        if "_beat_at" not in job:
+            job["_beat_at"] = time.monotonic()
 
         def progress():
             now = time.monotonic()
-            if now - state["last"] < 60:
+            if now - job.get("_beat_at", 0) < 60:
                 return
-            state["last"] = now
+            job["_beat_at"] = now
+            payload = job.get("_progress")
             try:
-                expires = beat(job["id"], job["lease"])
+                expires = beat(job["id"], job["lease"], payload) if payload else beat(job["id"], job["lease"])
+            except TypeError:
+                try:
+                    expires = beat(job["id"], job["lease"])
+                except (ClientError, OSError) as exc:
+                    log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
+                    return
             except (ClientError, OSError) as exc:
                 log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
                 return
@@ -183,7 +217,9 @@ class Worker:
         cache: dict[str, bytes] = {}
         evidence, pages = [], []
         self._failed_engines = set()
-        for page in job["pages"]:
+        total = len(job["pages"])
+        for index, page in enumerate(job["pages"], start=1):
+            self._report(job, "reading_pages", index, total)
             if not valid_page_id(page.get("id")):
                 # Page ids become derived file names; reject anything outside [A-Za-z0-9_-] (#44).
                 raise InputRejected("bad_page_id")
@@ -221,6 +257,9 @@ class Worker:
             self._failed_engines.update(result.failed_engines)
             if "after_page" in self.hooks:
                 self.hooks["after_page"](job, page)
+        self._report(job, "structuring", total, total)
+        self._report(job, "verifying", total, total)
+        verify_quantities(evidence)
         return evidence, pages
 
     def process(self, job: dict) -> Optional[int]:

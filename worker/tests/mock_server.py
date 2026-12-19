@@ -14,16 +14,18 @@ TOKEN = "test-token-not-a-secret"
 
 
 class MockJobServer:
-    def __init__(self, sources: dict[str, bytes], pages: list[dict], lease_ms: int = 300_000, heartbeat: bool = True):
+    def __init__(self, sources: dict[str, bytes], pages: list[dict], lease_ms: int = 300_000, heartbeat: bool = True, progress: bool = True):
         self.now_ms = 1_800_000_000_000
         self.sources = sources
         self.pages = [dict(p, sha256=hashlib.sha256(sources[p["sourceId"]]).hexdigest()) for p in pages]
         self.lease_ms = lease_ms
         self.heartbeat_enabled = heartbeat
+        self.progress_enabled = progress
         self.attempt = 0
         self.lease = None
         self.expires = 0
         self.accepted = []  # accepted result bodies
+        self.progress = []  # heartbeat/progress bodies
         self.log = []  # (method, path, status)
         self.auth_headers = []
         self.done = False
@@ -121,13 +123,16 @@ class MockJobServer:
                         return self._send(200, {"id": "j1", "pipeline": "v1", "version": 2, "lease": server.lease,
                                                 "expires": server.expires, "ttlMs": server.lease_ms,
                                                 "attempt": server.attempt, "pages": server.pages})
-                    if len(parts) == 4 and parts[3] == "heartbeat":
-                        if not server.heartbeat_enabled:
+                    if len(parts) == 4 and parts[3] in ("heartbeat", "progress"):
+                        if parts[3] == "progress" and not server.progress_enabled:
+                            return self._send(404)
+                        if parts[3] == "heartbeat" and not server.heartbeat_enabled:
                             return self._send(404)
                         b = self._body()
                         if b.get("lease") != server.lease or server.now_ms >= server.expires:
                             return self._send(409, {"error": "lease lost"})
                         server.expires = server.now_ms + server.lease_ms
+                        server.progress.append({k: b[k] for k in b if k != "lease"})
                         return self._send(200, {"expires": server.expires})
                     if len(parts) == 4 and parts[3] == "result":
                         b = self._body()

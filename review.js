@@ -228,6 +228,21 @@ function privateReviews(family){
    const rows=await request(api);
    active=null;edited=false;
    const queue=N('div');queue.className='private-list';
+   if(family.captures&&FamilyKitchen.captureAPI?.list){
+    try{
+     const scans=await FamilyKitchen.captureAPI.list();
+     for(const scan of Array.isArray(scans)?scans:[]){
+      const job=scan&&scan.job;
+      if(!job||!['queued','leased','manual'].includes(job.state))continue;
+      const view=globalThis.ScanProgress?ScanProgress.view(job):null;
+      const card=N('div');card.className='scan-progress';
+      card.append(N('strong',view?view.stageLabel:job.state==='leased'?'Reading now':'Queued for the reader'));
+      card.append(N('p',view?view.availability:(job.availability||'This scan is still being read.')));
+      const open=N('a','Open scan');open.href='scan.html';open.className='button';
+      card.append(open);queue.append(card);
+     }
+    }catch{}
+   }
    for(const row of rows){
     const action=row.approved?'View approved recipe':row.id?'Resume review':'Start review';
     const b=button(action,()=>run(async()=>{

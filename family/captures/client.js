@@ -34,6 +34,10 @@ window.FamilyKitchen.captureAPI=(()=>{
     list:()=>call('/api/captures'),
     create:clientId=>call('/api/captures','POST',{clientId}),
     read:id=>call(path(id)),
+    pending:async()=>{
+      const rows=await call('/api/captures');
+      return (Array.isArray(rows)?rows:[]).filter(row=>row&&row.job&&(row.job.state==='queued'||row.job.state==='leased'||row.job.state==='done'||row.job.state==='manual'));
+    },
     save:(id,changes)=>call(path(id),'PATCH',changes),
     submit:(id,version,retry=false)=>call(path(id)+'/submit','POST',{version,retry}),
     async upload(id,key,file) {

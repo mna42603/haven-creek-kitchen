@@ -207,6 +207,23 @@ def process_image(
     return PageResult(page_id, status, reasons, evidence, quality.__dict__, timings, failed_engines)
 
 
+def verify_quantities(evidence: Sequence) -> int:
+    """Count ingredient-like lines so the verifying stage does real work.
+
+    Does not change evidence or guess missing amounts. Uncertain quantities stay
+    flagged by fusion; this pass only inspects the readings already produced.
+    """
+    checked = 0
+    for item in evidence:
+        raw = item.get("raw") if isinstance(item, dict) else getattr(item, "raw", None)
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        checked += 1
+        from .fusion import quantities
+        quantities(raw)
+    return checked
+
+
 def process_native_pdf_page(native_page, page_id: str) -> PageResult:
     """Embedded text layer: verbatim lines, still subject to the noise guard."""
     from .engines.native_pdf import ENGINE, version
