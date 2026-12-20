@@ -133,7 +133,14 @@ async function trackerFits(page){
   assert.equal(label.wrap,'normal',label.text);
   assert.ok(label.width>0,label.text+' label width '+Math.round(label.width)+'px');
  }
- for(const chip of report.chips)assert.equal(chip.wrap,'break-word',chip.text);
+ for(const chip of report.chips)assert.equal(chip.wrap,'normal',chip.text);
+}
+
+async function openSteps(page,root='#scan-tracker'){
+ const details=page.locator(root+' .steps-disclosure');
+ if(!(await details.count()))return;
+ if(await details.locator('.pizza-tracker-steps').isVisible())return;
+ await details.locator('summary').click();
 }
 
 test('photo-first process shows the five-step tracker and batch chips',{
@@ -158,10 +165,13 @@ test('photo-first process shows the five-step tracker and batch chips',{
  await page.getByRole('button',{name:'Process recipe'}).tap();
  await page.locator('#scan-tracker').waitFor();
  await page.getByText('You can leave this page. We\'ll keep going.').waitFor();
- await page.locator('.pizza-tracker-live').filter({hasText:/Queued|Waiting/}).waitFor();
- assert.match(await page.locator('.pizza-tracker-live').textContent(),/Queued|Waiting/);
+ await page.locator('.pizza-tracker-live').filter({hasText:/Waiting for scanner|waiting its turn|ahead in line/}).waitFor();
+ assert.match(await page.locator('.pizza-tracker-live').textContent(),/Waiting for scanner|waiting its turn|ahead in line/);
  assert.match(await page.locator('.pizza-tracker-live').textContent(),/Waiting for scanner/);
  assert.equal(await page.locator('.pizza-tracker-live').getAttribute('aria-live'),'polite');
+ assert.equal(await page.locator('#scan-tracker .press-status').count(),0);
+ assert.equal(await page.locator('#scan-tracker .press-meta').count(),0);
+ await openSteps(page);
  await page.locator('#scan-tracker .lab').filter({hasText:'Queued'}).waitFor();
  await page.getByText('Follow the steps').waitFor();
  await page.getByRole('button',{name:'2 waiting'}).tap();
@@ -187,9 +197,18 @@ test('photo-first process shows the five-step tracker and batch chips',{
   }),stage);
   assert.match(await page.locator('.pizza-tracker-compact').textContent(),/Checking measurements/);
   const live=await page.locator('.pizza-tracker-live').textContent();
-  if(stage==='structuring')assert.match(live,/Organizing the recipe/);
-  if(stage==='verifying')assert.match(live,/Verifying amounts/);
-  if(stage==='zoom_checking')assert.match(live,/Checking handwriting up close/);
+  if(stage==='structuring'){
+   assert.equal(await page.locator('.press-heading').textContent(),'Organizing the recipe');
+   assert.match(live,/ingredients and steps/);
+  }
+  if(stage==='verifying'){
+   assert.equal(await page.locator('.press-heading').textContent(),'Verifying amounts');
+   assert.match(live,/quantity against the card/);
+  }
+  if(stage==='zoom_checking'){
+   assert.equal(await page.locator('.press-heading').textContent(),'Checking handwriting up close');
+   assert.match(live,/handwritten amounts/);
+  }
  }
 
  await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
@@ -204,7 +223,7 @@ test('photo-first process shows the five-step tracker and batch chips',{
   job:{state:'manual',stage:'failed'},counts:window.mockCounts,uploaded:true,captureId:'cap-1',
   onRetry:()=>{window.retried=true}
  }));
- await page.locator('.pizza-tracker-live').filter({hasText:"Couldn't read this one"}).waitFor();
+ await page.locator('.pizza-tracker-live').filter({hasText:/photos are safe/i}).waitFor();
  await page.locator('.pizza-tracker-safe').filter({hasText:'Your photos are safe.'}).waitFor();
  await page.getByRole('button',{name:'Try again'}).tap();
  assert.equal(await page.evaluate(()=>window.retried),true);
@@ -302,8 +321,11 @@ test('home batch drawer stays open across the tracker refresh',{
  await page.getByRole('button',{name:'1 waiting'}).click();
  await page.locator('.pizza-batch-drawer').waitFor();
  assert.equal(await page.locator('.pizza-batch-drawer').isHidden(),false);
+ await openSteps(page,'#scan-home-progress');
+ assert.equal(await page.locator('#scan-home-progress .steps-disclosure').evaluate(el=>el.open),true);
  await page.waitForTimeout(4500);
  assert.equal(await page.locator('.pizza-batch-drawer').isHidden(),false);
+ assert.equal(await page.locator('#scan-home-progress .steps-disclosure').evaluate(el=>el.open),true);
  await page.locator('.pizza-batch-drawer').getByText('Oat bowl').waitFor();
 });
 
@@ -339,6 +361,7 @@ test('tracker labels and chips wrap between words at 360px and 200% text',{
  await page.setInputFiles('#camera',await card(page,'Oats'));
  await page.locator('#pages figure').first().waitFor();
  await page.getByRole('button',{name:'Process recipe'}).tap();
+ await openSteps(page);
  await page.locator('#scan-tracker .pizza-step-label').first().waitFor();
  await page.evaluate(()=>{
   ScanProgress.mount(document.getElementById('scan-tracker'),{
@@ -383,6 +406,7 @@ test('cookbook press keeps SVG identity across polls and covers every stage',{
    job,counts:{waiting:2,active:1,readyForReview:1,completed:1},showAddAnother:true,
    onRetry:()=>{},...opts
   }),item);
+  await openSteps(page);
   await page.locator('#scan-tracker .lab').filter({hasText:item.scene==='attention'?"Couldn't read this one":item.real}).waitFor();
   assert.match(await page.locator('#scan-tracker .pizza-tracker-compact').textContent(),new RegExp(item.real==='Reading handwriting'&&item.scene==='attention'?"Couldn't read this one":item.real));
   assert.equal(await page.locator('#scan-tracker').getAttribute('data-scene'),item.scene);
@@ -446,6 +470,7 @@ test('reduced motion and narrow cookbook press stay within the viewport',{
   });
  });
  await page.locator('#scan-tracker .cookbook-scene').waitFor();
+ await openSteps(page);
  const motion=await page.evaluate(()=>{
   const scene=document.querySelector('#scan-tracker .cookbook-scene');
   const ribbon=document.querySelector('#scan-tracker .mark.now .ribbon');
@@ -631,6 +656,7 @@ test('ribbon labels stack on phones and stay in five columns on desktop',{
   const page=await browser.newPage({viewport:{width,height:844}});
   await page.goto(origin+'/scan.html');
   await mountChecking(page);
+  await openSteps(page);
   const report=await ribbonLayout(page);
   assert.equal(report.hits,0,width+'px labels overlap');
   assert.equal(report.columns,1,width+'px should stack bookmarks');
@@ -656,9 +682,155 @@ test('ribbon labels stack on phones and stay in five columns on desktop',{
  const tablet=await zoomed.newPage({viewport:{width:768,height:900}});
  await tablet.goto(origin+'/scan.html');
  await mountChecking(tablet);
+ await openSteps(tablet);
  const tabletReport=await ribbonLayout(tablet);
  assert.equal(tabletReport.hits,0,'768px at 200% labels overlap');
  assert.equal(tabletReport.columns,1,'768px at 200% should stack bookmarks');
+ assert.equal(await tablet.locator('#scan-tracker .pizza-tracker-steps').isVisible(),true);
  await fits(tablet);
  await tablet.close();
+});
+
+function visibleCaptionLines(root){
+ const caption=root.querySelector('.press-caption');
+ return [...caption.querySelectorAll('p,h2')].filter(el=>!el.hidden&&el.getClientRects().length).map(el=>el.textContent.trim()).filter(Boolean);
+}
+
+test('mobile card keeps one heading and one helpful status across every stage',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await page.goto(origin+'/scan.html');
+ await page.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+ });
+ const cases=[
+  {job:null,opts:{uploaded:false},heading:'Saving your card…',live:/Sending the photos now/},
+  {job:null,opts:{uploaded:true},heading:'Saved on this device',live:/reader has not started/},
+  {job:{state:'queued',stage:'queued',queuePosition:1,workerOnline:true},opts:{uploaded:true},heading:'Waiting for the reader',live:/1 recipe ahead in line/},
+  {job:{state:'leased',stage:'reading_pages',page:2,totalPages:3,workerOnline:true},opts:{uploaded:true},heading:'Reading handwriting',live:/Reading page 2 of 3/},
+  {job:{state:'leased',stage:'structuring',workerOnline:true},opts:{uploaded:true},heading:'Organizing the recipe',live:/ingredients and steps/},
+  {job:{state:'leased',stage:'verifying',workerOnline:true},opts:{uploaded:true},heading:'Verifying amounts',live:/quantity against the card/},
+  {job:{state:'leased',stage:'zoom_checking',workerOnline:true},opts:{uploaded:true},heading:'Checking handwriting up close',live:/handwritten amounts/},
+  {job:{state:'done',stage:'ready',flaggedCount:0},opts:{uploaded:true,captureId:'cap-ready'},heading:'Ready to review',live:/open it to check and save/},
+  {job:{state:'queued',stage:'queued',workerOnline:false},opts:{uploaded:true},heading:'Reader is offline',live:/Waiting for scanner/},
+  {job:null,opts:{uploaded:false,uploadFailed:true},heading:"Couldn't upload yet",live:/retry when you're back online/},
+  {job:null,opts:{uploaded:false,uploadFailed:true,interrupted:true},heading:'Upload was interrupted',live:/still on this device/},
+  {job:{state:'manual',stage:'failed',progressPct:100},opts:{uploaded:true,captureId:'cap-fail'},heading:'Could not read this recipe',live:/photos are safe/i}
+ ];
+ for(const item of cases){
+  await page.evaluate(({job,opts})=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job,counts:{waiting:1,active:0,readyForReview:1,completed:0},showAddAnother:true,title:'Oat bowl',...opts
+  }),item);
+  const report=await page.evaluate(visibleCaptionLines,await page.locator('#scan-tracker').elementHandle());
+  assert.equal(report.length,3,item.heading+' caption lines: '+report.join(' | '));
+  assert.match(report[0],/^Step \d of 5/);
+  assert.equal(report[1],item.heading);
+  assert.match(report[2],item.live);
+  assert.equal(report[2].includes(item.heading),false,report[2]);
+  assert.equal(await page.locator('#scan-tracker .press-status, #scan-tracker .press-meta').count(),0);
+  const repeats=report.filter(line=>line===item.heading).length;
+  assert.equal(repeats,1,item.heading+' repeated in '+report.join(' | '));
+ }
+ await fits(page);
+});
+
+test('390x844 ready card keeps review action and compact steps above the fold',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await page.goto(origin+'/scan.html');
+ await page.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+  document.getElementById('progress').textContent='';
+  document.getElementById('result').textContent='';
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'done',stage:'ready',flaggedCount:0,progressPct:100},
+   counts:{waiting:0,active:0,readyForReview:1,completed:0},
+   uploaded:true,captureId:'cap-fold',showAddAnother:true,title:'Oat bowl'
+  });
+ });
+ await page.getByRole('heading',{name:'Ready to review'}).waitFor();
+ await page.getByRole('link',{name:'Review recipe'}).waitFor();
+ const fold=await page.evaluate(()=>{
+  const root=document.getElementById('scan-tracker');
+  const pick=sel=>root.querySelector(sel).getBoundingClientRect();
+  const details=root.querySelector('.steps-disclosure');
+  return {
+   book:pick('.book').bottom,
+   tabs:pick('.tabs').bottom,
+   pill:pick('.step-pill').bottom,
+   heading:pick('.press-heading').bottom,
+   live:pick('.pizza-tracker-live').bottom,
+   review:pick('.pizza-tracker-actions .primary').bottom,
+   steps:details.querySelector('summary').getBoundingClientRect().bottom,
+   open:details.open,
+   stepsVisible:getComputedStyle(root.querySelector('.pizza-tracker-steps')).display!=='none'&&root.querySelector('.pizza-tracker-steps').getClientRects().length>0,
+   overflow:document.documentElement.scrollWidth-innerWidth,
+   caption:[...root.querySelectorAll('.press-caption p, .press-caption h2')].map(el=>el.textContent.trim())
+  };
+ });
+ assert.equal(fold.open,false);
+ assert.equal(fold.stepsVisible,false);
+ assert.ok(fold.book<=844,'book bottom '+fold.book);
+ assert.ok(fold.tabs<=844,'tabs bottom '+fold.tabs);
+ assert.ok(fold.pill<=844,'pill bottom '+fold.pill);
+ assert.ok(fold.heading<=844,'heading bottom '+fold.heading);
+ assert.ok(fold.live<=844,'live bottom '+fold.live);
+ assert.ok(fold.review<=844,'review bottom '+fold.review);
+ assert.ok(fold.steps<=844,'steps toggle bottom '+fold.steps);
+ assert.ok(fold.overflow<=0,'Horizontal overflow by '+fold.overflow+'px');
+ assert.deepEqual(fold.caption,[
+  'Step 5 of 5 · Ready to review',
+  'Ready to review',
+  'Your draft is ready — open it to check and save.'
+ ]);
+ await page.locator('#scan-tracker .steps-disclosure summary').click();
+ assert.equal(await page.locator('#scan-tracker .steps-disclosure').evaluate(el=>el.open),true);
+ await page.locator('#scan-tracker .pizza-step-label').filter({hasText:'Ready to review'}).waitFor();
+ await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+  job:{state:'done',stage:'ready',flaggedCount:0,progressPct:100},
+  counts:{waiting:0,active:0,readyForReview:1,completed:0},
+  uploaded:true,captureId:'cap-fold',showAddAnother:true,title:'Oat bowl'
+ }));
+ assert.equal(await page.locator('#scan-tracker .steps-disclosure').evaluate(el=>el.open),true);
+ await page.locator('#scan-tracker .steps-disclosure summary').click();
+ assert.equal(await page.locator('#scan-tracker .steps-disclosure').evaluate(el=>el.open),false);
+ await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
+  job:{state:'done',stage:'ready',flaggedCount:0,progressPct:100},
+  counts:{waiting:0,active:0,readyForReview:1,completed:0},
+  uploaded:true,captureId:'cap-fold',showAddAnother:true,title:'Oat bowl'
+ }));
+ assert.equal(await page.locator('#scan-tracker .steps-disclosure').evaluate(el=>el.open),false);
+ await fits(page);
+
+ const desktop=await browser.newPage({viewport:{width:1280,height:800}});
+ await desktop.goto(origin+'/scan.html');
+ await desktop.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'done',stage:'ready',flaggedCount:0},
+   counts:{waiting:0,active:0,readyForReview:1,completed:0},
+   uploaded:true,captureId:'cap-desk',title:'Oat bowl'
+  });
+ });
+ const desktopLayout=await desktop.evaluate(()=>{
+  const steps=document.querySelector('#scan-tracker .pizza-tracker-steps');
+  return {
+   visible:steps.getClientRects().length>0,
+   columns:getComputedStyle(steps).gridTemplateColumns.split(' ').filter(Boolean).length
+  };
+ });
+ assert.equal(desktopLayout.visible,true);
+ assert.equal(desktopLayout.columns,5);
+ await desktop.close();
 });

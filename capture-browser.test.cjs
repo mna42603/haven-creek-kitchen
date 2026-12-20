@@ -576,7 +576,7 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  await page.locator('#sync-status').filter({hasText:'Queued for the reader'}).waitFor();
  const live=page.locator('#scan-tracker');
  await live.waitFor();
- assert.match(await page.locator('#scan-tracker .pizza-tracker-live').textContent(),/Queued|Waiting for scanner|about a minute|ahead in queue/);
+ assert.match(await page.locator('#scan-tracker .pizza-tracker-live').textContent(),/Waiting for scanner|waiting its turn|ahead in line/);
 
  const lease=await (await worker('lease',{pipelines:['v1']})).json();
  const id=await page.evaluate(async pageId=>{
@@ -604,7 +604,7 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  assert.equal(posted.status(),200,await posted.text());
 
  await page.locator('#sync-status').filter({hasText:'Needs review'}).waitFor();
- await page.locator('#scan-tracker .pizza-tracker-live').filter({hasText:/Ready to review|Check/}).waitFor();
+ await page.locator('#scan-tracker .pizza-tracker-live').filter({hasText:/draft is ready|double-check|check and save/}).waitFor();
  await fits(page);
 
  // Retake from the page tray replaces the photo.
@@ -639,6 +639,6 @@ test('reader progress shows queued, reading and done, and a retake page shows on
  await page.selectOption('#drafts',queuedId);
  page.on('dialog',d=>d.accept());
  await page.click('#open-draft');
- await page.locator('#scan-tracker .pizza-tracker-live').filter({hasText:/Queued|Waiting for scanner/}).waitFor();
+ await page.locator('#scan-tracker .pizza-tracker-live').filter({hasText:/Waiting for scanner|waiting its turn|ahead in line/}).waitFor();
  assert.deepEqual(errors,[]);
 });

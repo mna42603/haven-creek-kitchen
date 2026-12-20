@@ -40,14 +40,18 @@ test('pizza tracker maps the five #135 stages and failure states',()=>{
  const reading=tracker({state:'leased',stage:'reading_pages',page:2,totalPages:3});
  assert.equal(reading.label,'Reading handwriting');
  assert.equal(reading.theme,'Deciphering Script');
+ assert.equal(reading.heading,'Reading handwriting');
  assert.match(reading.live,/Reading page 2 of 3/);
  assert.equal(tracker({state:'leased',stage:'structuring'}).label,'Checking measurements');
- assert.match(tracker({state:'leased',stage:'structuring'}).live,/Organizing the recipe/);
+ assert.equal(tracker({state:'leased',stage:'structuring'}).heading,'Organizing the recipe');
+ assert.match(tracker({state:'leased',stage:'structuring'}).live,/ingredients and steps/);
  assert.equal(tracker({state:'leased',stage:'structuring'}).theme,'Typesetting Card');
  assert.equal(tracker({state:'leased',stage:'verifying'}).label,'Checking measurements');
- assert.match(tracker({state:'leased',stage:'verifying'}).live,/Verifying amounts/);
+ assert.equal(tracker({state:'leased',stage:'verifying'}).heading,'Verifying amounts');
+ assert.match(tracker({state:'leased',stage:'verifying'}).live,/quantity against the card/);
  assert.equal(tracker({state:'leased',stage:'zoom_checking'}).label,'Checking measurements');
- assert.match(tracker({state:'leased',stage:'zoom_checking'}).live,/Checking handwriting up close/);
+ assert.equal(tracker({state:'leased',stage:'zoom_checking'}).heading,'Checking handwriting up close');
+ assert.match(tracker({state:'leased',stage:'zoom_checking'}).live,/handwritten amounts/);
  assert.equal(tracker(null,{uploaded:true}).saved,true);
  assert.match(tracker(null,{uploaded:true}).live,/reader has not started/);
  const failedPct=tracker({state:'manual',stage:'failed',progressPct:100});
@@ -55,19 +59,53 @@ test('pizza tracker maps the five #135 stages and failure states',()=>{
  assert.equal(failedPct.ready,false);
  const ready=tracker({state:'done',stage:'ready',flaggedCount:3});
  assert.equal(ready.label,'Ready to review');
+ assert.equal(ready.heading,'Ready to review');
  assert.equal(ready.theme,'Fresh Off the Press!');
  assert.equal(ready.flaggedCount,3);
  assert.match(ready.live,/3 ingredients to double-check/);
+ assert.doesNotMatch(ready.live,/^Ready to review/);
  const offline=tracker({state:'queued',stage:'queued',workerOnline:false});
+ assert.equal(offline.heading,'Reader is offline');
  assert.match(offline.live,/Waiting for scanner/);
  assert.match(offline.live,/saved safely/);
  const failed=tracker({state:'manual',stage:'failed'});
  assert.equal(failed.failed,true);
  assert.equal(failed.theme,'An ink blot over this line');
- assert.match(failed.live,/Couldn't read this one/);
+ assert.match(failed.live,/photos are safe/i);
  const upload=tracker(null,{uploadFailed:true});
  assert.equal(upload.uploadFailed,true);
- assert.match(upload.live,/Couldn't upload yet/);
+ assert.equal(upload.heading,"Couldn't upload yet");
+ assert.match(upload.live,/retry when you're back online/);
+});
+
+test('caption live lines stay helpful without repeating the stage heading',()=>{
+ const cases=[
+  [{uploaded:false},null],
+  [{uploaded:true},null],
+  [{uploaded:true},{state:'queued',stage:'queued',queuePosition:1}],
+  [{uploaded:true},{state:'leased',stage:'reading_pages',page:2,totalPages:3}],
+  [{uploaded:true},{state:'leased',stage:'structuring'}],
+  [{uploaded:true},{state:'leased',stage:'verifying'}],
+  [{uploaded:true},{state:'leased',stage:'zoom_checking'}],
+  [{uploaded:true},{state:'done',stage:'ready',flaggedCount:0}],
+  [{uploaded:true},{state:'queued',stage:'queued',workerOnline:false}],
+  [{uploaded:true,uploadFailed:true},null],
+  [{uploaded:true,uploadFailed:true,interrupted:true},null],
+  [{uploaded:true},{state:'manual',stage:'failed',progressPct:100}]
+ ];
+ for(const [opts,job] of cases){
+  const mapped=tracker(job,opts);
+  const live=mapped.live.trim();
+  const heading=mapped.heading.trim();
+  const label=mapped.label.trim();
+  assert.ok(live,heading);
+  assert.notEqual(live,heading);
+  assert.notEqual(live,label);
+  assert.equal(live.toLowerCase().includes(heading.toLowerCase()),false,live+' repeats '+heading);
+  assert.doesNotMatch(mapped.compact,/undefined/);
+ }
+ assert.match(tracker({state:'done',stage:'ready'}).live,/open it to check and save/);
+ assert.match(tracker({state:'queued',stage:'queued',queuePosition:1}).live,/1 recipe ahead in line/);
 });
 
 test('batch chips bind to waiting, readyForReview and completed counts',()=>{
@@ -100,5 +138,5 @@ test('verifiedPoint ignores four-pass placeholder boxes and keeps measured boxes
  assert.ok(measured);
  assert.equal(measured.x,0.12+0.42/2);
  assert.equal(measured.y,0.34+0.08/2);
- assert.match(tracker(null,{uploaded:true}).live,/Saved on this device/);
+ assert.match(tracker(null,{uploaded:true}).live,/reader has not started/);
 });
