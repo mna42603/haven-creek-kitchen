@@ -67,6 +67,9 @@ export function publicationService(db,now,reviews) {
       ingredients:planning.lines.map(line=>({text:line.raw,ingredient:line.name||null})),notes:[]
     }
     sql('INSERT INTO family_publications VALUES(?,?,?,?)').run(id,user,at,JSON.stringify(recipe))
+    for (const row of sql('SELECT id FROM review_revisions WHERE capture=?').all(c.id)) {
+      if (row.id!==id) sql('DELETE FROM family_publications WHERE revision=?').run(row.id)
+    }
     reviews.notePublication(r,user)
     return {id:recipe.id,revisionId:id}
   }

@@ -78,7 +78,16 @@
    x:box[0],y:box[1],w:box[2],h:box[3]
   };
  }
- const api={validBox,placeholderBox,measuredBox,pageById,matchIngredient,flaggedItems,reviewPlan,cropStyle};
+ function amountIssue(text){
+  const value=typeof text==='string'?text.trim():'';
+  if(!value)return 'empty';
+  if(/\/\//.test(value) || /(^|[^\d])\/|\/([^\d]|$)/.test(value))return 'malformed';
+  const broken=value.match(/(\d+)\s*\/\s*(\d+)/g)||[];
+  if(broken.some(part=>{const m=part.match(/(\d+)\s*\/\s*(\d+)/);return !m||+m[2]===0;}))return 'malformed';
+  if(value.includes('/') && !/\d+\s*\/\s*\d+/.test(value))return 'malformed';
+  return '';
+ }
+ const api={validBox,placeholderBox,measuredBox,pageById,matchIngredient,flaggedItems,reviewPlan,cropStyle,amountIssue};
  host.FractionReview=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);

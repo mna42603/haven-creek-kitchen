@@ -675,7 +675,20 @@
   $('timer-picker')?.querySelectorAll('[data-mins]').forEach(btn=>{
    btn.addEventListener('click',()=>{addTimer(btn.dataset.mins+' min timer',Number(btn.dataset.mins)*60000);$('timer-picker').hidden=true;});
   });
-  $('timer-picker-cancel')?.addEventListener('click',()=>{$('timer-picker').hidden=true;});
+  const closeTimerPicker=()=>{
+   const picker=$('timer-picker');
+   if(!picker||picker.hidden)return;
+   picker.hidden=true;
+   document.querySelector('.timer-new')?.focus();
+  };
+  $('timer-picker-cancel')?.addEventListener('click',closeTimerPicker);
+  document.addEventListener('keydown',event=>{
+   if(event.key!=='Escape')return;
+   const picker=$('timer-picker');
+   if(!picker||picker.hidden)return;
+   event.preventDefault();
+   closeTimerPicker();
+  });
   const wake=()=>{resetIdle();};
   for(const ev of ['pointerdown','keydown','touchstart'])document.addEventListener(ev,wake,{passive:true});
   document.addEventListener('visibilitychange',()=>{

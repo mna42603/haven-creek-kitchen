@@ -63,6 +63,10 @@
 .confirm-photo-dots{display:flex;gap:.4rem;justify-content:center;margin:.4rem 0}
 .confirm-photo-dot{min-width:2.75rem;min-height:2.75rem}
 .confirm-counter{font-weight:800;color:#5c2d16}
+.confirm-field-error{margin:.25rem 0 0;color:#9a4320;font-weight:700}
+.confirm-readings{margin:.7rem 0}
+.confirm-reading{margin:.45rem 0;padding:.45rem 0;border-bottom:1px solid #e4d7bf}
+.confirm-reading button[aria-pressed=true]{background:var(--deep);color:var(--paper)}
 .confirm-line{padding:.45rem 0;border-bottom:1px solid #e4d7bf}
 .confirm-flagged{background:#faf2e4;border-left:4px solid #9a4320;padding:.55rem .7rem;border-radius:.4rem}
 .fraction-review{display:grid;gap:.55rem;margin:.45rem 0}

@@ -71,6 +71,13 @@ test('substring evidence matches only when uniquely unambiguous',()=>{
  assert.equal(ambiguous,null);
 });
 
+test('rejects malformed fraction amounts and blank corrections',()=>{
+ assert.equal(FractionReview.amountIssue('1/3 cup'),'');
+ assert.equal(FractionReview.amountIssue('1//3 cup'),'malformed');
+ assert.equal(FractionReview.amountIssue('1/0 cup'),'malformed');
+ assert.equal(FractionReview.amountIssue(''),'empty');
+});
+
 test('lens stays still when offline, waiting, paused or failed',()=>{
  assert.equal(lensMotion({state:'leased',stage:'zoom_checking',workerOnline:true},{},'zoom'),'active');
  assert.equal(lensMotion({state:'leased',stage:'zoom_checking',workerOnline:false},{},'zoom'),'still');

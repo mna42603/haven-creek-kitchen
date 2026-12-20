@@ -760,6 +760,48 @@ body.large-text .cook-ingredients-panel .cook-ingredients-body { display: block;
   body.large-text .cook-ingredients-panel.is-open .cook-ingredients-body { display: block; }
 }
 
+body.wall-view .wall-timers .timer-actions button,
+body.wall-view .wall-timers .timer-new,
+body.wall-view .wall-timers .timer-picker button,
+body.cook-view .cook-timer-bar .timer-actions button,
+body.wall-view main .wall-timers .timer-actions button,
+body.wall-view main .wall-timers .timer-new,
+body.wall-view main .wall-timers .timer-picker button,
+body.cook-view main .cook-timer-bar .timer-actions button,
+body.wall-view .wall-timers .timer-actions button:hover,
+body.wall-view .wall-timers .timer-new:hover,
+body.wall-view .wall-timers .timer-picker button:hover,
+body.wall-view .wall-timers .timer-actions button:focus,
+body.wall-view .wall-timers .timer-new:focus,
+body.wall-view .wall-timers .timer-picker button:focus,
+body.wall-view .wall-timers .timer-actions button:focus-visible,
+body.wall-view .wall-timers .timer-new:focus-visible,
+body.wall-view .wall-timers .timer-picker button:focus-visible,
+body.wall-view .wall-timers .timer-actions button:active,
+body.wall-view .wall-timers .timer-new:active,
+body.wall-view .wall-timers .timer-picker button:active,
+body.cook-view .cook-timer-bar .timer-actions button:hover,
+body.cook-view .cook-timer-bar .timer-actions button:focus,
+body.cook-view .cook-timer-bar .timer-actions button:focus-visible,
+body.cook-view .cook-timer-bar .timer-actions button:active,
+body.wall-view main .wall-timers .timer-actions button:hover,
+body.wall-view main .wall-timers .timer-new:hover,
+body.wall-view main .wall-timers .timer-picker button:hover,
+body.wall-view main .wall-timers .timer-actions button:focus,
+body.wall-view main .wall-timers .timer-new:focus,
+body.wall-view main .wall-timers .timer-picker button:focus,
+body.wall-view main .wall-timers .timer-actions button:focus-visible,
+body.wall-view main .wall-timers .timer-new:focus-visible,
+body.wall-view main .wall-timers .timer-picker button:focus-visible,
+body.wall-view main .wall-timers .timer-actions button:active,
+body.wall-view main .wall-timers .timer-new:active,
+body.wall-view main .wall-timers .timer-picker button:active {
+  background: #16382e;
+  background-color: #16382e;
+  color: #f8efdb;
+  border-color: #f3cf82;
+}
+
 body.wall-view .timer-digits,
 body.cook-view .timer-digits {
   font-size: clamp(3rem, 1.8rem + 2vw, 3.4rem);

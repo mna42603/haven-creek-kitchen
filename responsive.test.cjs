@@ -23,4 +23,8 @@ assert.ok(js.includes("setAttribute('aria-label','Add meal for '"));
 assert.ok(js.includes("wall-view"));
 assert.ok(read('kitchen-display.css').includes('--kitchen-touch-target: 3.5rem'));
 assert.ok(read('index.html').includes('kitchen-display.js'));
+assert.ok(read('kitchen-display.css').includes('background-color: #16382e'));
+assert.ok(read('farm-masthead.css').includes('overflow-wrap:normal'));
+assert.ok(read('review.html').includes('aria-controls="editor"'));
+assert.ok(read('kitchen-display.js').includes("event.key!=='Escape'"));
 console.log('Responsive tokens, page wiring, touch and accessibility declarations passed.');

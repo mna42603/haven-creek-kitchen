@@ -102,7 +102,9 @@ test('private review across accounts, conflicts, grant removal and exact revisio
   assert.notEqual(corrected.id,rev.id)
   await owner.edit(unsure,'decisions',{...correction,value:'2 cups oats'},409)
   assert.equal(corrected.approved,false)
-  assert.ok(corrected.questions.every(q=>!q.outcome))
+  assert.equal(corrected.questions.find(q=>q.field===field).outcome,null)
+  assert.ok(corrected.questions.filter(q=>q.field!==field).every(q=>q.outcome==='yes'))
+  assert.ok(corrected.openEssential>=1)
   const current=revisions+'/'+corrected.id
   rev=await owner.call(current)
   assert.equal(rev.fields.ingredients,'1/2 cup oats')
