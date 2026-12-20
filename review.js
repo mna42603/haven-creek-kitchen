@@ -600,6 +600,14 @@ function privateReviews(family){
   }
   let record=listed&&listed.id?await request(api+'/'+encodeURIComponent(listed.id)):
    await request(api,{captureId:capture.id,version:capture.version});
+  async function publishApproved(current){
+   if(!confirm('Share this approved revision of “'+(current.fields&&current.fields.title||'this recipe')+'” with every household in the family cookbook?'))
+    return false;
+   await request('/api/revisions/'+encodeURIComponent(current.id)+'/publish',{version:current.version});
+   record=await request(api+'/'+encodeURIComponent(current.id));
+   announce('Saved to the cookbook.');
+   return true;
+  }
   const recipe=record.recipe||job.result&&job.result.recipe||{};
   const ingredients=Array.isArray(recipe.ingredients)?recipe.ingredients:[];
   const confirmed=new Set();
@@ -862,6 +870,19 @@ function privateReviews(family){
    form.append(more);
    const save=N('button','Save to cookbook');save.type='submit';save.className='primary';
    form.append(save);
+   if(record.owner&&record.approved&&!record.published&&family.publications){
+    const publish=N('button','Publish to cookbook');publish.type='button';publish.className='primary';
+    publish.id='confirm-publish';
+    publish.onclick=async()=>{
+     try{
+      const shared=await publishApproved(record);
+      if(shared)announce('Saved to the cookbook.');
+     }catch(err){
+      announce(err.status===409?'This recipe changed. Reload and try again.':'Could not publish. Try again.');
+     }
+    };
+    form.append(publish);
+   }
    form.onsubmit=async e=>{
     e.preventDefault();
     fields.title=title.value.trim();
@@ -940,9 +961,11 @@ function privateReviews(family){
        record=current;
       }
       if(record.owner&&record.approved&&!record.published&&family.publications){
-       await request('/api/revisions/'+encodeURIComponent(record.id)+'/publish',{version:record.version});
-       record=await request(api+'/'+encodeURIComponent(record.id));
-       announce('Saved to the cookbook.');
+       const shared=await publishApproved(record);
+       if(!shared){
+        announce('Approved. This recipe stays private until you publish it.');
+        await draw();
+       }
        return;
       }
       if(record.published)announce('Saved to the cookbook.');

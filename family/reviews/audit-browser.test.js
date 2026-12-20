@@ -268,6 +268,94 @@ test('audit #166 cleared title is rejected and empty ingredients can be added',{
   await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
 })
 
+test('B1 republish keeps a credited dish photo when no new photo is chosen',{skip},async t=>{
+  const {login,origin,worker}=await browsers(t)
+  const page=await login('cook',1280,800)
+  page.setDefaultTimeout(15000)
+  const saved=await readRecipe(page,worker,{
+    title:'Sample Photo Keep',yield:'1 bowl',
+    ingredients:[{raw:'1 cup oats',quantity:'1',unit:'cup',item:'oats',uncertain:false}],
+    steps:['Stir.'],uncertain_spans:[],abstained:false
+  })
+  await page.evaluate(async id=>{
+    async function send(path,body){
+      const r=await fetch('/api/revisions'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Kitchen-Guard':FamilyKitchen.guard},body:JSON.stringify(body)})
+      if(!r.ok)throw Error('setup '+r.status)
+      return r.json()
+    }
+    const capture=await FamilyKitchen.captureAPI.read(id)
+    let rev=await send('',{captureId:id,version:capture.version})
+    for(const q of rev.questions)rev=await send('/'+rev.id+'/decisions',{field:q.field,outcome:'yes',version:rev.version,line:q.kind==='ingredient'?{kind:'manual'}:undefined})
+    return send('/'+rev.id+'/approve',{version:rev.version})
+  },saved.id)
+  await page.goto(origin+'/review.html')
+  await page.locator('#private-work').getByText(/View approved recipe/).click()
+  await page.locator('#family-publication summary').click()
+  const png=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=800;canvas.height=600
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='#887766';ctx.fillRect(0,0,800,600)
+    ctx.fillStyle='#ffeedd';ctx.beginPath();ctx.arc(400,300,145,0,2*Math.PI);ctx.fill()
+    return canvas.toDataURL().split(',')[1]
+  })
+  await page.setInputFiles('#dish-photo',{name:'dish.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+  await page.locator('#dish-preview').waitFor()
+  await page.fill('#dish-credit','Test cook')
+  await page.check('#dish-approved')
+  await page.locator('#family-publish').click()
+  await page.locator('#publish-status a').waitFor()
+  const before=await page.evaluate(async()=>(await (await fetch('/recipes-preview.json')).json()).find(r=>r.title==='Sample Photo Keep'))
+  assert.equal(!!before.familyPhoto,true)
+  assert.equal(before.familyPhoto.credit,'Test cook')
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  const confirm=page.locator('#review-confirm')
+  await confirm.getByLabel('Yield').fill('2 bowls')
+  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  const after=await page.evaluate(async()=>(await (await fetch('/recipes-preview.json')).json()).find(r=>r.title==='Sample Photo Keep'))
+  assert.equal(after.yield,'2 bowls')
+  assert.equal(!!after.familyPhoto,true)
+  assert.equal(after.familyPhoto.credit,'Test cook')
+  assert.equal(after.familyPhoto.data,before.familyPhoto.data)
+})
+
+test('B3 confirm-view publish asks before sharing and keeps a declined recipe private',{skip},async t=>{
+  const {login,origin,worker}=await browsers(t)
+  const page=await login('cook',1280,800)
+  page.setDefaultTimeout(15000)
+  const saved=await readRecipe(page,worker,{
+    title:'Sample Share Prompt',yield:'1 bowl',
+    ingredients:[{raw:'1 cup oats',quantity:'1',unit:'cup',item:'oats',uncertain:false}],
+    steps:['Stir.'],uncertain_spans:[],abstained:false
+  })
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  const confirm=page.locator('#review-confirm')
+  await confirm.getByRole('button',{name:'Save to cookbook'}).waitFor()
+  page.removeAllListeners('dialog')
+  const dialogs=[]
+  page.on('dialog',dialog=>{dialogs.push(dialog.message());dialog.dismiss()})
+  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+  await page.locator('#private-status').getByText(/stays private until you publish/).waitFor()
+  assert.equal(dialogs.length,1)
+  assert.match(dialogs[0],/Share this approved revision of “Sample Share Prompt” with every household in the family cookbook\?/)
+  const stored=await page.evaluate(async id=>{
+    const rows=await fetch('/api/revisions',{cache:'no-store'}).then(r=>r.json())
+    const row=rows.find(item=>item.captureId===id)
+    return fetch('/api/revisions/'+row.id,{cache:'no-store'}).then(r=>r.json())
+  },saved.id)
+  assert.equal(stored.approved,true)
+  assert.equal(stored.published,false)
+  assert.equal(await page.evaluate(async()=>(await (await fetch('/recipes-preview.json')).json()).some(r=>r.title==='Sample Share Prompt')),false)
+  const publish=page.locator('#confirm-publish')
+  await publish.waitFor()
+  page.removeAllListeners('dialog')
+  page.on('dialog',dialog=>dialog.accept())
+  await publish.click()
+  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  assert.equal(await page.evaluate(async()=>(await (await fetch('/recipes-preview.json')).json()).some(r=>r.title==='Sample Share Prompt'&&r.familyRevision)),true)
+})
+
 test('audit #167 cookbook review links open the checklist without a capture 404',{skip},async t=>{
   const {login,origin}=await browsers(t)
   const page=await login('cook',1280,800)

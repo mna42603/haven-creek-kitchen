@@ -54,8 +54,14 @@ export function publicationService(db,now,reviews) {
     if (!result.eligible || result.lines.some(line=>Object.hasOwn(Object.prototype,line.ingredient.toLowerCase()))) reject(409)
     planning.eligible=true
     const contributor=sql('SELECT name FROM members WHERE id=? AND active=1').get(user).name
-    const at=now(),familyPhoto=thumbnail(b.photo,contributor,at)
+    const at=now()
+    const previous=sql(`SELECT p.revision,p.recipe FROM family_publications p
+      JOIN review_revisions r ON r.id=p.revision
+      WHERE r.capture=? AND p.revision<>? ORDER BY p.rowid DESC`).all(c.id,id)
+      .map(row=>({revision:row.revision,recipe:JSON.parse(row.recipe)}))
+    let familyPhoto=thumbnail(b.photo,contributor,at)
     if (familyPhoto && sql('SELECT 1 FROM originals WHERE capture=? AND sha256=?').get(c.id,familyPhoto.sha256)) reject(400)
+    if (!familyPhoto && b.photo===undefined) familyPhoto=previous[0]?.recipe.familyPhoto||null
     // Deliberate allowlist. Raw scans, evidence, private notes, memories and
     // access grants are never part of the cross-household cookbook.
     const recipe={
@@ -67,8 +73,9 @@ export function publicationService(db,now,reviews) {
       ingredients:planning.lines.map(line=>({text:line.raw,ingredient:line.name||null})),notes:[]
     }
     sql('INSERT INTO family_publications VALUES(?,?,?,?)').run(id,user,at,JSON.stringify(recipe))
-    for (const row of sql('SELECT id FROM review_revisions WHERE capture=?').all(c.id)) {
-      if (row.id!==id) sql('DELETE FROM family_publications WHERE revision=?').run(row.id)
+    for (const row of previous) {
+      migratePlanIds('family-'+row.revision,'family-'+id)
+      sql('DELETE FROM family_publications WHERE revision=?').run(row.revision)
     }
     reviews.notePublication(r,user)
     return {id:recipe.id,revisionId:id}
@@ -78,6 +85,27 @@ export function publicationService(db,now,reviews) {
     if (!match) reject(404)
     if (method!=='POST') reject(405)
     return reply(200,reviews.transaction(()=>publish(match[1],user,home,b)))
+  }
+  function rewritePlanIds(data,fromId,toId) {
+    let changed=false
+    const rewrite=week=>{
+      if (!week || !Array.isArray(week.plan)) return
+      for (const meal of week.plan) {
+        if (meal.id===fromId) { meal.id=toId; changed=true }
+      }
+    }
+    rewrite(data)
+    if (data?.weeks && typeof data.weeks==='object')
+      for (const week of Object.values(data.weeks)) rewrite(week)
+    return changed
+  }
+  function migratePlanIds(fromId,toId) {
+    if (!sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='plans'").get()) return
+    for (const row of sql('SELECT space,data FROM plans').all()) {
+      const data=JSON.parse(row.data)
+      if (rewritePlanIds(data,fromId,toId))
+        sql('UPDATE plans SET revision=revision+1,data=? WHERE space=?').run(JSON.stringify(data),row.space)
+    }
   }
   function validPlan(data) {
     const published=sql('SELECT 1 FROM family_publications WHERE revision=?')
