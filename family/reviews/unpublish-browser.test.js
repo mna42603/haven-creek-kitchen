@@ -60,6 +60,32 @@ test('cookbook delete asks for confirmation, cancels with Escape, and removes th
   assert.ok(box.width<=390 && box.height<=844)
   await cook.keyboard.press('Escape')
   await dialog.waitFor({state:'detached'})
+  await cook.evaluate(()=>{
+    const style=document.createElement('style')
+    style.textContent='html{font-size:32px !important}'
+    document.head.append(style)
+  })
+  await cook.getByRole('button',{name:'Delete'}).click()
+  await dialog.waitFor()
+  const opened=await dialog.evaluate(el=>{
+    const title=el.querySelector('#recipe-remove-title')
+    const warning=el.querySelector('p')
+    const titleBox=title.getBoundingClientRect()
+    const warningBox=warning.getBoundingClientRect()
+    const dialogBox=el.getBoundingClientRect()
+    return {
+      scrollTop:el.scrollTop,
+      titleVisible:titleBox.top>=dialogBox.top-1 && titleBox.bottom<=dialogBox.bottom+1 && titleBox.height>0,
+      warningVisible:warningBox.top>=dialogBox.top-1 && warningBox.top<dialogBox.bottom,
+      focused:document.activeElement===title
+    }
+  })
+  assert.equal(opened.scrollTop,0)
+  assert.equal(opened.titleVisible,true,JSON.stringify(opened))
+  assert.equal(opened.warningVisible,true,JSON.stringify(opened))
+  assert.equal(opened.focused,true)
+  await cook.keyboard.press('Escape')
+  await dialog.waitFor({state:'detached'})
   await cook.getByRole('button',{name:'Delete'}).click()
   await cook.locator('dialog.recipe-remove-dialog').getByRole('button',{name:'Delete recipe'}).click()
   await cook.locator('dialog.recipe-remove-dialog').waitFor({state:'detached'})

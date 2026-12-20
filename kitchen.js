@@ -30,7 +30,7 @@ function canRemoveFamily(r){return !!(family&&r?.familyRevision&&(family.admin||
 function closeRemoveDialog(dialog,restore){if(!dialog)return;dialog.close();dialog.remove();if(restore&&restore.isConnected)restore.focus({preventScroll:true});}
 function openRemoveDialog(r,mode,trigger){
  const dialog=N('dialog');dialog.className='recipe-remove-dialog';dialog.setAttribute('aria-labelledby','recipe-remove-title');dialog.setAttribute('aria-modal','true');
- const title=N('h2',mode==='delete'?'Delete this cookbook recipe?':'Unpublish this cookbook recipe?');title.id='recipe-remove-title';
+ const title=N('h2',mode==='delete'?'Delete this cookbook recipe?':'Unpublish this cookbook recipe?');title.id='recipe-remove-title';title.tabIndex=-1;
  const copy=N('p',mode==='delete'?'This removes “'+r.title+'” from the family cookbook and from household meal plans. This cannot be undone from the cookbook.':'This takes “'+r.title+'” out of the family cookbook and household meal plans. The private approved revision stays available to publish again.');
  const actions=N('div');actions.className='recipe-remove-actions';
  const cancel=button('Cancel',()=>closeRemoveDialog(dialog,trigger));cancel.type='button';cancel.className='recipe-remove-cancel';
@@ -50,7 +50,7 @@ function openRemoveDialog(r,mode,trigger){
  actions.append(cancel,confirm);dialog.append(title,copy,actions);document.body.append(dialog);
  dialog.addEventListener('cancel',e=>{e.preventDefault();closeRemoveDialog(dialog,trigger);});
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeRemoveDialog(dialog,trigger);}});
- dialog.showModal();cancel.focus();
+ dialog.showModal();dialog.scrollTop=0;title.focus({preventScroll:true});dialog.scrollTop=0;
 }
 function card(r){
  const a=N('article');a.className='recipe-card';const photo=RecipeMedia.figure(r);
