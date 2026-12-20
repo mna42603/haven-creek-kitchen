@@ -79,6 +79,7 @@ test('mobile review queue opens each waiting scan with one matching count',{skip
     for(let i=0;i<count;i++){
       const card=cards.nth(i)
       const title=await card.locator('strong').textContent()
+      const pill=await card.locator('.review-status-pill').textContent()
       await card.tap()
       await page.locator('#review-focus-title').waitFor()
       assert.equal(await page.locator('#review-focus-title').textContent(),title)
@@ -87,6 +88,12 @@ test('mobile review queue opens each waiting scan with one matching count',{skip
       const text=await counters.textContent()
       assert.match(text,/^(Nothing to double-check\. Review and save\.|1 ingredient to double-check|\d+ ingredients to double-check)$/)
       assert.equal(await page.getByText(/to double-check|Nothing to double-check/).count(),1)
+      if(pill==='Ready to save')assert.equal(text,'Nothing to double-check. Review and save.')
+      else{
+        const n=pill==='1 ingredient to check'?1:+pill.split(' ')[0]
+        assert.equal(text,n===1?'1 ingredient to double-check':n+' ingredients to double-check')
+      }
+      assert.equal((await page.locator('#private-status').textContent()).includes('Working...'),false)
       assert.equal(await overflow(page),true)
       await page.getByRole('link',{name:/Back to queue/}).tap()
       await page.locator('#review-queue-title').waitFor()
@@ -138,6 +145,7 @@ test('delete draft dialog cancels with Escape and removes the draft',{skip},asyn
   const notice=page.locator('#private-status').getByText('Draft deleted.')
   await notice.waitFor()
   assert.equal(await notice.isVisible(),true)
+  assert.equal((await page.locator('#private-status').textContent()).includes('Working...'),false)
   assert.equal(await page.locator('.review-queue-card').count(),0)
   assert.match(await page.locator('#review-queue-sub').textContent(),/Nothing to review right now/)
 })
@@ -173,6 +181,9 @@ test('unpublished cookbook drafts show Delete draft and can be removed',{skip},a
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
   await page.locator('#review-focus-title').waitFor()
   assert.equal(await page.getByRole('button',{name:'Delete draft'}).count(),0)
+  assert.equal(await page.getByRole('button',{name:'Save to cookbook'}).count(),0)
+  await page.getByText('In the cookbook',{exact:true}).waitFor()
+  await page.getByRole('link',{name:'Open in cookbook'}).waitFor()
   await page.evaluate(async rev=>{
     const response=await fetch('/api/revisions/'+rev.id+'/unpublish',{method:'POST',headers:{
       'Content-Type':'application/json','X-Kitchen-Guard':FamilyKitchen.guard
@@ -194,4 +205,65 @@ test('unpublished cookbook drafts show Delete draft and can be removed',{skip},a
     return response.status
   },saved.id)
   assert.equal(gone,404)
+})
+
+function contrastRatio(fg,bg){
+  const parse=c=>{
+    const m=String(c).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+    return m?[+m[1],+m[2],+m[3]]:null
+  }
+  const lum=rgb=>{
+    const f=v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4}
+    return 0.2126*f(rgb[0])+0.7152*f(rgb[1])+0.0722*f(rgb[2])
+  }
+  const a=parse(fg),b=parse(bg)
+  if(!a||!b)return 0
+  const L1=lum(a),L2=lum(b)
+  return (Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05)
+}
+
+test('queue header contrast, status clearing and older tools stack',{skip},async t=>{
+  const {login,origin,worker}=await browsers(t)
+  const page=await login('cook',390,844,true)
+  page.setDefaultTimeout(15000)
+  const saved=await seed(page)
+  await finish(page,worker,saved,{
+    title:'Skillet Buttermilk Biscuits',yield:'8 biscuits',
+    ingredients:[{raw:'2 cups flour',quantity:'2',unit:'cup',item:'flour',uncertain:true,review_reasons:['Check the flour']}],
+    steps:['Bake.'],uncertain_spans:[],abstained:false
+  })
+  for(const size of [{width:390,height:844},{width:1280,height:800}]){
+    await page.setViewportSize(size)
+    await page.goto(origin+'/review.html')
+    await page.locator('#review-queue-title').waitFor()
+    await page.locator('.review-queue-card').first().waitFor()
+    const header=await page.locator('.review-queue-head').evaluate(el=>{
+      const s=getComputedStyle(el)
+      const h1=getComputedStyle(el.querySelector('h1'))
+      const sub=getComputedStyle(el.querySelector('#review-queue-sub'))
+      const privacy=getComputedStyle(el.querySelector('.review-privacy'))
+      const pageBg=getComputedStyle(document.body).backgroundColor
+      return {bg:s.backgroundColor,h1:h1.color,sub:sub.color,privacy:privacy.color,pageBg}
+    })
+    assert.notEqual(header.bg,'rgb(22, 56, 46)')
+    const surface=header.bg==='rgba(0, 0, 0, 0)'||header.bg==='transparent'?header.pageBg:header.bg
+    assert.ok(contrastRatio(header.h1,surface)>=4.5,JSON.stringify(header))
+    assert.ok(contrastRatio(header.sub,surface)>=4.5,JSON.stringify(header))
+    assert.ok(contrastRatio(header.privacy,surface)>=4.5,JSON.stringify(header))
+    assert.equal((await page.locator('#private-status').textContent()).includes('Working...'),false)
+    const layout=await page.evaluate(()=>{
+      const completed=document.getElementById('review-completed-link').getBoundingClientRect()
+      const older=document.querySelector('.review-older-label').getBoundingClientRect()
+      return {completedBottom:completed.bottom,olderTop:older.top,direction:getComputedStyle(document.querySelector('.review-secondary')).flexDirection}
+    })
+    assert.equal(layout.direction,'column')
+    assert.ok(layout.olderTop>=layout.completedBottom-1,JSON.stringify(layout))
+    await page.locator('.review-queue-card').first().tap()
+    await page.locator('#review-focus-title').waitFor()
+    assert.equal((await page.locator('#private-status').textContent()).includes('Working...'),false)
+    const before=await page.locator('.confirm-counter').textContent()
+    assert.equal(before,'1 ingredient to double-check')
+    await page.getByRole('button',{name:'Confirm'}).tap()
+    await page.locator('.confirm-counter').getByText('Nothing to double-check. Review and save.').waitFor()
+  }
 })

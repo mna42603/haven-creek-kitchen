@@ -290,12 +290,25 @@ function privateReviews(family){
    return img;
   }catch{return placeholderThumb();}
  }
+ function unresolvedFlaggedCount(record,confirmed){
+  const ingredients=record&&record.recipe&&Array.isArray(record.recipe.ingredients)?record.recipe.ingredients:[];
+  const done=confirmed||new Set();
+  if(!confirmed){
+   for(const q of record&&record.questions||[]){
+    const match=/^ingredient\.(\d+)$/.exec(q.field||'');
+    if(match&&(q.outcome==='yes'||q.outcome==='correct'))done.add(+match[1]);
+   }
+  }
+  if(ingredients.length)return ingredients.filter((ing,i)=>ing&&ing.uncertain&&!done.has(i)).length;
+  return Number.isInteger(record&&record.flaggedCount)?record.flaggedCount:0;
+ }
  function pillFor(item){
   const pill=N('span');pill.className='review-status-pill';
+  const count=Number.isInteger(item.openCount)?item.openCount:item.flaggedCount;
   if(item.kind==='failed'){pill.classList.add('failed');pill.textContent="Couldn't read this one";}
-  else if(item.flaggedCount>0){
+  else if(count>0){
    pill.classList.add('flagged');
-   pill.textContent=item.flaggedCount===1?'1 ingredient to check':item.flaggedCount+' ingredients to check';
+   pill.textContent=count===1?'1 ingredient to check':count+' ingredients to check';
   }else{pill.classList.add('ready');pill.textContent='Ready to save';}
   return pill;
  }
@@ -328,6 +341,7 @@ function privateReviews(family){
    notice.scrollIntoView({block:'nearest'});
   }finally{
    loading=false;work.inert=false;work.removeAttribute('aria-busy');
+   if(notice.textContent==='Working...')notice.textContent='';
    work.querySelector('[data-review-focus]')?.focus({preventScroll:true});
   }
  }
@@ -358,9 +372,15 @@ function privateReviews(family){
    const item={
     captureId:row.captureId,revisionId:row.id,title:named(row.title)||named(scan.title)||named(scan.fields&&scan.fields.title)||'Untitled scan',
     owner:row.owner!==false,approved:!!row.approved,flaggedCount:job&&Number.isInteger(job.flaggedCount)?job.flaggedCount:0,
-    firstSourceId:scan.firstSourceId||(scan.pages&&scan.pages[0]&&scan.pages[0].sourceId)||null,
+    openCount:null,firstSourceId:scan.firstSourceId||(scan.pages&&scan.pages[0]&&scan.pages[0].sourceId)||null,
     kind:row.approved?'completed':kind,job
    };
+   try{
+    const record=row.id?await request(api+'/'+encodeURIComponent(row.id)):
+     await request(api,{captureId:row.captureId,version:row.version});
+    item.revisionId=record.id;
+    item.openCount=unresolvedFlaggedCount(record);
+   }catch{}
    if(item.title==='Untitled scan'&&FamilyKitchen.captureAPI?.read){
     try{
      const full=await FamilyKitchen.captureAPI.read(row.captureId);
@@ -394,7 +414,12 @@ function privateReviews(family){
   if(!item.owner)body.append(N('small','Assigned to you'));
   const chev=N('span','›');chev.className='review-queue-chevron';chev.setAttribute('aria-hidden','true');
   a.append(body,chev);
-  a.addEventListener('click',()=>{try{sessionStorage.setItem('hcf-review-focus',item.captureId);}catch{}});
+  a.addEventListener('click',()=>{
+   try{
+    sessionStorage.setItem('hcf-review-focus',item.captureId);
+    sessionStorage.setItem('hcf-review-from',item.approved||item.kind==='completed'?'completed':'queue');
+   }catch{}
+  });
   return a;
  }
  async function renderQueue(board,message){
@@ -540,9 +565,10 @@ function privateReviews(family){
    await showConfirm(record.captureId,{id:record.id,captureId:record.captureId});
   });
  }
- function backLink(count){
-  const a=N('a','← Back to queue ('+count+')');
-  a.className='review-back';a.href='review.html';
+ function backLink(count,completed=false){
+  const fromCompleted=completed||(()=>{try{return sessionStorage.getItem('hcf-review-from')==='completed';}catch{return false;}})();
+  const a=N('a',fromCompleted?'← Back to completed scans':'← Back to queue ('+count+')');
+  a.className='review-back';a.href=fromCompleted?'review.html?view=completed':'review.html';
   a.addEventListener('click',()=>{lastOpened=captureWanted();try{sessionStorage.setItem('hcf-review-focus',lastOpened);}catch{}});
   return a;
  }
@@ -696,7 +722,8 @@ function privateReviews(family){
    const title=N('h1',fields.title||'Untitled scan');
    title.tabIndex=-1;title.className='review-focus-title';title.id='review-focus-title';
    const head=N('div');head.className='review-focus-head';
-   head.append(backLink(waitingCount),title);
+   const readOnly=!!record.activelyPublished;
+   head.append(backLink(waitingCount,readOnly),title);
    const strip=N('button');strip.type='button';strip.className='review-original-strip';
    strip.append(await thumbFor(capture.id,(record.pages&&record.pages[0]&&record.pages[0].sourceId)||(capture.pages&&capture.pages[0]&&capture.pages[0].sourceId)));
    strip.append(N('span','Original scan · Tap to zoom and compare'));
@@ -735,14 +762,23 @@ function privateReviews(family){
     if(/^reading\.\d+$/.test(q.field||'')&&readingChoice.has(q.field))return false;
     return true;
    }):flagged.filter(({i})=>!confirmed.has(i));
-   const openCount=openChecks.length;
+   const openCount=flagged.filter(({i})=>!confirmed.has(i)).length;
    const counter=N('p',openCount===0?'Nothing to double-check. Review and save.':openCount===1?'1 ingredient to double-check':openCount+' ingredients to double-check');
    counter.className='confirm-counter'+(openCount===0?' is-clear':'');
    counter.setAttribute('role','status');
    form.append(readerPill(record,job),counter);
-   const cloud=cloudRereadBox(capture.id,capture.version,record.owner&&!record.approved);
+   if(readOnly){
+    const badge=N('p','In the cookbook');
+    badge.className='review-status-pill ready';
+    badge.setAttribute('role','status');
+    const cook=N('a','Open in cookbook');
+    cook.className='review-cookbook-link';
+    cook.href='print.html?id='+encodeURIComponent('family-'+record.id);
+    form.append(badge,cook);
+   }
+   const cloud=cloudRereadBox(capture.id,capture.version,record.owner&&!record.approved&&!readOnly);
    if(cloud)form.append(cloud);
-   if(record.owner)form.append(assignment(record));
+   if(record.owner&&!readOnly)form.append(assignment(record));
    const titleLabel=N('label','Recipe title'),titleInput=N('input');titleInput.value=fields.title;titleInput.id='confirm-title';titleLabel.append(titleInput);
    if(fieldErrors.title){const err=N('p',fieldErrors.title);err.className='confirm-field-error';err.id='confirm-title-error';titleInput.setAttribute('aria-invalid','true');titleInput.setAttribute('aria-describedby',err.id);titleLabel.append(err);}
    const yieldLabel=N('label','Yield'),yieldInput=N('input');yieldInput.value=fields.yield;yieldLabel.append(yieldInput);
@@ -756,7 +792,7 @@ function privateReviews(family){
     const row=N('div');row.className='confirm-line';
     const text=N('p',line);text.className='confirm-line-text';
     row.append(text);
-    if(ing.uncertain&&!confirmed.has(i)){
+    if(!readOnly&&ing.uncertain&&!confirmed.has(i)){
      row.classList.add('confirm-flagged');
      const badge=N('span',unresolved.has(i)?'Left unresolved':'Check this');
      badge.className='confirm-check-badge';
@@ -858,7 +894,7 @@ function privateReviews(family){
     ingList.append(emptyLabel);
    }
    const readings=(record.questions||[]).filter(q=>/^reading\.\d+$/.test(q.field||'')&&q.outcome!=='yes'&&q.alternatives?.length);
-   if(readings.length){
+   if(!readOnly&&readings.length){
     const box=N('div');box.className='confirm-readings';
     box.append(N('h3','Unclear words'));
     for(const q of readings){
@@ -881,6 +917,10 @@ function privateReviews(family){
    const dirLabel=N('label','Directions'),dirs=N('textarea');dirs.rows=6;dirs.value=fields.instructions;dirLabel.append(dirs);
    if(!String(fields.instructions||'').trim())dirLabel.append(N('p','Leave blank if the directions are not on the card.'));
    form.append(N('h3','Ingredients'),ingList,dirLabel);
+   if(readOnly){
+    titleInput.readOnly=true;yieldInput.readOnly=true;dirs.readOnly=true;
+    if(ingArea)ingArea.readOnly=true;
+   }
    const more=N('details');more.className='confirm-more';
    more.append(N('summary','More details'));
    for(const [key,label] of [['type','Source type'],['source','Who gave it'],['family','Family'],['story','Story'],['notes','Notes']]){
@@ -890,11 +930,11 @@ function privateReviews(family){
    more.append(N('strong','Raw text'),N('p',record.text||'No raw text saved.'));
    form.append(more);
    const save=N('button','Save to cookbook');save.type='submit';save.className='primary';
-   form.append(save);
-   if(record.owner&&record.approved&&family.publications&&RecipeMedia.publicationControls){
+   if(!readOnly)form.append(save);
+   if(!readOnly&&record.owner&&record.approved&&family.publications&&RecipeMedia.publicationControls){
     form.append(RecipeMedia.publicationControls(record));
    }
-   if(record.owner&&record.approved&&!record.published&&family.publications){
+   if(!readOnly&&record.owner&&record.approved&&!record.activelyPublished&&family.publications){
     const publish=N('button','Publish to cookbook');publish.type='button';publish.className='primary';
     publish.id='confirm-publish';
     publish.onclick=async()=>{

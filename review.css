@@ -154,6 +154,9 @@ body.review-live #private-explainer{display:none}
 body.review-live #private-review{background:transparent;border:0;padding:0;margin:0}
 body.review-live #review-queue-view:not([hidden]) ~ #private-review #review-confirm,
 body.review-live #review-completed-view:not([hidden]) ~ #private-review #review-confirm{display:none}
+.review-queue-head{
+ background:transparent;color:var(--ink);padding:0;position:static;border:0
+}
 .review-queue-head h1,.review-focus-title,#review-completed-title{
  font-family:Georgia,serif;font-weight:700;color:#1b3327;margin:.2rem 0 .45rem
 }
@@ -190,6 +193,8 @@ body.review-live #review-completed-view:not([hidden]) ~ #private-review #review-
  color:var(--pine);text-decoration:none;font-weight:700;border-top:1px solid var(--line-soft)
 }
 .review-quiet-row small{font-weight:500;color:var(--muted)}
+.review-secondary{display:flex;flex-direction:column;align-items:flex-start;gap:0}
+.review-cookbook-link{display:inline-flex;align-items:center;min-height:2.75rem;font-weight:700;color:var(--pine)}
 .review-older-label{margin:1rem 0 .2rem;font-size:.75rem;letter-spacing:.08em;color:var(--muted);font-weight:700}
 .review-back{
  display:inline-flex;align-items:center;min-height:2.75rem;color:var(--pine);font-weight:700;text-decoration:none
