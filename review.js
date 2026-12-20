@@ -424,12 +424,14 @@ function privateReviews(family){
   const small=N('small','Offline file tools: save or open a shared file');
   $('review-archive-link').append(small);
   if(message)announce(message);
-  const focusId=lastOpened||(()=>{try{return sessionStorage.getItem('hcf-review-focus')||'';}catch{return '';}})();
+  const focusedNow=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.capture||'':'';
+  const focusId=lastOpened||focusedNow||(()=>{try{return sessionStorage.getItem('hcf-review-focus')||'';}catch{return '';}})();
   lastOpened='';
-  try{sessionStorage.removeItem('hcf-review-focus');}catch{}
   const card=focusId&&listRoot.querySelector('[data-capture="'+CSS.escape(focusId)+'"]');
-  if(card)card.focus({preventScroll:true});
-  else if(message)notice.focus({preventScroll:true});
+  if(card){
+   card.focus({preventScroll:true});
+   try{sessionStorage.removeItem('hcf-review-focus');}catch{}
+  }else if(message)notice.focus({preventScroll:true});
   startPoll();
  }
  async function renderCompleted(board){
@@ -574,6 +576,7 @@ function privateReviews(family){
  async function showConfirm(captureId,listed,board){
   stopPoll();
   showChrome('focus');
+  try{sessionStorage.setItem('hcf-review-focus',captureId);}catch{}
   const confirmRoot=$('review-confirm');
   work.replaceChildren();
   confirmRoot.hidden=false;

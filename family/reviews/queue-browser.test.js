@@ -90,8 +90,12 @@ test('mobile review queue opens each waiting scan with one matching count',{skip
       assert.equal(await overflow(page),true)
       await page.getByRole('link',{name:/Back to queue/}).tap()
       await page.locator('#review-queue-title').waitFor()
+      const opened=page.locator('.review-queue-card').filter({hasText:title})
+      await opened.waitFor()
+      const captureId=await opened.getAttribute('data-capture')
+      await page.waitForFunction(id=>document.activeElement&&document.activeElement.dataset.capture===id,captureId)
       assert.equal(await page.evaluate(()=>document.activeElement&&document.activeElement.dataset.capture||document.activeElement.id),
-        await page.locator('.review-queue-card').filter({hasText:title}).getAttribute('data-capture'))
+        captureId)
     }
     await page.locator('#review-completed-link').tap()
     await page.locator('#review-completed-title').waitFor()
