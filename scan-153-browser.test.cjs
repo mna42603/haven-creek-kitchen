@@ -409,6 +409,106 @@ test('simulated four-pass placeholder boxes fall back to the full original',{
  },{pages:[{id:'page-front'}]})),null);
 });
 
+async function midWordBreak(page,selector,needle){
+ return page.evaluate(({selector,needle})=>{
+  const wordChar=ch=>/[0-9A-Za-z]/.test(ch);
+  const el=[...document.querySelectorAll(selector)].find(node=>(node.textContent||'').includes(needle));
+  if(!el)return 'missing '+needle;
+  const text=el.textContent||'';
+  const node=el.firstChild;
+  if(!node)return '';
+  const range=document.createRange();
+  let prevTop=null,prevChar='';
+  for(let i=0;i<text.length;i++){
+   range.setStart(node,i);range.setEnd(node,i+1);
+   const rect=range.getBoundingClientRect();
+   if(!rect.width&&!rect.height)continue;
+   if(prevTop!==null&&Math.abs(rect.top-prevTop)>2&&wordChar(prevChar)&&wordChar(text[i]))return text;
+   prevTop=rect.top;prevChar=text[i];
+  }
+  return '';
+ },{selector,needle});
+}
+
+test('360px at 200 percent text keeps Leave unresolved and Checking measurements intact',{
+ skip:chromium?false:'Supply playwright-core to run'
+},async t=>{
+ const origin=await serve(t);
+ const browser=await chromium.launch({
+  executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',
+  args:['--blink-settings=defaultFontSize=32']
+ });
+ t.after(()=>browser.close());
+ const scan=await browser.newPage({viewport:{width:360,height:900}});
+ await scan.goto(origin+'/scan.html');
+ await scan.evaluate(()=>{
+  document.getElementById('screen-capture').hidden=true;
+  document.getElementById('screen-process').hidden=false;
+  ScanProgress.mount(document.getElementById('scan-tracker'),{
+   job:{state:'leased',stage:'structuring',workerOnline:true},
+   counts:{waiting:1,active:1,readyForReview:0,completed:0},
+   uploaded:true,captureId:'cap-wrap',title:'Brown sugar cake'
+  });
+ });
+ await scan.locator('#scan-tracker .pizza-step-label').filter({hasText:'Checking measurements'}).waitFor();
+ assert.equal(await midWordBreak(scan,'#scan-tracker .pizza-step-label','Checking measurements'),'');
+ assert.ok(await scan.evaluate(()=>document.documentElement.scrollWidth<=360),'scan overflow '+await scan.evaluate(()=>document.documentElement.scrollWidth));
+ await scan.close();
+
+ const review=await browser.newPage({viewport:{width:360,height:900}});
+ await review.addInitScript(()=>{
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  window.FamilyKitchen={
+   id:'cook',name:'Synthetic Cook',reviews:true,captures:true,guard:'g',people:[],key:k=>k+'-test',
+   captureAPI:{
+    counts:async()=>({waiting:0,active:0,readyForReview:1,completed:0}),
+    list:async()=>[{id:'cap-wrap',job:{state:'done',stage:'ready',flaggedCount:1}}],
+    read:async()=>({
+     id:'cap-wrap',version:2,text:'1/3 cup brown sugar',
+     fields:{title:'Brown sugar cake',yield:'1 cake',ingredients:'1/3 cup brown sugar',instructions:'Stir.'},
+     pages:[{id:'page-front',sourceId:'src-front',type:'image/png'}],
+     sources:[{id:'src-front'}],
+     job:{state:'done',stage:'ready',flaggedCount:1,result:{
+      evidence:[{pageId:'page-front',box:[0.12,0.34,0.42,0.08],raw:'1/3 cup brown sugar'}],
+      recipe:{title:'Brown sugar cake',ingredients:[{raw:'1/3 cup brown sugar',quantity:'1/3',unit:'cup',item:'brown sugar',uncertain:true,review_reasons:['Check the fraction']}],steps:['Stir.']}
+     }}
+    })
+   }
+  };
+  const original=window.fetch;
+  window.fetch=async(url,opts)=>{
+   const path=String(url);
+   if(path.includes('/sources/')){
+    const blob=await original(png).then(r=>r.blob());
+    return new Response(blob,{status:200,headers:{'Content-Type':'image/png'}});
+   }
+   if(path.includes('/api/revisions')&&!path.includes('/api/revisions/')&&opts?.method==='POST'){
+    return new Response(JSON.stringify({
+     id:'rev-wrap',captureId:'cap-wrap',version:1,owner:true,approved:false,published:false,
+     fields:{title:'Brown sugar cake',yield:'1 cake',ingredients:'1/3 cup brown sugar',instructions:'Stir.'},
+     text:'1/3 cup brown sugar',pages:[{id:'page-front',sourceId:'src-front',type:'image/png'}],questions:[],history:[],
+     recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true,review_reasons:['Check the fraction']}]}
+    }),{status:200,headers:{'Content-Type':'application/json'}});
+   }
+   if(path.includes('/api/revisions')&&!path.includes('/api/revisions/'))return new Response(JSON.stringify([{id:'rev-wrap',captureId:'cap-wrap',version:1,title:'Brown sugar cake',owner:true}]),{status:200,headers:{'Content-Type':'application/json'}});
+   if(path.includes('/api/revisions/'))return new Response(JSON.stringify({
+    id:'rev-wrap',captureId:'cap-wrap',version:1,owner:true,
+    fields:{title:'Brown sugar cake',ingredients:'1/3 cup brown sugar'},
+    pages:[{id:'page-front',sourceId:'src-front',type:'image/png'}],questions:[],history:[],
+    recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true}]}
+   }),{status:200,headers:{'Content-Type':'application/json'}});
+   return original(url,opts);
+  };
+ });
+ await review.goto(origin+'/review.html?capture=cap-wrap');
+ await review.getByRole('button',{name:'Leave unresolved'}).waitFor();
+ assert.equal(await midWordBreak(review,'.fraction-actions button','Leave unresolved'),'');
+ const tap=await review.getByRole('button',{name:'Leave unresolved'}).evaluate(el=>el.getBoundingClientRect().height);
+ assert.ok(tap>=44,'Leave unresolved height '+tap);
+ assert.ok(await review.evaluate(()=>document.documentElement.scrollWidth<=360),'review overflow '+await review.evaluate(()=>document.documentElement.scrollWidth));
+ await review.close();
+});
+
 test('simulated layout stays usable at 320, 390 and 1280 including 200 percent text',{
  skip:chromium?false:'Supply playwright-core to run'
 },async t=>{
@@ -433,6 +533,23 @@ test('simulated layout stays usable at 320, 390 and 1280 including 200 percent t
    });
    await page.locator('#scan-tracker .cookbook-canvas').waitFor();
    await fits(page);
+   const stepBreak=await page.evaluate(()=>{
+    const wordChar=ch=>/[0-9A-Za-z]/.test(ch);
+    const el=[...document.querySelectorAll('#scan-tracker .pizza-step-label')].find(node=>/Checking measurements/.test(node.textContent||''));
+    if(!el)return 'missing Checking measurements';
+    const text=el.textContent||'';
+    const range=document.createRange();
+    let prevTop=null,prevChar='';
+    for(let i=0;i<text.length;i++){
+     range.setStart(el.firstChild,i);range.setEnd(el.firstChild,i+1);
+     const rect=range.getBoundingClientRect();
+     if(!rect.width&&!rect.height)continue;
+     if(prevTop!==null&&Math.abs(rect.top-prevTop)>2&&wordChar(prevChar)&&wordChar(text[i]))return text;
+     prevTop=rect.top;prevChar=text[i];
+    }
+    return '';
+   });
+   assert.equal(stepBreak,'',width+'px step label mid-word wrap: '+stepBreak);
    const tap=await page.locator('#scan-tracker .pizza-chip').first().evaluate(el=>el.getBoundingClientRect().height);
    assert.ok(tap>=44,width+' chip height '+tap);
    const colors=await page.locator('#scan-tracker .press-heading').evaluate(el=>{

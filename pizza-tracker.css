@@ -173,7 +173,8 @@
  line-height:1.25;
  color:#342c24;
  max-width:100%;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
  font-weight:700;
 }
 .mark .real{
@@ -181,7 +182,8 @@
  line-height:1.25;
  color:#4d4237;
  max-width:100%;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
 }
 .pizza-step-status{
  position:absolute;
@@ -418,6 +420,8 @@ main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
   font-size:1rem;
   width:100%;
   justify-self:stretch;
+  overflow-wrap:normal;
+  word-break:normal;
  }
  .book{width:100%}
  .tabs{margin-top:.35rem}

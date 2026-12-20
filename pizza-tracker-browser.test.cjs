@@ -130,7 +130,7 @@ async function trackerFits(page){
  assert.ok(report.trackerOverflow<=0,'Tracker overflow by '+report.trackerOverflow+'px');
  assert.equal(report.breaks.length,0,'Mid-word wrap: '+report.breaks.map(item=>item.broken).join(', '));
  for(const label of report.labels){
-  assert.equal(label.wrap,'break-word',label.text);
+  assert.equal(label.wrap,'normal',label.text);
   assert.ok(label.width>0,label.text+' label width '+Math.round(label.width)+'px');
  }
  for(const chip of report.chips)assert.equal(chip.wrap,'break-word',chip.text);

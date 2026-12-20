@@ -71,10 +71,16 @@
 .fraction-amount{display:grid;gap:.35rem}
 .fraction-amount input{min-height:2.75rem;width:100%;max-width:100%}
 .fraction-actions{display:flex;flex-wrap:wrap;gap:.5rem}
-.fraction-actions button{min-height:2.75rem}
+body main .fraction-actions button,
+.fraction-actions button{min-height:2.75rem;overflow-wrap:normal;word-break:normal;white-space:normal}
 .fraction-fallback{margin:.35rem 0;color:#5c2d16;font-weight:700}
 @media(max-width:52rem){
  .fraction-review-pair{grid-template-columns:1fr}
+}
+@media(max-width:30rem){
+ .fraction-actions{flex-direction:column;align-items:stretch}
+ body main .fraction-actions button,
+ .fraction-actions button{width:100%;padding-inline:.45rem}
 }
 .confirm-check-badge{display:inline-flex;align-items:center;gap:.35rem;margin:.25rem 0;padding:.15rem .55rem;border-radius:999px;border:1px solid #9a4320;background:#fff4ea;color:#5c2d16;font-weight:800}
 .confirm-check-icon{display:inline-grid;place-items:center;width:1.2rem;height:1.2rem;border-radius:50%;background:#9a4320;color:#fffdf7;font-size:.85rem}
