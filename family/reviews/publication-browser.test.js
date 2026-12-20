@@ -21,8 +21,7 @@ test('owner deliberately shares a credited thumbnail and another household plans
       line:q.kind==='ingredient'?{kind:'exact',name:'oats',unit:'cup',quantity:'1'}:undefined})
     return send('/'+rev.id+'/approve',{version:rev.version})
   },capture)
-  await cook.goto(origin+'/review.html')
-  await cook.locator('#private-work').getByText(/View approved recipe/).tap()
+  await cook.goto(origin+'/review.html?capture='+encodeURIComponent(capture.id))
   await cook.locator('#family-publication summary').tap()
   const png=await cook.evaluate(()=>{
     const canvas=document.createElement('canvas')

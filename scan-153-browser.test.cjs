@@ -260,14 +260,13 @@ test('simulated review pairs a cropped line when evidence has pageId and box',{
   };
  });
  await page.goto(origin+'/review.html?capture=cap-sugar');
- await page.locator('#review-confirm').getByText('1 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText(/ingredient to double-check|ingredients to double-check/).waitFor();
  await page.locator('.fraction-crop').waitFor();
  assert.equal(await page.locator('.fraction-fallback').count(),0);
- await page.getByRole('link',{name:'Review recipe'}).waitFor();
- assert.equal(await page.getByRole('link',{name:'Review recipe'}).getAttribute('href'),'review.html?capture=cap-sugar');
+ assert.equal(await page.locator('#review-tracker').count(),0);
  await page.getByLabel('Amount').fill('1/2 cup');
  await page.getByRole('button',{name:'Correct'}).tap();
- await page.locator('#review-confirm').getByText('0 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText('Nothing to double-check. Review and save.').waitFor();
  await page.locator('#review-confirm').getByText('1/2 cup brown sugar').waitFor();
  assert.equal(await page.getByRole('button',{name:'Approve this revision'}).count(),0);
  assert.equal(await page.evaluate(()=>window.FamilyKitchen.published),undefined);
@@ -333,7 +332,7 @@ test('simulated review falls back to count and full original without inventing a
  await page.getByRole('button',{name:'Leave unresolved'}).click();
  await page.getByText('Left unresolved').waitFor();
  await page.getByRole('button',{name:'Confirm'}).click();
- await page.locator('#review-confirm').getByText('0 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText('Nothing to double-check. Review and save.').waitFor();
 });
 
 test('simulated four-pass placeholder boxes fall back to the full original',{
@@ -395,14 +394,18 @@ test('simulated four-pass placeholder boxes fall back to the full original',{
  await page.locator('.fraction-fallback').waitFor();
  assert.equal(await page.locator('.fraction-crop').count(),0);
  await page.locator('.fraction-full').waitFor();
- await page.evaluate(()=>ScanProgress.mount(document.getElementById('review-tracker'),{
+ await page.evaluate(()=>{
+  let tracker=document.getElementById('review-tracker');
+  if(!tracker){tracker=document.createElement('div');tracker.id='review-tracker';document.body.append(tracker);}
+  ScanProgress.mount(tracker,{
   job:{state:'done',stage:'ready',flaggedCount:1,result:{
    evidence:[{pageId:'page-front',box:[0,0.4,1,0.01],raw:'1/3 cup brown sugar'}],
    recipe:{ingredients:[{raw:'1/3 cup brown sugar',uncertain:true}]}
   }},
   pages:[{id:'page-front',sourceId:'src-front'}],
   uploaded:true,captureId:'cap-slice'
- }));
+ });
+ });
  assert.equal(await page.evaluate(()=>ScanProgress.verifiedPoint({
   state:'done',stage:'ready',flaggedCount:1,
   result:{

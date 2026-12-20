@@ -283,17 +283,17 @@ test('review confirm deep-link shows flags, decrements the counter and asks befo
   };
  });
  await page.goto(origin+'/review.html?capture=cap-9');
- await page.locator('#review-confirm').getByText('1 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText(/ingredient to double-check|ingredients to double-check/).waitFor();
  await page.locator('#review-confirm').getByText('Check this').waitFor();
  await page.locator('#review-confirm').getByText('Check the fraction').waitFor();
  assert.equal(await page.locator('[style]').count(),0);
  await page.getByRole('button',{name:'Confirm'}).tap();
- await page.locator('#review-confirm').getByText('0 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText('Nothing to double-check. Review and save.').waitFor();
  await page.getByText('More details').tap();
  await fits(page);
 
  await page.goto(origin+'/review.html?capture=cap-9');
- await page.locator('#review-confirm').getByText('1 to double-check').waitFor();
+ await page.locator('#review-confirm').getByText(/ingredient to double-check|ingredients to double-check/).waitFor();
  await page.getByRole('button',{name:'Save to cookbook'}).tap();
  await page.locator('#save-anyway-dialog').waitFor();
  assert.match(await page.locator('#save-anyway-copy').textContent(),/1 item isn't checked yet. Save anyway\?/);

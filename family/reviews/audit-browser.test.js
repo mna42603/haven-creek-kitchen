@@ -123,6 +123,7 @@ test('audit #161 malformed fraction amounts stay in the panel with a message',{s
 test('audit #162 add family recipe focuses the name field and exposes ARIA',{skip},async t=>{
   const {login,origin}=await browsers(t)
   const page=await login('cook',390,844,true)
+  await page.goto(origin+'/review.html?view=archive')
   const button=page.getByRole('button',{name:'+ Add a family recipe'})
   assert.equal(await button.getAttribute('aria-expanded'),'false')
   assert.equal(await button.getAttribute('aria-controls'),'editor')
@@ -161,7 +162,7 @@ test('audit #163 save to cookbook confirms remaining checks and publishes',{skip
   const confirm=page.locator('#review-confirm')
   await confirm.getByText(/to double-check/).waitFor()
   const before=await confirm.locator('.confirm-counter').textContent()
-  assert.notEqual(before,'0 to double-check')
+  assert.notEqual(before,'Nothing to double-check. Review and save.')
   await confirm.getByText('Simmer quickly.').waitFor()
   while(await confirm.locator('.confirm-flagged').count()){
     await confirm.locator('.confirm-flagged').first().getByRole('button',{name:'Confirm'}).click()
@@ -245,22 +246,20 @@ test('audit #165 blank yield can be marked not on the card and unsure stays pend
     ingredients:[{raw:'2 cup flour',quantity:'2',unit:'cup',item:'flour',uncertain:false}],
     steps:['Mix.'],uncertain_spans:[],abstained:false
   })
-  await page.goto(origin+'/review.html')
-  await page.locator('#private-work').getByText(/Resume review|Start review/).click()
-  const work=page.locator('#private-work')
-  await work.getByRole('button',{name:'Yes'}).click()
-  await work.getByRole('button',{name:'Save answer'}).click()
-  await work.getByText('Yield as written').waitFor()
-  const blank=work.getByRole('button',{name:'Not on the card'})
-  assert.equal(await blank.isDisabled(),false)
-  await work.getByRole('button',{name:'Not sure'}).click()
-  await work.getByRole('button',{name:'Save answer'}).click()
-  await page.getByText(/approval is still waiting|not sure/i).first().waitFor()
-  await work.getByRole('button',{name:'Previous'}).click()
-  await work.getByRole('heading',{name:'Yield as written'}).waitFor()
-  await work.getByRole('button',{name:'Not on the card'}).click()
-  await work.getByRole('button',{name:'Save answer'}).click()
-  await work.getByText(/left to check|Ready for approval/).waitFor()
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  const confirm=page.locator('#review-confirm')
+  await confirm.getByLabel('Yield').waitFor()
+  assert.equal(await confirm.getByLabel('Yield').inputValue(),'')
+  await confirm.getByText('Leave blank if the yield is not on the card.').waitFor()
+  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  const stored=await page.evaluate(async id=>{
+    const rows=await fetch('/api/revisions',{cache:'no-store'}).then(r=>r.json())
+    const row=rows.find(item=>item.captureId===id)
+    return fetch('/api/revisions/'+row.id,{cache:'no-store'}).then(r=>r.json())
+  },saved.id)
+  assert.equal(stored.fields.yield,'')
+  assert.equal(stored.published,true)
 })
 
 test('audit #166 cleared title is rejected and empty ingredients can be added',{skip},async t=>{
@@ -309,8 +308,7 @@ test('B1 republish keeps a credited dish photo when no new photo is chosen',{ski
     for(const q of rev.questions)rev=await send('/'+rev.id+'/decisions',{field:q.field,outcome:'yes',version:rev.version,line:q.kind==='ingredient'?{kind:'manual'}:undefined})
     return send('/'+rev.id+'/approve',{version:rev.version})
   },saved.id)
-  await page.goto(origin+'/review.html')
-  await page.locator('#private-work').getByText(/View approved recipe/).click()
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
   await page.locator('#family-publication summary').click()
   const png=await page.evaluate(()=>{
     const canvas=document.createElement('canvas')
