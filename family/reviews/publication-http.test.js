@@ -129,3 +129,42 @@ test('publication requires approval and the owner, then preserves two independen
   assert.deepEqual((await cook.call('/')).initial,first)
   assert.deepEqual((await other.call('/')).initial,second)
 })
+
+test('republish migrates other households meal plans onto the new family recipe id',
+  {skip:integrated?false:'Requires #31 capture and #35 review services'},async t=>{
+  const [cook,,other]=await households(t)
+  const {id:captureId}=await cook.call('/api/captures',{})
+  const path='/api/captures/'+captureId
+  const original=await cook.call(path+'/sources/sheet','PRIVATE_ORIGINAL',200,'PUT')
+  const fields={title:'Sample Plan Keep',source:'Synthetic collection',yield:'1 serving',ingredients:'1 cup oats',instructions:'Stir.'}
+  const {version}=await cook.call(path,{version:1,text:'1 cup oats',fields,pages:[{id:'p',sourceId:original.id}]},200,'PATCH')
+  let rev=await cook.call('/api/revisions',{captureId,version})
+  for(const q of rev.questions){
+    const line=q.kind==='ingredient'?{kind:'exact',name:'oats',quantity:'1',unit:'cup'}:undefined
+    rev=await cook.edit(rev,'decisions',{field:q.field,outcome:'yes',line})
+  }
+  const approved=await cook.edit(rev,'approve')
+  const published=await cook.edit(approved,'publish')
+  const current=await cook.call('/api/revisions/'+approved.id)
+  const weekStart='2026-01-05'
+  const planned={plan:[{id:published.id,day:'Monday',meal:'Dinner',batches:1}],pantry:'',optional:false,stock:{},bought:{},ingredientChoices:{},
+    ingredientVersion:2,calendarVersion:1,weekStart,weeks:{}}
+  planned.weeks[weekStart]={plan:planned.plan,pantry:'',optional:false,stock:{},bought:{},ingredientChoices:{}}
+  await other.plan(planned)
+  const child=await cook.edit(current,'decisions',{field:'yield',outcome:'correct',value:'2 servings'})
+  let next=child
+  for(const q of next.questions){
+    if(q.outcome==='yes')continue
+    const line=q.kind==='ingredient'?{kind:'exact',name:'oats',quantity:'1',unit:'cup'}:undefined
+    next=await cook.edit(next,'decisions',{field:q.field,outcome:'yes',line})
+  }
+  const republished=await cook.edit(await cook.edit(next,'approve'),'publish')
+  assert.notEqual(republished.id,published.id)
+  const catalog=await other.catalog()
+  assert.equal(catalog.length,1)
+  assert.equal(catalog[0].id,republished.id)
+  const boot=await other.call('/')
+  assert.equal(boot.initial.plan[0].id,republished.id)
+  assert.equal(boot.initial.weeks[weekStart].plan[0].id,republished.id)
+  assert.equal(boot.rev>1,true)
+})

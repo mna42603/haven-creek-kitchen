@@ -281,8 +281,8 @@ window.FamilyKitchen=(()=>{
       .kitchen-account{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;background:#f3efe4;color:#123333;padding:.55rem 3%;font:600 15px system-ui}
       .kitchen-account :is(button,select){min-height:44px;max-width:100%;width:auto;margin:0;padding:.5rem .8rem;border:1px solid #ccc4b4;border-radius:12px;background:white;color:#123333;font:inherit}
       .kitchen-account button{margin-left:auto;cursor:pointer}
-      .kitchen-account .view-as{display:flex;align-items:center;gap:.4rem;margin:0;font:inherit}
-      .kitchen-account .view-as select{min-height:44px;max-width:16rem}
+      .kitchen-account .view-as{display:flex;align-items:center;gap:.4rem;margin:0;font:inherit;min-width:0;max-width:100%}
+      .kitchen-account .view-as select{min-height:44px;max-width:100%;width:min(18rem,100%)}
       .nav-more-panel .view-as{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;margin:0;padding:.45rem .7rem;color:#203b2d;font:600 .9rem/1.3 system-ui}
       .nav-more-panel .view-as select{width:100%;max-width:100%;min-height:44px;color:#123333;background:#fff;border:1px solid #ccc4b4;border-radius:12px}
       .impersonation-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.75rem;position:sticky;top:0;z-index:20;padding:.7rem 3%;background:#7a1f12;color:#fff8e7;font:700 16px/1.3 system-ui;border-bottom:3px solid #e8c36a}

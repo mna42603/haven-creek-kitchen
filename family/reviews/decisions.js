@@ -76,13 +76,17 @@ export function decision(q,body,snapshot) {
     }
   }
   if (outcome==='yes') {
-    if (!q.value.trim() || /\[check\b/i.test(q.value)) reject()
+    const blankOk=(q.field==='yield'||q.field==='instructions') && !String(q.value||'').trim()
+    if ((!q.value.trim() && !blankOk) || /\[check\b/i.test(q.value)) reject()
     if (q.kind==='ingredient') event.line=ingredient(body.line)
     if (event.line?.kind==='exact' && !agrees(q.value,event.line)) reject()
   }
   if (outcome==='correct') {
-    if (q.kind==='complete' || !valid(value,100000) || value.trim()===q.value) reject()
-    event.value=value.trim()
+    if (q.kind==='complete' || typeof value!=='string' || value.length>100000) reject()
+    const next=value.trim()
+    const blankOk=q.field==='yield'||q.field==='instructions'
+    if ((!next && !blankOk) || next===q.value) reject()
+    event.value=next
     if (q.kind==='evidence') snapshot.readings[q.index]=event.value
     else if (q.kind==='ingredient') {
       const items=rows(snapshot.fields.ingredients)

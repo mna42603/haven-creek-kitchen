@@ -54,7 +54,29 @@ test('review freezes evidence and derives the #24 projection only from exact-rev
   assert.ok(r.history.every(h=>h.by==='Cook'))
   const next=post(r,'decisions',{field:'ingredient.0',outcome:'correct',value:'3/4 cup oats'})
   assert.equal(next.parent,r.id)
-  assert.ok(!next.approved && next.openEssential===next.questions.length)
+  assert.ok(!next.approved && next.openEssential===1)
+  assert.equal(next.questions.find(q=>q.field==='ingredient.0').outcome,null)
+  assert.equal(next.questions.find(q=>q.field==='title').outcome,'yes')
+  assert.throws(()=>post(r,'approve'),{status:409})
+})
+
+test('blank yield and directions can be confirmed as not on the card',t=>{
+  const {db,start,post}=fixture(t)
+  db.prepare("UPDATE captures SET fields=? WHERE id='card'").run(JSON.stringify({title:'Oats',yield:'',ingredients:'1/2 cup oats',instructions:''}))
+  let r=start()
+  assert.equal(r.questions.find(q=>q.field==='yield').value,'')
+  r=post(r,'decisions',{field:'yield',outcome:'yes'})
+  r=post(r,'decisions',{field:'instructions',outcome:'yes'})
+  assert.equal(r.questions.find(q=>q.field==='yield').outcome,'yes')
+  assert.equal(r.questions.find(q=>q.field==='instructions').outcome,'yes')
+})
+
+test('unsure answers stay open and keep approval blocked',t=>{
+  const {start,post}=fixture(t)
+  let r=start()
+  r=post(r,'decisions',{field:'title',outcome:'unsure'})
+  assert.equal(r.questions.find(q=>q.field==='title').outcome,'unsure')
+  assert.ok(r.openEssential>0)
   assert.throws(()=>post(r,'approve'),{status:409})
 })
 test('a read grant cannot write, reassignment revokes and capture changes invalidate access',t=>{

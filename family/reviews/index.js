@@ -98,6 +98,37 @@ export function reviewService(db,now=Date.now) {
     const text=c.text||payload.transcription||''
     return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality,readerEngine,readerModel})
   }
+  const fieldValue=(snapshot,field)=>{
+    if (field==='complete') return 'complete'
+    if (field==='ingredients') return snapshot.fields.ingredients||''
+    const ingredient=/^ingredient\.(\d+)$/.exec(field)
+    if (ingredient) return (snapshot.fields.ingredients||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)[+ingredient[1]]||''
+    const reading=/^reading\.(\d+)$/.exec(field)
+    if (reading) {
+      const i=+reading[1]
+      return snapshot.readings?.[i]??snapshot.evidence?.[i]?.raw??''
+    }
+    return snapshot.fields[field]||''
+  }
+  function inheritedAnswers(id,snapshot) {
+    const answers=new Map()
+    const row=sql('SELECT * FROM review_revisions WHERE id=?').get(id)
+    if (row?.parent) {
+      const parent=sql('SELECT * FROM review_revisions WHERE id=?').get(row.parent)
+      if (parent) {
+        const parentSnap=JSON.parse(parent.snapshot)
+        for (const [field,event] of inheritedAnswers(parent.id,parentSnap)) {
+          if (event.outcome==='yes' && fieldValue(parentSnap,field)===fieldValue(snapshot,field))
+            answers.set(field,event)
+        }
+      }
+    }
+    for (const eventRow of sql('SELECT data FROM review_events WHERE revision=? ORDER BY rowid').iterate(id)) {
+      const event=JSON.parse(eventRow.data)
+      if (event.field) answers.set(event.field,event)
+    }
+    return answers
+  }
   function load(id,user,home) {
     const r=sql('SELECT * FROM review_revisions WHERE id=?').get(id)
     if (!r) reject(404)
@@ -105,11 +136,10 @@ export function reviewService(db,now=Date.now) {
     const owner=access(c,user,home)
     if (r.sourceVersion!==c.version || latest(c.id).id!==id) reject(409)
     const snapshot=JSON.parse(r.snapshot)
-    const answers=new Map()
+    const answers=inheritedAnswers(id,snapshot)
     const history=[]
     for (const row of sql('SELECT * FROM review_events WHERE capture=? ORDER BY rowid').iterate(c.id)) {
       const event=JSON.parse(row.data)
-      if (row.revision===id && event.field) answers.set(event.field,event)
       history.push({...event,by:row.byName,at:row.at,revision:row.revision})
     }
     const checks=questions(snapshot,answers),assigned=assignment(c.id)

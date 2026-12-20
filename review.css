@@ -46,7 +46,19 @@
 .review-evidence canvas{display:block;width:100%;max-height:52vh;object-fit:contain;background:var(--cream);margin-bottom:.65rem}
 .review-evidence p{max-height:50vh;overflow:auto}
 .review-choices button{flex:1;padding-inline:.6rem}
-.review-choices button[aria-pressed=true]{background:var(--deep);color:var(--paper)}
+.review-choices button[aria-pressed=true],
+body.review-page main .review-choices button[aria-pressed=true]:hover,
+body.review-page main .review-choices button[aria-pressed=true]:focus,
+body.review-page main .review-choices button[aria-pressed=true]:focus-visible,
+body.review-page main .review-choices button[aria-pressed=true]:active{background:var(--deep);background-color:var(--deep);color:var(--paper)}
+body.review-page main .answer-buttons .answer-yes[aria-pressed=true]:hover,
+body.review-page main .answer-buttons .answer-yes[aria-pressed=true]:focus,
+body.review-page main .answer-buttons .answer-yes[aria-pressed=true]:focus-visible,
+body.review-page main .answer-buttons .answer-yes[aria-pressed=true]:active{background:#244a33;background-color:#244a33;color:white}
+body.review-page main .answer-buttons .answer-no[aria-pressed=true]:hover,
+body.review-page main .answer-buttons .answer-no[aria-pressed=true]:focus,
+body.review-page main .answer-buttons .answer-no[aria-pressed=true]:focus-visible,
+body.review-page main .answer-buttons .answer-no[aria-pressed=true]:active{background:#9a4320;background-color:#9a4320;color:white}
 .reader-engine-pill{display:inline-block;margin:.25rem 0 .45rem;padding:.15rem .6rem;border-radius:999px;border:1px solid #c9b998;background:#f4ebdb;color:#3d4a3c;font-size:.78rem;font-weight:700}
 .cloud-reread{margin:.45rem 0 .7rem}
 .cloud-reread-notice{background:#f4ebdb;border-left:4px solid #9a4320;padding:.65rem .8rem;margin:.45rem 0}
@@ -63,6 +75,15 @@
 .confirm-photo-dots{display:flex;gap:.4rem;justify-content:center;margin:.4rem 0}
 .confirm-photo-dot{min-width:2.75rem;min-height:2.75rem}
 .confirm-counter{font-weight:800;color:#5c2d16}
+.confirm-field-error{margin:.25rem 0 0;color:#9a4320;font-weight:700}
+.confirm-readings{margin:.7rem 0}
+.confirm-reading{margin:.45rem 0;padding:.45rem 0;border-bottom:1px solid #e4d7bf}
+.confirm-reading button[aria-pressed=true],
+body.review-page main .confirm-reading button[aria-pressed=true]:hover,
+body.review-page main .confirm-reading button[aria-pressed=true]:focus,
+body.review-page main .confirm-reading button[aria-pressed=true]:focus-visible,
+body.review-page main .confirm-reading button[aria-pressed=true]:active{background:var(--deep);background-color:var(--deep);color:var(--paper)}
+#review-confirm{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .confirm-line{padding:.45rem 0;border-bottom:1px solid #e4d7bf}
 .confirm-flagged{background:#faf2e4;border-left:4px solid #9a4320;padding:.55rem .7rem;border-radius:.4rem}
 .fraction-review{display:grid;gap:.55rem;margin:.45rem 0}
