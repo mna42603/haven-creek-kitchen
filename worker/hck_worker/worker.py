@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import random
 import threading
@@ -115,14 +116,75 @@ class Journal:
 
 
 class Backoff:
+    """Exponential backoff with 0.8–1.2 jitter.
+
+    The unjittered delay is min(cap, base * 2**n). The exponent is capped before
+    any float conversion so arbitrarily long idle or error streaks cannot raise
+    OverflowError. Idle polling uses cap=IDLE_POLL_CAP_S, so jittered sleeps stay
+    at most IDLE_POLL_MAX_SLEEP_S and under the 90 s online window.
+    """
+
+    _JITTER_MIN = 0.8
+    _JITTER_SPAN = 0.4
+    # 2**1024 overflows IEEE-754 float; stay at or below 2**1023.
+    _MAX_EXPONENT = 1023
+    _DEFAULT_BASE = 15.0
+    _DEFAULT_CAP = 300.0
+
     def __init__(self, base: float = 15.0, cap: float = 300.0, rng: Optional[random.Random] = None):
         self.base, self.cap, self.n = base, cap, 0
         self.rng = rng or random.Random()
 
+    @staticmethod
+    def _positive_finite(value: object, fallback: float) -> float:
+        try:
+            number = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return fallback
+        if not math.isfinite(number) or number <= 0.0:
+            return fallback
+        return number
+
+    def _limits(self) -> tuple[float, float]:
+        base = self._positive_finite(self.base, self._DEFAULT_BASE)
+        cap = self._positive_finite(self.cap, max(base, self._DEFAULT_CAP))
+        return base, cap
+
+    def _attempt(self) -> int:
+        try:
+            n = int(self.n)
+        except (TypeError, ValueError):
+            return 0
+        return n if n > 0 else 0
+
+    def _unjittered_delay(self) -> float:
+        base, cap = self._limits()
+        if base >= cap:
+            return cap
+        n = self._attempt()
+        if n <= 0:
+            return min(cap, base)
+        # Bound the exponent before 2**n / ldexp so large n cannot overflow.
+        if n >= self._MAX_EXPONENT:
+            return cap
+        # If cap/base is already covered by this many doublings, stay at cap.
+        ratio = cap / base
+        if math.isfinite(ratio) and n >= math.ceil(math.log2(ratio)):
+            return cap
+        delay = base * math.ldexp(1.0, n)
+        if not math.isfinite(delay) or delay >= cap:
+            return cap
+        return delay
+
     def next(self) -> float:
-        delay = min(self.cap, self.base * (2 ** self.n))
-        self.n += 1
-        return delay * (0.8 + 0.4 * self.rng.random())
+        delay = self._unjittered_delay()
+        self.n = self._attempt() + 1
+        jitter = self._JITTER_MIN + self._JITTER_SPAN * self.rng.random()
+        result = delay * jitter
+        if not math.isfinite(result) or result <= 0.0:
+            _, cap = self._limits()
+            result = cap * self._JITTER_MIN
+        return result
 
     def reset(self) -> None:
         self.n = 0
