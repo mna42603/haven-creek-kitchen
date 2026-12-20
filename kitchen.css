@@ -144,3 +144,13 @@ body:not(.home-view) footer{margin-top:.8rem;padding:.7rem}
 /* Keep the three fields aligned on normal phones; reflow for very narrow screens or enlarged text. */
 #meal-form .meal-form-grid label :is(input,select){height:2.75rem;min-height:2.75rem;width:100%;box-sizing:border-box}
 @media(max-width:23rem){#meal-form .meal-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr))}}
+dialog.recipe-remove-dialog{width:min(92vw,28rem);max-width:calc(100vw - 1.5rem);max-height:min(88dvh,88vh);overflow:auto;padding:1.2rem;border:2px solid #7a1f12;border-radius:1rem;background:#fffdf6;color:#123333}
+.recipe-remove-dialog::backdrop{background:#102b2bcc}
+.recipe-remove-dialog h2{margin:.2rem 0 .7rem;color:#7a1f12}
+.recipe-remove-dialog p{margin:0 0 1rem;color:#123333}
+.recipe-remove-actions{display:flex;flex-wrap:wrap;gap:.7rem;justify-content:flex-end}
+.recipe-remove-actions button,.recipe-unpublish,.recipe-delete{min-height:2.75rem;min-width:2.75rem;padding:.55rem 1rem}
+.recipe-remove-cancel{background:#fff;color:#123333;border:2px solid #123333}
+.recipe-remove-confirm,.recipe-delete{background:#7a1f12;color:#fff8e7;border:2px solid #7a1f12}
+.recipe-unpublish{background:#fff;color:#7a1f12;border:2px solid #7a1f12}
+.recipe-remove-dialog button:focus-visible,.recipe-unpublish:focus-visible,.recipe-delete:focus-visible{outline:3px solid #b45309;outline-offset:3px}

@@ -26,6 +26,32 @@ const ready=MealChoices.ready;
 function reviewLink(r){const a=N('a',ready(r)?'Edit / check recipe':'Help check this recipe');a.className='button recipe-print';a.href='review.html?id='+encodeURIComponent(r.id);return a;}
 function printLink(r){const a=N('a','Print / PDF');a.className='button recipe-print';a.href='print.html?id='+encodeURIComponent(r.id);a.target='_blank';a.rel='noopener';a.setAttribute('aria-label','Print or save PDF of '+r.title);return a;}
 
+function canRemoveFamily(r){return !!(family&&r?.familyRevision&&(family.admin||family.id===r.contributorId));}
+function closeRemoveDialog(dialog,restore){if(!dialog)return;dialog.close();dialog.remove();if(restore&&restore.isConnected)restore.focus({preventScroll:true});}
+function openRemoveDialog(r,mode,trigger){
+ const dialog=N('dialog');dialog.className='recipe-remove-dialog';dialog.setAttribute('aria-labelledby','recipe-remove-title');dialog.setAttribute('aria-modal','true');
+ const title=N('h2',mode==='delete'?'Delete this cookbook recipe?':'Unpublish this cookbook recipe?');title.id='recipe-remove-title';
+ const copy=N('p',mode==='delete'?'This removes “'+r.title+'” from the family cookbook and from household meal plans. This cannot be undone from the cookbook.':'This takes “'+r.title+'” out of the family cookbook and household meal plans. The private approved revision stays available to publish again.');
+ const actions=N('div');actions.className='recipe-remove-actions';
+ const cancel=button('Cancel',()=>closeRemoveDialog(dialog,trigger));cancel.type='button';cancel.className='recipe-remove-cancel';
+ const confirm=button(mode==='delete'?'Delete recipe':'Unpublish recipe',async()=>{
+  confirm.disabled=cancel.disabled=true;
+  try{
+   const response=await fetch('/api/revisions/'+encodeURIComponent(r.revisionId)+'/'+(mode==='delete'?'delete':'unpublish'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Kitchen-Guard':family.guard},body:JSON.stringify({version:1})});
+   if(response.status===401){family.leave();return;}
+   if(!response.ok)throw Error(response.status===403?'You cannot remove this recipe.':'Could not remove this recipe. Try again.');
+   recipes=recipes.filter(item=>item.id!==r.id);
+   plan=plan.filter(item=>item.id!==r.id);
+   for(const week of Object.values(weeks))if(Array.isArray(week.plan))week.plan=week.plan.filter(item=>item.id!==r.id);
+   closeRemoveDialog(dialog,null);closeRecipe(true);filter();renderPlan();calc();
+  }catch(err){confirm.disabled=cancel.disabled=false;copy.textContent=err.message;confirm.focus();}
+ });
+ confirm.type='button';confirm.className='recipe-remove-confirm';
+ actions.append(cancel,confirm);dialog.append(title,copy,actions);document.body.append(dialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();closeRemoveDialog(dialog,trigger);});
+ dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeRemoveDialog(dialog,trigger);}});
+ dialog.showModal();cancel.focus();
+}
 function card(r){
  const a=N('article');a.className='recipe-card';const photo=RecipeMedia.figure(r);
  const content=N('div');content.className='recipe-card-copy';
@@ -60,6 +86,11 @@ function read(r){
  if(!r.familyRevision)actions.append(reviewLink(r));
  actions.append(printLink(r));
  if(ready(r)){const add=button('Add to meal plan',()=>{view('plan');openMeal('',r.id);});add.className='primary';actions.append(add);}
+ if(canRemoveFamily(r)){
+  const unpublish=button('Unpublish',()=>openRemoveDialog(r,'unpublish',unpublish));unpublish.type='button';unpublish.className='recipe-unpublish';
+  const remove=button('Delete',()=>openRemoveDialog(r,'delete',remove));remove.type='button';remove.className='recipe-delete';
+  actions.append(unpublish,remove);
+ }
  top.append(back,actions);
  const heading=N('div');heading.className='reader-heading';
  heading.append(N('div',r.category||'Recipe'));
@@ -214,5 +245,5 @@ $('week-start').value=weekStart;$('week-start').onchange=()=>{if($('week-start')
 function planForDate(key){const mon=monday(key);if(mon===weekStart)return plan;const w=weeks[mon]||{};return Array.isArray(w.plan)?w.plan:[];}
 function shoppingLeft(){return shoppingRows().filter(x=>bought[x.key]!==x.text).length;}
 window.KitchenApp={get recipes(){return recipes},get plan(){return plan},get weekStart(){return weekStart},ready,days,mealType,dateKey,offsetDay,monday,planForDate,shoppingLeft,view,read};
-const requestedParams=new URLSearchParams(location.search),requestedView=requestedParams.get('view')||location.hash.slice(1);view(requestedView==='pantry'?'plan':requestedView||'home');if(requestedView==='pantry'){$('pantry-panel').open=true;$('pantry').scrollIntoView({block:'center'});}
+const requestedParams=new URLSearchParams(location.search),requestedView=requestedParams.get('view')||location.hash.slice(1)||(location.pathname==='/plan'?'plan':'');view(requestedView==='pantry'?'plan':requestedView||'home');if(requestedView==='pantry'){$('pantry-panel').open=true;$('pantry').scrollIntoView({block:'center'});}
 function homeOverview(){const p=$('home-plan'),s=$('home-shopping');p.replaceChildren();s.replaceChildren();$('home-week').textContent=weekLabel();const meals=plan.map(x=>({r:recipes.find(r=>r.id===x.id),batches:x.batches,day:x.day||''})).filter(x=>ready(x.r)).sort((a,b)=>(days.indexOf(a.day)+7)%7-(days.indexOf(b.day)+7)%7);const l=N('div');l.className='agenda';const preview=meals.length?meals.slice(0,5):days.slice(0,5).map(day=>({day,r:null}));for(const m of preview){const row=N('div'),label=N('span',m.day?m.day.slice(0,3):'Prep');row.append(label);if(m.r){const b=button(m.r.title,()=>{view('cookbook');read(m.r);});b.title=m.r.title;row.append(b,N('small','× '+KT.fmt(m.batches)));}else{row.append(button('Choose a meal',()=>{view('plan');openMeal(m.day);}));}l.append(row);}p.append(l);if(meals.length>5)p.append(N('small','+'+(meals.length-5)+' more planned meals'));const rows=shoppingRows(),items=rows.filter(x=>bought[x.key]!==x.text);$('home-shopping-count').textContent=rows.length?items.length+' of '+rows.length+' items left':'No items yet';if(!items.length)s.append(N('p',rows.length?'Shopping complete.':meals.length?'Pantry covers the plan.':'Choose meals to build your list.'));else{for(const x of items.slice(0,4)){const lab=N('label',x.text);lab.className='home-shop-row';lab.title=x.text;const c=N('input');c.type='checkbox';c.onchange=()=>{bought[x.key]=x.text;save();update();};lab.prepend(c);s.append(lab);}if(items.length>4)s.append(N('small','+'+(items.length-4)+' more items'));}}

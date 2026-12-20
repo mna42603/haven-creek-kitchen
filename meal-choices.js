@@ -39,7 +39,7 @@ const MealChoices=(()=>{
  const units = new Map(Object.entries({
    cup:'cup',cups:'cup',teaspoon:'tsp',teaspoons:'tsp',tsp:'tsp',
    tablespoon:'tbsp',tablespoons:'tbsp',tbsp:'tbsp',g:'g',kg:'kg',oz:'oz',
-   lb:'lb',ml:'ml',l:'l',qt:'qt',count:'count'
+   lb:'lb',ml:'ml',l:'l',qt:'qt',count:'count',slice:'slice',slices:'slice'
  }));
  function rational(n,d){
    if(n<=0n||d<=0n)throw Error('quantity');

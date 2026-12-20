@@ -62,5 +62,5 @@ export function resolveSuite(raw){
 }
 
 export function suitePages(path){
-  return path==='/'||path==='/index.html'||path==='/scan.html'||path==='/review.html'
+  return path==='/'||path==='/index.html'||path==='/plan'||path==='/scan.html'||path==='/review.html'
 }

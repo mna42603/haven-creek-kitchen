@@ -15,7 +15,8 @@ export function sanitizeIngredient(raw){
     uncertain:raw.uncertain===true,
     review_reasons:flagReasons(raw.review_reasons)
   }
-  if(!item.raw)item.raw=[item.quantity,item.unit,item.item].filter(Boolean).join(' ')
+  if(!item.item)item.item=item.raw
+  item.raw=ingredientLine(item)
   if(!item.item)item.item=item.raw
   if(item.uncertain&&!item.review_reasons.length)item.review_reasons=['Confirm this measurement against the original card']
   if(!item.raw&&!item.item)return null
@@ -65,8 +66,40 @@ export function sanitizeQuality(raw){
   }
 }
 
+export function ingredientLine(ing){
+  if(!ing||typeof ing!=='object')return ''
+  const quantity=ing.quantity==null?'':String(ing.quantity).trim()
+  const unit=ing.unit==null?'':String(ing.unit).trim()
+  const item=ing.item==null?'':String(ing.item).trim()
+  const composed=[quantity,unit,item].filter(Boolean).join(' ')
+  const raw=typeof ing.raw==='string'?ing.raw.trim():''
+  if(!raw)return composed
+  if(!composed)return raw
+  const lower=raw.toLowerCase()
+  const hasQuantity=!quantity||lower.includes(quantity.toLowerCase())
+  const hasItem=!item||lower.includes(item.toLowerCase())
+  if(hasQuantity&&hasItem)return raw
+  if(!hasQuantity||lower===item.toLowerCase())return composed
+  return raw
+}
+
 export function ingredientLines(recipe){
-  return (recipe?.ingredients||[]).map(ing=>ing.raw||[ing.quantity,ing.unit,ing.item].filter(Boolean).join(' ')).filter(Boolean)
+  return (recipe?.ingredients||[]).map(ingredientLine).filter(Boolean)
+}
+
+function repairIngredientFields(fields,recipe){
+  const lines=String(fields.ingredients||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+  const items=recipe?.ingredients||[]
+  if(!lines.length||!items.length)return fields.ingredients||''
+  return lines.map((line,i)=>{
+    const ing=items[i]
+    if(!ing)return line
+    const item=String(ing.item||'').trim()
+    const raw=String(ing.raw||'').trim()
+    if(item && line.toLowerCase()===item.toLowerCase())return ingredientLine(ing)||line
+    if(raw && line.toLowerCase()===raw.toLowerCase())return ingredientLine(ing)||line
+    return line
+  }).join('\n')
 }
 
 export function fillEmptyFields(fields,recipe){
@@ -77,7 +110,7 @@ export function fillEmptyFields(fields,recipe){
   if(!String(next.ingredients||'').trim()){
     const lines=ingredientLines(recipe)
     if(lines.length)next.ingredients=lines.join('\n')
-  }
+  }else next.ingredients=repairIngredientFields(next,recipe)
   if(!String(next.instructions||'').trim()&&recipe.steps?.length)next.instructions=recipe.steps.join('\n')
   return next
 }

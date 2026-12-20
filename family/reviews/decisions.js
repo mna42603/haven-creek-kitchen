@@ -6,7 +6,7 @@ export function reject(status=400) {
   throw Object.assign(Error('Review request rejected'),{status})
 }
 
-const units=new Set(['cup','tsp','tbsp','g','kg','oz','lb','ml','l','qt','count'])
+const units=new Set(['cup','tsp','tbsp','g','kg','oz','lb','ml','l','qt','count','slice'])
 const rows=s=>(s||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 const valid=(s,max)=>typeof s==='string' && s.trim() && s.length<=max
 

@@ -5,7 +5,7 @@ const norm=s=>String(s||'').toLowerCase().trim().replace(/\s+/g,' ');
 const name=s=>aliases[norm(s)]||norm(s);
 const fractions={'½':'1/2','⅓':'1/3','⅔':'2/3','¼':'1/4','¾':'3/4','⅛':'1/8','⅜':'3/8','⅝':'5/8','⅞':'7/8'};
 function quantity(v){if(v==null)return null;let s=String(v).trim().replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g,m=>' '+fractions[m]).trim();if(/^\d+(?:\.\d+)?$/.test(s))return Number.isFinite(+s)?+s:null;let m=s.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);return m&&+m[3]>0?+(m[1]||0)+ +m[2]/+m[3]:null;}
-const aliasesU={cups:'cup',tablespoons:'tbsp',tablespoon:'tbsp',teaspoons:'tsp',teaspoon:'tsp',pounds:'lb',pound:'lb',lbs:'lb',ounces:'oz',ounce:'oz',cloves:'clove',ears:'ear',sticks:'stick',grams:'g',kilograms:'kg',milliliters:'ml',liters:'l',quarts:'qt',quart:'qt'};
+const aliasesU={cups:'cup',tablespoons:'tbsp',tablespoon:'tbsp',teaspoons:'tsp',teaspoon:'tsp',pounds:'lb',pound:'lb',lbs:'lb',ounces:'oz',ounce:'oz',cloves:'clove',ears:'ear',sticks:'stick',grams:'g',kilograms:'kg',milliliters:'ml',liters:'l',quarts:'qt',quart:'qt',slices:'slice'};
 function measure(raw,n){const u=aliasesU[norm(raw)]||norm(raw);if(['cup','tbsp','tsp','qt'].includes(u)||(u==='stick'&&n==='butter'))return ['us-volume',{cup:48,tbsp:3,tsp:1,stick:24,qt:192}[u]];if(['lb','oz'].includes(u))return ['us-weight',u==='lb'?16:1];if(['g','kg'].includes(u))return ['metric-weight',u==='kg'?1000:1];if(['ml','l'].includes(u))return ['metric-volume',u==='l'?1000:1];return [u?'unit:'+u:'count',1];}
 function display(d,n){if(d==='us-volume')return n>=48?['cup',48]:n>=3?['tbsp',3]:['tsp',1];if(d==='us-weight')return n>=16?['lb',16]:['oz',1];if(d==='metric-weight')return n>=1000?['kg',1000]:['g',1];if(d==='metric-volume')return n>=1000?['l',1000]:['ml',1];return [d==='count'?'':d.slice(5),1];}
 // Format only at the presentation boundary; aggregation and pantry math stay numeric.
@@ -32,7 +32,7 @@ function normalizeLine(x){
  if(x.quantity_text!=null||x.unit||x.ingredient||x.shopping_components?.length)return x;
  const text=norm(x.text);
  if(/\b(?:alternative|either|suggested|adaptation)\b/i.test(x.group||''))return x;
- const match=text.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?|(?:\d+\s*)?[½⅓⅔¼¾⅛⅜⅝⅞]) (cups?|tablespoons?|teaspoons?|tbsp|tsp|quarts?|qt|oz|ounces?|pounds?|lbs?|g|grams?|kg|kilograms?|ml|milliliters?|liters?) (?:\(([1-9]\d*) g\) )?([a-z]+(?:[ -][a-z]+)*)$/);
+ const match=text.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?|(?:\d+\s*)?[½⅓⅔¼¾⅛⅜⅝⅞]) (cups?|tablespoons?|teaspoons?|tbsp|tsp|quarts?|qt|oz|ounces?|pounds?|lbs?|g|grams?|kg|kilograms?|ml|milliliters?|liters?|slices?) (?:\(([1-9]\d*) g\) )?([a-z]+(?:[ -][a-z]+)*)$/);
  if(!match)return x;
  const [,amount,unit,grams,item]=match;
  if(!(quantity(amount)>0)||!Number.isFinite(quantity(amount)))return x;

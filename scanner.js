@@ -616,7 +616,20 @@ function applyReaderFields(job){
   if(recipe.title&&!value('title'))$('title').value=recipe.title;
   if(recipe.yield&&!value('yield'))$('yield').value=recipe.yield;
   if(Array.isArray(recipe.ingredients)&&recipe.ingredients.length&&!value('ingredients'))
-   $('ingredients').value=recipe.ingredients.map(ing=>ing.raw||[ing.quantity,ing.unit,ing.item].filter(Boolean).join(' ')).filter(Boolean).join('\n');
+   $('ingredients').value=recipe.ingredients.map(ing=>{
+    const quantity=ing&&ing.quantity!=null?String(ing.quantity).trim():'';
+    const unit=ing&&ing.unit!=null?String(ing.unit).trim():'';
+    const item=ing&&ing.item?String(ing.item).trim():'';
+    const composed=[quantity,unit,item].filter(Boolean).join(' ');
+    const raw=ing&&ing.raw?String(ing.raw).trim():'';
+    if(!raw)return composed;
+    if(!composed)return raw;
+    const lower=raw.toLowerCase();
+    const hasQuantity=!quantity||lower.includes(quantity.toLowerCase());
+    const hasItem=!item||lower.includes(item.toLowerCase());
+    if(hasQuantity&&hasItem)return raw;
+    return composed||raw;
+   }).filter(Boolean).join('\n');
   if(Array.isArray(recipe.steps)&&recipe.steps.length&&!value('instructions'))
    $('instructions').value=recipe.steps.join('\n');
   return;
