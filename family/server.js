@@ -361,7 +361,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(post && !worker && (req.headers.origin!==origin || !jsonType))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
-    if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
+    if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH','DELETE'].includes(req.method))) return reply(405)
     for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){
       if(map===sessions)clearImpersonation(v,k)
       map.delete(k)
@@ -377,19 +377,23 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       }else if(!session)return reply(401)
       if(req.method!=='GET'){
         if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
-        const raw=req.method==='PUT'
-        if(!raw && req.headers['content-type']!=='application/json')return reply(415)
-        const parts=[]
-        let size=0
-        for await(const part of req){
-          size+=part.length
-          if(size>(raw?12*1024*1024:jsonLimit))return reply(413)
-          parts.push(part)
-        }
-        b=Buffer.concat(parts)
-        if(!raw){
-          try{b=JSON.parse(b)}catch{return reply(400)}
-          if(!b || typeof b!=='object' || Array.isArray(b))return reply(400)
+        if(req.method==='DELETE'){
+          for await(const part of req){if(part.length)return reply(413)}
+        }else{
+          const raw=req.method==='PUT'
+          if(!raw && req.headers['content-type']!=='application/json')return reply(415)
+          const parts=[]
+          let size=0
+          for await(const part of req){
+            size+=part.length
+            if(size>(raw?12*1024*1024:jsonLimit))return reply(413)
+            parts.push(part)
+          }
+          b=Buffer.concat(parts)
+          if(!raw){
+            try{b=JSON.parse(b)}catch{return reply(400)}
+            if(!b || typeof b!=='object' || Array.isArray(b))return reply(400)
+          }
         }
       }
       if(worker)return captures.worker(req.method,path,b,req.headers,reply)
@@ -399,7 +403,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const id=bound.effective.id
       try{
         const service=revision ? (publications && /\/(publish|unpublish|delete)$/.test(path) ? publications : reviews) : captures
-        return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply)
+        return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply,{admin:!!bound.effective.admin})
       }
       catch(err){if(err.status)return reply(err.status);throw err}
     }

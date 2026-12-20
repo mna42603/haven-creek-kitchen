@@ -8,9 +8,11 @@ window.FamilyKitchen.captureAPI=(()=>{
       if (method==='PUT') {
         headers['Content-Type']=body.type
         headers['X-Source-Name']=encodeURIComponent(body.name)
+      } else if (method==='DELETE') {
+        body=undefined
       } else {
         headers['Content-Type']='application/json'
-        body=JSON.stringify(body)
+        body=JSON.stringify(body??{})
       }
     }
     const response=await fetch(url,{method,headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(90000)})
@@ -18,7 +20,7 @@ window.FamilyKitchen.captureAPI=(()=>{
       if (response.status===401) FamilyKitchen.leave()
       const message={
         401:'Sign in again to resume.',403:'Check your sign-in before retrying.',
-        404:'This draft is unavailable.',409:'Another save came first. Your changes are still here.',
+        404:'This draft is unavailable.',409:'Another save came first. Your changes are still here. Unpublish a cookbook recipe before deleting its draft.',
         413:'The file count or size limit was exceeded.',415:'Check the original file format.'
       }[response.status]
       throw Object.assign(Error(message||'Could not save. Check the connection.'),{status:response.status})
@@ -47,6 +49,7 @@ window.FamilyKitchen.captureAPI=(()=>{
       return rows.filter(row=>row&&row.job&&(row.job.state==='queued'||row.job.state==='leased'||row.job.state==='done'||row.job.state==='manual'));
     },
     save:(id,changes)=>call(path(id),'PATCH',changes),
+    remove:id=>call(path(id),'DELETE'),
     submit:(id,version,retry=false)=>call(path(id)+'/submit','POST',{version,retry}),
     cloudReread:(id,version)=>call(path(id)+'/cloud-reread','POST',{version,confirm:true}),
     async upload(id,key,file) {
