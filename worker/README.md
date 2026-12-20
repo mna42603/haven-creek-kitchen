@@ -61,7 +61,7 @@ The tests need no models or network. PaddleOCR and Ollama run only in `eval/` an
 | `HCK_CLOUD_VISION_UNCERTAINTY` | `[?]` ratio that counts as a tough local read. Default `0.35`. |
 | `HCK_CLOUD_VISION_ALLOW_HTTP` | Test-only loopback HTTP override. Leave unset in normal use. |
 
-`python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls with backoff (15 s doubling to 5 min, jittered) and stops on 401/403.
+`python -m hck_worker selftest` checks the network guard and engines; `once` runs one lease; `run` polls while idle with backoff capped at 30 s (jittered, always under the 90 s online window) and stops on 401/403. Unreachable-server errors still back off up to 5 min and reset after a successful poll. While a job is leased, a background heartbeat renews the lease about every 30 s so a long local read does not look offline.
 
 ## Server address pinning
 

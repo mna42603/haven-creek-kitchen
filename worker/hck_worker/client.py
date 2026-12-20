@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import socket
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -204,6 +205,8 @@ class JobClient:
         self.max_result_bytes = max_result_bytes
         # No proxies: the worker talks directly to the configured server only.
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects(), *handlers)
+        # Heartbeat thread and the job thread share this client (#157).
+        self._request_lock = threading.Lock()
 
     def __repr__(self) -> str:
         return f"JobClient({self.base!r}, token=<redacted>)"
@@ -221,19 +224,20 @@ class JobClient:
         return [self.scheme + "://" + self._authority(ip) + self._base_path + path for ip in self._pinned_targets]
 
     def _request(self, method: str, path: str, body: Optional[dict] = None, headers: Optional[dict] = None, limit: Optional[int] = None) -> Response:
-        targets = self._targets(path)
-        for i, url in enumerate(targets):
-            try:
-                return self._request_url(method, url, body, headers, limit)
-            except (urllib.error.URLError, OSError) as exc:
-                # Any failure without an HTTP answer moves to the next pinned address:
-                # a refused or failed connection, a TLS or certificate failure, a timeout,
-                # or a network-guard block. Every attempt still goes only to a pinned IP,
-                # never to the hostname. An HTTP answer (including a refused redirect or a
-                # rejected token) is returned or raised at once (#107 N4).
-                if isinstance(exc, urllib.error.HTTPError) or i == len(targets) - 1:
-                    raise
-        raise AssertionError("unreachable")
+        with self._request_lock:
+            targets = self._targets(path)
+            for i, url in enumerate(targets):
+                try:
+                    return self._request_url(method, url, body, headers, limit)
+                except (urllib.error.URLError, OSError) as exc:
+                    # Any failure without an HTTP answer moves to the next pinned address:
+                    # a refused or failed connection, a TLS or certificate failure, a timeout,
+                    # or a network-guard block. Every attempt still goes only to a pinned IP,
+                    # never to the hostname. An HTTP answer (including a refused redirect or a
+                    # rejected token) is returned or raised at once (#107 N4).
+                    if isinstance(exc, urllib.error.HTTPError) or i == len(targets) - 1:
+                        raise
+            raise AssertionError("unreachable")
 
     def _request_url(self, method: str, url: str, body: Optional[dict], headers: Optional[dict], limit: Optional[int]) -> Response:
         data = json.dumps(body, separators=(",", ":")).encode() if body is not None else None

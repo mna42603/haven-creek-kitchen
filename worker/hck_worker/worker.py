@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import random
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -39,6 +40,16 @@ from .storage import (DerivedStore, IntegrityError, OriginalStore, attempt_works
 log = logging.getLogger("hck_worker")
 
 DEFAULT_FAILURE_WARN_AFTER = 5
+# family/captures/progress.js ONLINE_MS is 90_000. Idle polls must stay well below that
+# so a healthy worker keeps worker_presence.last_seen fresh (#157).
+IDLE_POLL_BASE_S = 15.0
+IDLE_POLL_CAP_S = 30.0
+ERROR_BACKOFF_BASE_S = 15.0
+ERROR_BACKOFF_CAP_S = 300.0
+DEFAULT_HEARTBEAT_INTERVAL_S = 30.0
+HEARTBEAT_THREAD_NAME = "hck-lease-heartbeat"
+# Backoff.next() applies 0.8–1.2 jitter, so a 30 s cap still sleeps at most 36 s.
+IDLE_POLL_MAX_SLEEP_S = IDLE_POLL_CAP_S * 1.2
 
 
 def failure_warn_after(environ=None) -> int:
@@ -117,10 +128,63 @@ class Backoff:
         self.n = 0
 
 
+class _LeaseHeartbeat:
+    """Periodic lease-only keepalive while a job is in flight (#157).
+
+    Sends POST heartbeat with the lease and no stage payload, so it refreshes
+    worker_presence.last_seen and the lease without racing stage transitions.
+    Transient errors are logged and ignored. stop() sets the event and joins.
+    """
+
+    def __init__(self, client, job: dict, interval: float, lock: threading.Lock):
+        self.client = client
+        self.job = job
+        self.job_id = job["id"]
+        self.lease = job.get("lease")
+        self.interval = interval
+        self.lock = lock
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        if getattr(self.client, "heartbeat", None) is None or not self.lease:
+            return
+        self._thread = threading.Thread(target=self._run, name=HEARTBEAT_THREAD_NAME, daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval):
+            self._beat_once()
+
+    def _beat_once(self) -> None:
+        beat = getattr(self.client, "heartbeat", None)
+        if beat is None or self._stop.is_set():
+            return
+        try:
+            try:
+                expires = beat(self.job_id, self.lease)
+            except TypeError:
+                expires = beat(self.job_id, self.lease, None)
+        except Exception as exc:
+            log.info("job %s: lease heartbeat failed (%s)", self.job_id, type(exc).__name__)
+            return
+        if expires:
+            with self.lock:
+                self.job["expires"] = int(expires)
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join()
+            self._thread = None
+
+
 class Worker:
     def __init__(self, client: JobClient, state_dir: os.PathLike | str, page_engines=(), region_engines=(),
                  worker_id: str = "desktop-1", clock: Callable[[], float] = time.time, safety_ms: int = 30_000,
-                 hooks: Optional[dict] = None, warn_after: Optional[int] = None, four_pass=None):
+                 hooks: Optional[dict] = None, warn_after: Optional[int] = None, four_pass=None,
+                 heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL_S):
         self.client = client
         self.state = Path(state_dir)
         self.journal = Journal(self.state / "journal")
@@ -131,9 +195,15 @@ class Worker:
         self.clock = clock
         self.safety_ms = safety_ms
         self.hooks = hooks or {}
-        self.backoff = Backoff()
+        self.idle_backoff = Backoff(base=IDLE_POLL_BASE_S, cap=IDLE_POLL_CAP_S)
+        self.error_backoff = Backoff(base=ERROR_BACKOFF_BASE_S, cap=ERROR_BACKOFF_CAP_S)
+        # Kept for callers that still read worker.backoff; idle polling uses idle_backoff.
+        self.backoff = self.idle_backoff
         self.warn_after = failure_warn_after() if warn_after is None else warn_after
         self.consecutive_failures = 0
+        interval = float(heartbeat_interval)
+        self.heartbeat_interval = interval if interval > 0 else DEFAULT_HEARTBEAT_INTERVAL_S
+        self._lease_lock = threading.Lock()
         self._four_pass_result = None
         self._page_images = []
         self._reader_engine = "local"
@@ -261,7 +331,8 @@ class Worker:
             log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
             return
         if expires:
-            job["expires"] = int(expires)
+            with self._lease_lock:
+                job["expires"] = int(expires)
         job["_beat_at"] = time.monotonic()
 
     def _keep_lease(self, job: dict):
@@ -290,7 +361,8 @@ class Worker:
                 log.info("job %s: lease heartbeat failed (%s)", job["id"], type(exc).__name__)
                 return
             if expires:
-                job["expires"] = int(expires)
+                with self._lease_lock:
+                    job["expires"] = int(expires)
 
         return progress
 
@@ -410,6 +482,14 @@ class Worker:
 
     def process(self, job: dict) -> Optional[int]:
         """Run one leased job. Returns the result HTTP status, or None if abandoned."""
+        heartbeat = _LeaseHeartbeat(self.client, job, self.heartbeat_interval, self._lease_lock)
+        heartbeat.start()
+        try:
+            return self._process_leased(job, heartbeat)
+        finally:
+            heartbeat.stop()
+
+    def _process_leased(self, job: dict, heartbeat: _LeaseHeartbeat) -> Optional[int]:
         t0 = time.perf_counter()
         base = {"lease": job["lease"], "version": job["version"], "hashes": [p["sha256"] for p in job["pages"]],
                 "resultId": str(uuid.uuid4()), "pipeline": PIPELINE_VERSION, "worker": f"hck-worker/{WORKER_VERSION}"}
@@ -454,7 +534,8 @@ class Worker:
         except Exception as exc:
             log.warning("job %s: reader failed (%s); reporting a retryable error", job["id"], type(exc).__name__)
             body = {**base, "error": True, "code": "engine_unavailable", "retryable": True}
-        expires = int(job.get("expires", 0))
+        with self._lease_lock:
+            expires = int(job.get("expires", 0))
         if "ttlMs" in job and not expires:
             expires = self._now_ms() + int(job["ttlMs"])
         if expires and self._now_ms() > expires - self.safety_ms:
@@ -463,6 +544,8 @@ class Worker:
         self.journal.save(job["id"], {"jobId": job["id"], "body": body})
         if "after_journal" in self.hooks:
             self.hooks["after_journal"](job)  # tests simulate a power cut here
+        # Stop keepalive before the final result/fail post so the two cannot race.
+        heartbeat.stop()
         r = self.client.post_result(job["id"], body)
         if r.status in (200, 409, 413):
             self.journal.done(job["id"])
@@ -499,10 +582,11 @@ class Worker:
                 if self.warn_after >= 1 and self.consecutive_failures % self.warn_after == 0:
                     log.warning("server still unavailable after %s consecutive failures; check that the server "
                                 "is running, its address, and the worker token", self.consecutive_failures)
-                sleep(self.backoff.next())
+                sleep(self.error_backoff.next())
                 continue
             self.consecutive_failures = 0
+            self.error_backoff.reset()
             if outcome == "idle":
-                sleep(self.backoff.next())
+                sleep(self.idle_backoff.next())
             else:
-                self.backoff.reset()
+                self.idle_backoff.reset()
