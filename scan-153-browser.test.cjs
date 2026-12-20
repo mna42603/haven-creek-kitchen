@@ -122,10 +122,10 @@ test('simulated cookbook tracker follows worker stages without timers or ETAs',{
   document.getElementById('screen-process').hidden=false;
  });
  const stages=[
-  {job:{state:'leased',stage:'reading_pages',page:2,totalPages:3,workerOnline:true},scene:'reading',live:/Reading page 2 of 3/},
-  {job:{state:'leased',stage:'structuring',workerOnline:true},scene:'structuring',live:/Organizing the recipe/},
-  {job:{state:'leased',stage:'verifying',workerOnline:true},scene:'verifying',live:/Verifying amounts/},
-  {job:{state:'leased',stage:'zoom_checking',workerOnline:true},scene:'zoom',live:/Checking handwriting up close/}
+  {job:{state:'leased',stage:'reading_pages',page:2,totalPages:3,workerOnline:true},scene:'reading',heading:'Reading handwriting',live:/Reading page 2 of 3/},
+  {job:{state:'leased',stage:'structuring',workerOnline:true},scene:'structuring',heading:'Organizing the recipe',live:/ingredients and steps/},
+  {job:{state:'leased',stage:'verifying',workerOnline:true},scene:'verifying',heading:'Verifying amounts',live:/quantity against the card/},
+  {job:{state:'leased',stage:'zoom_checking',workerOnline:true},scene:'zoom',heading:'Checking handwriting up close',live:/handwritten amounts/}
  ];
  for(const item of stages){
   await page.evaluate(job=>ScanProgress.mount(document.getElementById('scan-tracker'),{
@@ -133,7 +133,9 @@ test('simulated cookbook tracker follows worker stages without timers or ETAs',{
   }),item.job);
   await page.locator('#scan-tracker .cookbook-canvas').waitFor();
   assert.equal(await page.locator('#scan-tracker').getAttribute('data-scene'),item.scene);
+  assert.equal(await page.locator('.press-heading').textContent(),item.heading);
   assert.match(await page.locator('.pizza-tracker-live').textContent(),item.live);
+  assert.doesNotMatch(await page.locator('.pizza-tracker-live').textContent(),new RegExp(item.heading.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   assert.doesNotMatch(await page.locator('#scan-tracker').innerText(),/%|ETA|about a minute|demo timer/i);
  }
  const canvas=await page.locator('#scan-tracker .cookbook-canvas').elementHandle();
@@ -190,7 +192,8 @@ test('simulated saved-without-job and failed job at 100 percent stay honest',{
    job:null,counts:{waiting:0,active:0,readyForReview:0,completed:0},uploaded:true,captureId:'cap-saved',showAddAnother:true
   });
  });
- await page.locator('.pizza-tracker-live').filter({hasText:'Saved on this device. The reader has not started.'}).waitFor();
+ await page.locator('.press-heading').filter({hasText:'Saved on this device'}).waitFor();
+ await page.locator('.pizza-tracker-live').filter({hasText:'The reader has not started yet.'}).waitFor();
  await page.evaluate(()=>ScanProgress.mount(document.getElementById('scan-tracker'),{
   job:{state:'manual',stage:'failed',progressPct:100},
   counts:{waiting:0,active:0,readyForReview:0,completed:0},
@@ -199,7 +202,7 @@ test('simulated saved-without-job and failed job at 100 percent stay honest',{
  await page.getByRole('heading',{name:'Could not read this recipe'}).waitFor();
  assert.equal(await page.locator('#scan-tracker').getAttribute('data-failed'),'true');
  assert.equal(await page.locator('#scan-tracker').getByRole('link',{name:'Review recipe'}).count(),0);
- assert.match(await page.locator('.pizza-tracker-live').textContent(),/Couldn't read this one/);
+ assert.match(await page.locator('.pizza-tracker-live').textContent(),/photos are safe/i);
  assert.doesNotMatch(await page.locator('.press-heading').textContent(),/Ready to review|Fresh off the press/i);
 });
 
@@ -450,6 +453,8 @@ test('360px at 200 percent text keeps Leave unresolved and Checking measurements
    uploaded:true,captureId:'cap-wrap',title:'Brown sugar cake'
   });
  });
+ const scanSteps=scan.locator('#scan-tracker .steps-disclosure');
+ if(!(await scanSteps.evaluate(el=>el.open)))await scanSteps.locator('summary').click();
  await scan.locator('#scan-tracker .pizza-step-label').filter({hasText:'Checking measurements'}).waitFor();
  assert.equal(await midWordBreak(scan,'#scan-tracker .pizza-step-label','Checking measurements'),'');
  assert.ok(await scan.evaluate(()=>document.documentElement.scrollWidth<=360),'scan overflow '+await scan.evaluate(()=>document.documentElement.scrollWidth));
@@ -533,6 +538,10 @@ test('simulated layout stays usable at 320, 390 and 1280 including 200 percent t
    });
    await page.locator('#scan-tracker .cookbook-canvas').waitFor();
    await fits(page);
+   const steps=page.locator('#scan-tracker .steps-disclosure');
+   if(await steps.count()&&!(await steps.locator('.pizza-tracker-steps').isVisible())){
+    await steps.locator('summary').click();
+   }
    const stepBreak=await page.evaluate(()=>{
     const wordChar=ch=>/[0-9A-Za-z]/.test(ch);
     const el=[...document.querySelectorAll('#scan-tracker .pizza-step-label')].find(node=>/Checking measurements/.test(node.textContent||''));

@@ -90,27 +90,33 @@
  }
  function liveLine(job,opts){
   const step=trackerStep(job,opts);
-  if(opts&&opts.uploadFailed)return opts.interrupted?"Upload was interrupted. Your photos are still on this device.":"Couldn't upload yet. We'll retry when you're back online.";
-  if(step.failed)return "Couldn't read this one. Your photos are safe.";
-  if(step.saved)return 'Saved on this device. The reader has not started.';
-  const parts=[];
-  if(step.id==='uploaded')parts.push('Uploading');
-  else if(step.id==='queued')parts.push(job&&job.workerOnline===false?'Waiting':'Queued');
-  else if(step.id==='reading')parts.push('Reading handwriting');
-  else if(jobStage(job)==='structuring')parts.push('Organizing the recipe');
-  else if(jobStage(job)==='verifying')parts.push('Verifying amounts');
-  else if(jobStage(job)==='zoom_checking')parts.push('Checking handwriting up close');
-  else if(step.id==='checking')parts.push('Checking measurements');
-  else if(step.id==='ready')parts.push('Ready to review');
-  const pages=pagePhrase(job);
-  if(pages)parts.push(pages);
+  if(opts&&opts.uploadFailed)return opts.interrupted?'Your photos are still on this device.':"We'll retry when you're back online.";
+  if(step.failed)return 'Your photos are safe. Type the recipe, or retry when you are ready.';
+  if(step.saved)return 'The reader has not started yet.';
   if(job&&job.workerOnline===false&&pending(job))
-   parts.push('Waiting for scanner — saved safely. It will start by itself when the scanner is back.');
-  else if(step.id==='ready'){
-   const n=Number.isInteger(job&&job.flaggedCount)?job.flaggedCount:0;
-   if(n>0)parts.push(n===1?'1 ingredient to double-check':n+' ingredients to double-check');
+   return 'Waiting for scanner — saved safely. It will start by itself when the scanner is back.';
+  if(step.id==='uploaded')return 'Sending the photos now.';
+  if(step.id==='queued'){
+   const n=job&&Number.isInteger(job.queuePosition)?job.queuePosition:0;
+   if(n>=1)return n===1?'1 recipe ahead in line.':n+' recipes ahead in line.';
+   return 'Your card is marked and waiting its turn.';
   }
-  return parts.join(' · ');
+  if(step.id==='reading'){
+   const pages=pagePhrase(job);
+   if(pages)return pages+'...';
+   return 'Reading the handwritten lines.';
+  }
+  const stage=jobStage(job);
+  if(stage==='structuring')return 'Putting the ingredients and steps in order.';
+  if(stage==='verifying')return 'Checking each quantity against the card.';
+  if(stage==='zoom_checking')return 'Taking a closer look at the handwritten amounts.';
+  if(step.id==='checking')return 'Comparing the amounts with the original card.';
+  if(step.id==='ready'){
+   const n=Number.isInteger(job&&job.flaggedCount)?job.flaggedCount:0;
+   if(n>0)return n===1?'Your draft is ready — 1 ingredient to double-check.':'Your draft is ready — '+n+' ingredients to double-check.';
+   return 'Your draft is ready — open it to check and save.';
+  }
+  return 'This page updates by itself as the reader works.';
  }
  function tracker(job,opts){
   const step=trackerStep(job,opts);
@@ -217,38 +223,9 @@
   const box=hit.region.box;
   return {x:box[0]+box[2]/2,y:box[1]+box[3]/2};
  }
- function statusSentence(job,state,viewState,step){
-  if(viewState.uploadFailed)return viewState.live;
-  if(viewState.failed)return "Couldn't read this one. Your photos are safe.";
-  if(viewState.saved)return 'Saved on this device. The reader has not started.';
-  if(step.id==='queued'|| (job&&job.workerOnline===false&&pending(job))){
-   if(job&&job.workerOnline===false)
-    return 'Waiting for scanner — saved safely. It will start by itself when the scanner is back.';
-   const n=job&&Number.isInteger(job.queuePosition)?job.queuePosition:0;
-   if(n>=1)return (n===1?'1 recipe ahead in queue':n+' recipes ahead in queue')+' · your card is marked and waiting its turn.';
-   return 'Your card is marked and waiting its turn.';
-  }
-  const mapped=view(job);
-  if(mapped&&mapped.stageLabel)return mapped.stageLabel;
-  if(mapped&&mapped.availability)return mapped.availability;
-  return viewState.live;
- }
- function metaLine(job,state,viewState){
-  const title=recipeTitle(job,state);
-  const bits=[title];
-  const pages=pagePhrase(job);
-  if(pages)bits.push(pages);
-  else if(job&&job.state==='queued'&&job.queuePosition>=1)
-   bits.push(job.queuePosition===1?'1 recipe ahead in queue':job.queuePosition+' recipes ahead in queue');
-  else if(viewState.ready&&viewState.flaggedCount>0)
-   bits.push(viewState.flaggedCount===1?'1 ingredient to double-check':viewState.flaggedCount+' ingredients to double-check');
-  else if(viewState.failed)bits.push('Photos are safe');
-  else if(viewState.saved)bits.push('No reader job yet');
-  else if(viewState.ready)bits.push('Ready to review');
-  else if(jobStage(job)==='structuring')bits.push('Organizing the recipe');
-  else if(jobStage(job)==='verifying')bits.push('Verifying amounts');
-  else if(jobStage(job)==='zoom_checking')bits.push('Checking handwriting up close');
-  return bits.join(' · ');
+ function wideSteps(){
+  try{return !!(root.matchMedia&&root.matchMedia('(min-width: 48rem)').matches);}
+  catch{return false;}
  }
  function el(tag,text){
   const node=document.createElement(tag);
@@ -399,12 +376,11 @@
   const live=el('p');
   live.className='pizza-tracker-live';
   live.setAttribute('aria-live','polite');
-  const status=el('p');
-  status.className='press-status';
-  const meta=el('p');
-  meta.className='press-meta';
-  caption.append(pill,heading,live,status,meta);
-  const follow=el('p','Follow the steps');
+  caption.append(pill,heading,live);
+  const steps=el('details');
+  steps.className='steps-disclosure';
+  if(wideSteps())steps.open=true;
+  const follow=el('summary','Follow the steps');
   follow.className='marks-follow';
   const marks=el('ol');
   marks.className='marks pizza-tracker-steps';
@@ -426,6 +402,7 @@
    marks.append(item);
    markItems.push({item,ribbon,lab,real,hidden,id:step.id});
   }
+  steps.append(follow,marks);
   const counters=el('div');
   counters.className='counters pizza-batch-chips';
   const chipMap={};
@@ -470,9 +447,9 @@
   add.href='scan.html';
   add.hidden=true;
   actions.append(review,flag,retry,type,add);
-  rootEl.append(bookWrap,caption,follow,marks,counters,drawer,leave,safe,actions);
+  rootEl.append(bookWrap,caption,actions,steps,counters,drawer,leave,safe);
   const ui={
-   root:rootEl,sceneHost,scene:canvas,canvas,titleNode:title,sceneMode:null,tabItems,pill,heading,live,status,meta,
+   root:rootEl,sceneHost,scene:canvas,canvas,titleNode:title,sceneMode:null,tabItems,pill,heading,live,steps,
    markItems,chipMap,counters,drawer,leave,safe,actions,review,flag,retry,type,add,
    state:null,art:null,preview:null,previewKey:null,paintKey:null,paintSeq:0
   };
@@ -594,10 +571,6 @@
   setText(ui.pill,viewState.compact);
   setText(ui.heading,viewState.heading);
   setText(ui.live,viewState.live);
-  const sentence=statusSentence(job,state,viewState,step);
-  setText(ui.status,sentence);
-  ui.status.hidden=!sentence||sentence===viewState.live;
-  setText(ui.meta,metaLine(job,state,viewState));
   ui.safe.hidden=!viewState.failed;
   const saved=!!(state&&state.uploaded)&&!viewState.uploadFailed;
   ui.leave.hidden=!saved;

@@ -109,17 +109,17 @@
  color:#342c24;
  font-weight:700;
  font-size:.92rem;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
 }
 .press-heading{
  margin:0;
  font:700 1.45rem/1.25 Georgia,serif;
  color:#342c24;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
 }
 .pizza-tracker-live,
-.press-status,
-.press-meta,
 .pizza-tracker-leave,
 .pizza-tracker-safe,
 .marks-follow{
@@ -127,12 +127,37 @@
  font-size:1rem;
  line-height:1.45;
  color:#4d4237;
+ overflow-wrap:normal;
+ word-break:normal;
 }
-.press-meta{color:#5e5245}
 .pizza-tracker-leave{color:#5e5245}
 .marks-follow{
  font-weight:700;
  color:#342c24;
+}
+.steps-disclosure{
+ min-width:0;
+ max-width:100%;
+}
+.steps-disclosure > summary.marks-follow{
+ cursor:pointer;
+ min-height:2.75rem;
+ display:flex;
+ align-items:center;
+ gap:.4rem;
+ list-style:none;
+}
+.steps-disclosure > summary.marks-follow::-webkit-details-marker{display:none}
+.steps-disclosure > summary.marks-follow::before{
+ content:'▸';
+ color:#7a3418;
+ font-size:1rem;
+ line-height:1;
+}
+.steps-disclosure[open] > summary.marks-follow::before{content:'▾'}
+.steps-disclosure > summary.marks-follow:focus-visible{
+ outline:2px solid #c9a04a;
+ outline-offset:.15rem;
 }
 .marks,
 .pizza-tracker-steps{
@@ -235,7 +260,8 @@ main .pizza-tracker button.bmk{
  background-color:#203b2d;
  color:#fffaf0;
  font-weight:700;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
  white-space:normal;
  transition:none;
 }
@@ -306,7 +332,8 @@ main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
 .pizza-tracker .pizza-tracker-actions button,
 .pizza-tracker .pizza-flag-badge{
  max-width:100%;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
 }
 .pizza-batch-drawer{
  border:1px solid #dcc9a6;
@@ -324,7 +351,8 @@ main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
  max-width:100%;
  display:inline-flex;
  align-items:center;
- overflow-wrap:break-word;
+ overflow-wrap:normal;
+ word-break:normal;
 }
 .pizza-tracker-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
 .pizza-tracker-actions .primary,
@@ -428,6 +456,35 @@ main .pizza-tracker.cookbook-press button.pizza-chip.bmk:focus-visible{
  .press-heading{font-size:1.2rem}
  .bmk,
  .pizza-chip{width:100%;}
+}
+@media (max-width:47.99rem){
+ .pizza-tracker.cookbook-press,
+ .pizza-tracker{
+  gap:.55rem;
+  padding:.7rem .55rem .8rem;
+ }
+ .book{width:min(100%,16.75rem)}
+ .press-heading{font-size:1.2rem}
+ .steps-disclosure:not([open]) > .marks,
+ .steps-disclosure:not([open]) > .pizza-tracker-steps{
+  display:none;
+ }
+ .steps-disclosure[open] > .marks,
+ .steps-disclosure[open] > .pizza-tracker-steps{
+  margin-top:.45rem;
+ }
+}
+@media (min-width:48rem){
+ .steps-disclosure > summary.marks-follow{
+  cursor:default;
+  pointer-events:none;
+  min-height:0;
+ }
+ .steps-disclosure > summary.marks-follow::before{content:none}
+ .steps-disclosure:not([open]) > .marks,
+ .steps-disclosure:not([open]) > .pizza-tracker-steps{
+  display:grid;
+ }
 }
 @media (max-width:40rem){
  .pizza-tracker.cookbook-press,
