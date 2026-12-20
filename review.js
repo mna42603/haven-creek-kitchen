@@ -182,6 +182,30 @@ Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'n
 // Private revisions have their own server-backed checklist. No captures, answers
 // or grants enter the device-only event log or its shareable export.
 if(globalThis.FamilyKitchen?.reviews)privateReviews(FamilyKitchen);
+function ingredientText(ing){
+ if(!ing||typeof ing!=='object')return '';
+ const quantity=ing.quantity==null?'':String(ing.quantity).trim();
+ const unit=ing.unit==null?'':String(ing.unit).trim();
+ const item=ing.item==null?'':String(ing.item).trim();
+ const composed=[quantity,unit,item].filter(Boolean).join(' ');
+ const raw=typeof ing.raw==='string'?ing.raw.trim():'';
+ if(!raw)return composed;
+ if(!composed)return raw;
+ const lower=raw.toLowerCase();
+ const hasQuantity=!quantity||lower.includes(quantity.toLowerCase());
+ const hasItem=!item||lower.includes(item.toLowerCase());
+ if(hasQuantity&&hasItem)return raw;
+ return composed||raw;
+}
+function shopLine(line,ing){
+ const units={cup:'cup',cups:'cup',tsp:'tsp',teaspoon:'tsp',teaspoons:'tsp',tbsp:'tbsp',tablespoon:'tbsp',tablespoons:'tbsp',g:'g',gram:'g',grams:'g',kg:'kg',oz:'oz',ounce:'oz',ounces:'oz',lb:'lb',lbs:'lb',ml:'ml',l:'l',qt:'qt',slice:'slice',slices:'slice',count:'count'};
+ const text=String(line||'').trim();
+ const parsed=text.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?)\s+([A-Za-z]+)\.?\s+(.+)$/);
+ if(parsed&&units[parsed[2].toLowerCase()])return {kind:'exact',quantity:parsed[1],unit:units[parsed[2].toLowerCase()],name:parsed[3].trim()};
+ const eggs=text.match(/^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?)\s+(eggs?)$/i);
+ if(eggs)return {kind:'exact',quantity:eggs[1],unit:'count',name:eggs[2]};
+ return {kind:'manual'};
+}
 function privateReviews(family){
  const panel=$('private-review'),work=$('private-work'),notice=$('private-status');
  const api='/api/revisions',person=id=>family.people.find(p=>p.id===id)?.name||'Reviewer';
@@ -401,7 +425,7 @@ function privateReviews(family){
   quantity.placeholder='1/2 or 1 1/2';quantity.maxLength=32;name.maxLength=150;
   const units=N('label','Unit'),unit=N('select');
   unit.add(new Option('Choose',''));
-  for(const u of ['cup','tsp','tbsp','g','kg','oz','lb','ml','l','qt','count'])unit.add(new Option(u,u));
+  for(const u of ['cup','tsp','tbsp','g','kg','oz','lb','ml','l','qt','count','slice'])unit.add(new Option(u,u));
   units.append(unit);exact.append(food,amount,units);
   label.append(mode);box.append(label,exact,N('p','Use a manual check for an amount like "to taste". Leave uncertain amounts open.'));
   mode.value=q.line?.kind||'';unit.value=q.line?.unit||'';
@@ -531,7 +555,7 @@ function privateReviews(family){
    summary.append(N('strong','Ingredient checks'));
    const list=N('ul');list.className='ingredient-flag-list';
    for(const ing of record.recipe.ingredients){
-    const row=N('li',ing.raw||ing.item||'Ingredient');
+    const row=N('li',ingredientText(ing)||'Ingredient');
     if(ing.uncertain){
      row.className='ingredient-uncertain';
      const badge=N('span','Check this measurement');
@@ -619,7 +643,7 @@ function privateReviews(family){
   const fields={
    title:record.fields.title||recipe.title||'',
    yield:record.fields.yield||recipe.yield||'',
-   ingredients:record.fields.ingredients||ingredients.map(ing=>ing.raw||'').filter(Boolean).join('\n'),
+   ingredients:record.fields.ingredients||ingredients.map(ingredientText).filter(Boolean).join('\n'),
    instructions:record.fields.instructions||(recipe.steps||[]).join('\n')
   };
   const photoUrls=[];
@@ -940,7 +964,7 @@ function privateReviews(family){
        if(flaggedLine&&!confirmed.has(i))continue;
        const latest=question(field);
        if(!latest||latest.outcome==='yes')continue;
-       const body={field,outcome:'yes',line:{kind:'manual'}};
+       const body={field,outcome:'yes',line:shopLine(lines[i],ingredients[i])};
        const pageId=latest.pageId||((current.pages||[]).length>1?current.pages[0]?.id:null);
        if(pageId)body.pageId=pageId;
        await post(body);

@@ -204,7 +204,17 @@
   if(state&&Array.isArray(state.lines)&&state.lines.length)return state.lines.filter(Boolean).slice(0,5);
   const recipe=job&&job.result&&job.result.recipe;
   const items=recipe&&Array.isArray(recipe.ingredients)?recipe.ingredients:[];
-  return items.map(ing=>ing&& (ing.raw||[ing.quantity,ing.unit,ing.item].filter(Boolean).join(' '))).filter(Boolean).slice(0,5);
+  return items.map(ing=>{
+   if(!ing)return '';
+   const composed=[ing.quantity,ing.unit,ing.item].filter(Boolean).join(' ');
+   const raw=ing.raw||'';
+   if(!raw)return composed;
+   if(!composed)return raw;
+   const lower=String(raw).toLowerCase();
+   if(ing.quantity&&!lower.includes(String(ing.quantity).toLowerCase()))return composed;
+   if(ing.item&&!lower.includes(String(ing.item).toLowerCase()))return composed;
+   return raw;
+  }).filter(Boolean).slice(0,5);
  }
  function flagIndexOf(job){
   const recipe=job&&job.result&&job.result.recipe;

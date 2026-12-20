@@ -49,7 +49,7 @@ window.FamilyKitchen=(()=>{
     location.replace('/')
   }
   async function post(path,body={}){
-    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,guard:user.guard})})
+    const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Kitchen-Guard':user.guard},body:JSON.stringify({...body,guard:user.guard})})
     if(r.status===401){leave();throw Error('Please sign in again.')}
     if(!r.ok&&path.match(/^\/(members|households)/))throw Error(r.status===409?'This email cannot be added. Check the address or existing membership.':r.status===403?'You cannot change this membership.':'Check the details and try again.')
     if(!r.ok)throw Error(r.status===409?'Another save came first. Reload to see it.':'Could not save. Check your connection.')
@@ -268,6 +268,7 @@ window.FamilyKitchen=(()=>{
   addEventListener('DOMContentLoaded',()=>{
     impersonationBanner()
     const bar=el('div'),logout=el('button','Sign out')
+    logout.type='button'
     bar.className='kitchen-account'
     const style=el('style',`
       dialog.family-settings{width:min(92vw,28rem);max-height:88dvh;overflow:auto;padding:1.3rem;background:#fffdf6;color:#123333;border:0;border-radius:18px}
@@ -305,6 +306,7 @@ window.FamilyKitchen=(()=>{
       plan.prepend(bar)
       const menu=document.querySelector('.nav-more-panel')
       const account=el('button',user.name+' · Sign out')
+      account.type='button'
       account.onclick=logout.onclick
       management(bar,menu)
       viewAsPicker(bar,menu)

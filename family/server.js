@@ -25,7 +25,7 @@ const minute = 60000
 export const signInRate = {pinPerEmail:100,verifyPerEmail:100,globalPerRoute:1000,window:10*minute,maxEntries:512}
 const jsonLimit = 3*1024*1024
 const types = {'.tgz':'application/gzip','.txt':'text/plain','.svg':'image/svg+xml','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'}
-const pages = ['/','/index.html','/scan.html','/review.html','/print.html']
+const pages = ['/','/index.html','/plan','/scan.html','/review.html','/print.html']
 const asset = /^\/(?:assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|jpg|svg|woff2)|[\w-]+\.css|(?:kitchen|kitchen-display|header-menu|ingredients|meal-choices|recipe-media|recipe-steps|recipe-sources|scanner|scan-progress|cookbook-art|fraction-review|printed-reader|review-home|review|print|family\/client|family\/login|family\/webmail)\.js)$/
 function validPlan(data){
   const record=v=>v && typeof v==='object' && !Array.isArray(v)
@@ -268,7 +268,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult,{cloudVisionEnabled:cloudOn})
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
-  const publications=reviews && publicationFactory && publicationFactory(db,now,reviews)
+  const publications=reviews && publicationFactory && publicationFactory(db,now,reviews,{member:liveMember})
   function manage(path,user,space,b,reply){
     const create=path==='/households'
     if(create?!user.admin:!user.owner)return reply(403)
@@ -357,7 +357,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     // with an empty Host arrives as Host 127.0.0.1:43810 (#86 review). With a phone origin only
     // the worker routes refuse them. Production start.js sets neither option.
     if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?rejectWorker(403):reply(403)
-    if(post && !worker && (req.headers.origin!==origin || req.headers['content-type']!=='application/json'))return reply(403)
+    const jsonType=typeof req.headers['content-type']==='string' && /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'])
+    if(post && !worker && (req.headers.origin!==origin || !jsonType))return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH'].includes(req.method))) return reply(405)
@@ -397,7 +398,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(!bound)return reply(401)
       const id=bound.effective.id
       try{
-        const service=revision ? (publications && path.endsWith('/publish') ? publications : reviews) : captures
+        const service=revision ? (publications && /\/(publish|unpublish|delete)$/.test(path) ? publications : reviews) : captures
         return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply)
       }
       catch(err){if(err.status)return reply(err.status);throw err}
@@ -527,7 +528,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const {guard}=session
     if(path==='/api/suite/status' && req.method!=='GET')return reply(405)
     if(post){
-      if(b.guard!==guard)return reply(401)
+      if(path!=='/logout' && b.guard!==guard)return reply(401)
+      if(path==='/logout' && b.guard!==guard && req.headers['x-kitchen-guard']!==guard)return reply(401)
       if(['/members','/members/add','/members/remove'].includes(path))return manage(path,user,space,b,reply)
       if(path==='/households'){
         if(!real.admin)return reply(403)
@@ -620,9 +622,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
       const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,cloudVision:cloudOn,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
-      const html=read(path==='/'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
+      const html=read(path==='/'||path==='/plan'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
       const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
-      const captureScript=captures && ['/scan.html','/','/index.html','/review.html'].includes(path)?'<script src="/family/captures/client.js"></script>':''
+      const captureScript=captures && ['/scan.html','/','/index.html','/plan','/review.html'].includes(path)?'<script src="/family/captures/client.js"></script>':''
       const page=html.replace('<head>',()=>'<head>'+script+captureScript)
       return reply(200,Buffer.from(applySuiteShell(page,path,suiteMode)),types['.html'])
     }

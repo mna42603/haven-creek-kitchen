@@ -37,10 +37,30 @@ export function thumbnail(photo,by,at) {
   return {data:photo.data,credit:photo.credit.trim(),by,at,sha256:createHash('sha256').update(bytes).digest('hex')}
 }
 
-export function publicationService(db,now,reviews) {
+function publishedIngredient(line) {
+  const text=typeof line?.raw==='string'?line.raw:''
+  if (line?.kind==='exact' && line.quantity && line.unit && line.name)
+    return {text,ingredient:line.name,quantity_text:String(line.quantity),unit:line.unit}
+  return {text,ingredient:line?.name||null,quantity_text:null,unit:null}
+}
+
+function enrichPublished(recipe) {
+  if (!recipe || !Array.isArray(recipe.ingredients)) return recipe
+  const lines=Array.isArray(recipe.planning?.lines)?recipe.planning.lines:[]
+  return {...recipe,ingredients:recipe.ingredients.map((row,i)=>{
+    if (row?.quantity_text && row?.unit) return row
+    const line=lines[i]
+    if (line?.kind==='exact' && line.quantity && line.unit)
+      return {text:row?.text||line.raw||'',ingredient:row?.ingredient||line.name||null,quantity_text:String(line.quantity),unit:line.unit}
+    return {text:row?.text||'',ingredient:row?.ingredient??null,quantity_text:row?.quantity_text??null,unit:row?.unit??null}
+  })}
+}
+
+export function publicationService(db,now,reviews,options={}) {
   const sql=q=>db.prepare(q)
+  const member=typeof options.member==='function'?options.member:()=>null
   db.exec('CREATE TABLE IF NOT EXISTS family_publications(revision TEXT PRIMARY KEY, author TEXT, publishedAt INTEGER, recipe TEXT NOT NULL)')
-  const list=()=>sql('SELECT recipe FROM family_publications ORDER BY rowid').all().map(r=>JSON.parse(r.recipe))
+  const list=()=>sql('SELECT recipe FROM family_publications ORDER BY rowid').all().map(r=>enrichPublished(JSON.parse(r.recipe)))
   function publish(id,user,home,b) {
     const {record:r,c}=reviews.load(id,user,home)
     if (!r.owner) reject(403)
@@ -70,7 +90,7 @@ export function publicationService(db,now,reviews) {
       meal_types:['Breakfast','Lunch','Dinner','Snack'],contributorId:user,contributor,
       attribution:r.fields.source||'',familyPhoto,publishedAt:at,
       instructions:r.fields.instructions.split(/\r?\n/).filter(s=>s.trim()),
-      ingredients:planning.lines.map(line=>({text:line.raw,ingredient:line.name||null})),notes:[]
+      ingredients:planning.lines.map(publishedIngredient),notes:[]
     }
     sql('INSERT INTO family_publications VALUES(?,?,?,?)').run(id,user,at,JSON.stringify(recipe))
     for (const row of previous) {
@@ -80,11 +100,52 @@ export function publicationService(db,now,reviews) {
     reviews.notePublication(r,user)
     return {id:recipe.id,revisionId:id}
   }
+  function publisherHome(author) {
+    return sql('SELECT home FROM members WHERE id=?').get(author)?.home||null
+  }
+  function canRemove(user,home,row,recipe) {
+    const actor=member(user)
+    if (actor?.admin) return true
+    if (recipe.contributorId===user || row.author===user) return true
+    if (actor?.owner && home && home===publisherHome(row.author)) return true
+    return false
+  }
+  function dropPlanIds(data,ids) {
+    let changed=false
+    const drop=week=>{
+      if (!week || !Array.isArray(week.plan)) return
+      const next=week.plan.filter(meal=>!ids.has(meal.id))
+      if (next.length!==week.plan.length) { week.plan=next; changed=true }
+    }
+    drop(data)
+    if (data?.weeks && typeof data.weeks==='object')
+      for (const week of Object.values(data.weeks)) drop(week)
+    return changed
+  }
+  function clearPlanIds(ids) {
+    if (!sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='plans'").get()) return
+    for (const row of sql('SELECT space,data FROM plans').all()) {
+      const data=JSON.parse(row.data)
+      if (dropPlanIds(data,ids))
+        sql('UPDATE plans SET revision=revision+1,data=? WHERE space=?').run(JSON.stringify(data),row.space)
+    }
+  }
+  function removePublished(id,user,home) {
+    const row=sql('SELECT * FROM family_publications WHERE revision=?').get(id)
+    if (!row) reject(404)
+    const recipe=JSON.parse(row.recipe)
+    if (!canRemove(user,home,row,recipe)) reject(403)
+    const ids=new Set(['family-'+id, recipe.id].filter(Boolean))
+    sql('DELETE FROM family_publications WHERE revision=?').run(id)
+    clearPlanIds(ids)
+    return {id:recipe.id||('family-'+id),revisionId:id,removed:true}
+  }
   function request(user,home,method,path,b,headers,reply) {
-    const match=/^\/api\/revisions\/([\w-]+)\/publish$/.exec(path)
+    const match=/^\/api\/revisions\/([\w-]+)\/(publish|unpublish|delete)$/.exec(path)
     if (!match) reject(404)
     if (method!=='POST') reject(405)
-    return reply(200,reviews.transaction(()=>publish(match[1],user,home,b)))
+    if (match[2]==='publish') return reply(200,reviews.transaction(()=>publish(match[1],user,home,b)))
+    return reply(200,reviews.transaction(()=>removePublished(match[1],user,home)))
   }
   function rewritePlanIds(data,fromId,toId) {
     let changed=false

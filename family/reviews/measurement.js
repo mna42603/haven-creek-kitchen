@@ -6,7 +6,8 @@ const units=new Map(Object.entries({
   tbsp:'tbsp',tablespoon:'tbsp',tablespoons:'tbsp',
   g:'g',gram:'g',grams:'g',kg:'kg',kilogram:'kg',kilograms:'kg',
   oz:'oz',ounce:'oz',ounces:'oz',lb:'lb',lbs:'lb',pound:'lb',pounds:'lb',
-  ml:'ml',l:'l',qt:'qt',quart:'qt',quarts:'qt',count:'count'
+  ml:'ml',l:'l',qt:'qt',quart:'qt',quarts:'qt',count:'count',
+  slice:'slice',slices:'slice'
 }))
 function pair(s){
   const m=s.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/)
