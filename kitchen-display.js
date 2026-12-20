@@ -309,8 +309,33 @@
     announce((timer.label||'Timer')+' is done.');
    }
   }
-  if(changed)saveTimers();
-  renderTimers();
+  if(changed){saveTimers();renderTimers();}
+  else refreshTimerDigits();
+ }
+ function refreshTimerDigits(){
+  const rows=activeTimers();
+  const paint=(card,timer)=>{
+   if(!card||!timer)return;
+   const left=remainingOf(timer);
+   card.classList.toggle('is-done',!!timer.done);
+   card.classList.toggle('is-soon',!timer.done&&left<=5*60000);
+   card.classList.toggle('is-paused',!timer.running&&!timer.done);
+   const digits=card.querySelector('.timer-digits');
+   if(digits)digits.textContent=timer.done?'Done':formatClock(left);
+  };
+  const host=$('wall-timers-list');
+  if(host){
+   const cards=[...host.querySelectorAll('.timer-card')];
+   if(cards.length!==rows.length){renderTimers();return;}
+   rows.forEach((timer,i)=>paint(cards[i],timer));
+  }
+  const cookHost=$('cook-timer-bar');
+  if(cookHost){
+   const current=rows.find(t=>!t.done)||rows.find(t=>t.done);
+   const card=cookHost.querySelector('.timer-card');
+   if(!!current!==!!card){renderTimers();return;}
+   if(current)paint(card,current);
+  }
  }
 
  function wakeSupported(){return !!(navigator.wakeLock&&typeof navigator.wakeLock.request==='function');}
@@ -452,15 +477,18 @@
   const keepIndex=keepCard&&host?[...host.querySelectorAll('.timer-card')].indexOf(keepCard):-1;
   if(host){
    const rows=activeTimers();
-   host.replaceChildren();
    const count=$('wall-timers-count');
    if(count)count.textContent=rows.length?String(rows.length):'';
+   let add=host.querySelector('.timer-new');
+   for(const node of [...host.children])if(node!==add)node.remove();
    if(!rows.length){
     const empty=N('p','No timers running');empty.className='timer-empty';
-    host.append(empty);
-   }else rows.forEach(t=>host.append(timerCard(t)));
-   const add=N('button','+ New timer');add.type='button';add.className='timer-new';add.onclick=()=>{$('timer-picker').hidden=false;$('timer-picker').querySelector('button')?.focus();};
-   host.append(add);
+    host.insertBefore(empty,add);
+   }else rows.forEach(t=>host.insertBefore(timerCard(t),add));
+   if(!add){
+    add=N('button','+ New timer');add.type='button';add.className='timer-new';add.onclick=()=>{$('timer-picker').hidden=false;$('timer-picker').querySelector('button')?.focus();};
+    host.append(add);
+   }
   }
   const cookHost=$('cook-timer-bar');
   if(cookHost){
