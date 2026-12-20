@@ -557,7 +557,12 @@ function privateReviews(family){
   let counts=null;
   try{counts=FamilyKitchen.captureAPI.counts?await FamilyKitchen.captureAPI.counts():null;}catch{}
   if(tracker&&globalThis.ScanProgress){
-   ScanProgress.mount(tracker,{job,counts,uploaded:true,captureId,showAddAnother:true});
+   let preview=null;
+   try{
+    const first=(capture.pages||[])[0];
+    if(first&&first.sourceId)preview=await request('/api/captures/'+encodeURIComponent(capture.id)+'/sources/'+encodeURIComponent(first.sourceId),undefined,true);
+   }catch{}
+   ScanProgress.mount(tracker,{job,counts,uploaded:true,captureId,showAddAnother:true,preview,pages:capture.pages,title:capture.fields&&capture.fields.title});
   }
   if(!job||!(job.state==='done'||job.stage==='ready')){
    confirmRoot.replaceChildren(N('p','This recipe is still being read. You can leave this page.'));
@@ -579,11 +584,49 @@ function privateReviews(family){
    instructions:record.fields.instructions||(recipe.steps||[]).join('\n')
   };
   const photoUrls=[];
+  const pageBlobs=new Map();
+  const unresolved=new Set();
   function revokePhotos(){
    for(const url of photoUrls)URL.revokeObjectURL(url);
    photoUrls.length=0;
   }
   addEventListener('pagehide',revokePhotos);
+  async function sourceBlob(page){
+   if(!page||!page.sourceId)return null;
+   if(pageBlobs.has(page.sourceId))return pageBlobs.get(page.sourceId);
+   const blob=await request('/api/captures/'+encodeURIComponent(capture.id)+'/sources/'+encodeURIComponent(page.sourceId),undefined,true);
+   pageBlobs.set(page.sourceId,blob);
+   return blob;
+  }
+  function blobUrl(blob){
+   const url=URL.createObjectURL(blob);
+   photoUrls.push(url);
+   return url;
+  }
+  function loadImage(url){
+   return new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>resolve(img);
+    img.onerror=()=>resolve(null);
+    img.src=url;
+   });
+  }
+  async function cropCanvas(page,box){
+   try{
+    const blob=await sourceBlob(page);
+    if(!blob)return null;
+    const image=await loadImage(blobUrl(blob));
+    if(!image||!globalThis.FractionReview||!FractionReview.measuredBox(box))return null;
+    const canvas=N('canvas');
+    canvas.className='fraction-crop';
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*box[2]));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*box[3]));
+    canvas.getContext('2d').drawImage(image,box[0]*image.naturalWidth,box[1]*image.naturalHeight,box[2]*image.naturalWidth,box[3]*image.naturalHeight,0,0,canvas.width,canvas.height);
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label','Cropped handwritten line from the original page');
+    return canvas;
+   }catch{return null;}
+  }
   async function draw(){
    revokePhotos();
    confirmRoot.replaceChildren();
@@ -597,18 +640,18 @@ function privateReviews(family){
    if(matchMedia('(min-width:52rem)').matches){strip.hidden=false;}
    else strip.hidden=true;
    dots.hidden=strip.hidden;
-   for(const [i,page] of (record.pages||capture.pages||[]).entries()){
+   const pages=record.pages||capture.pages||[];
+   for(const [i,page] of pages.entries()){
     const figure=N('figure');
     const cap=N('figcaption','Page '+(i+1));
     figure.append(cap);
     try{
-     const blob=await request('/api/captures/'+encodeURIComponent(capture.id)+'/sources/'+encodeURIComponent(page.sourceId),undefined,true);
-     if(['image/png','image/jpeg','image/webp'].includes(page.type||'')){
+     const blob=await sourceBlob(page);
+     const imageType=page.type||blob&&blob.type||'';
+     if(blob&&['image/png','image/jpeg','image/webp'].includes(imageType)){
       const img=N('img');
       img.alt='Original page '+(i+1);
-      const url=URL.createObjectURL(blob);
-      photoUrls.push(url);
-      img.src=url;
+      img.src=blobUrl(blob);
       figure.append(img);
      }else figure.append(N('p','Original document page '+(i+1)));
     }catch{figure.append(N('p','Could not load this original.'));}
@@ -631,38 +674,74 @@ function privateReviews(family){
    form.append(titleLabel,yieldLabel);
    const ingList=N('div');ingList.className='confirm-ingredients';
    const lines=(fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-   lines.forEach((line,i)=>{
+   for(const [i,line] of lines.entries()){
     const ing=ingredients[i]||{};
     const row=N('div');row.className='confirm-line';
     const text=N('p',line);text.className='confirm-line-text';
     row.append(text);
     if(ing.uncertain&&!confirmed.has(i)){
      row.classList.add('confirm-flagged');
-     const badge=N('span','Check this');
+     const badge=N('span',unresolved.has(i)?'Left unresolved':'Check this');
      badge.className='confirm-check-badge';
      const icon=N('span','!');icon.className='confirm-check-icon';icon.setAttribute('aria-hidden','true');
      badge.prepend(icon);
      row.append(badge);
      for(const reason of ing.review_reasons||[])row.append(N('p',reason));
-     const actions=N('div');actions.className='actions';
-     const ok=N('button','Looks right');ok.type='button';
-     ok.onclick=()=>{confirmed.add(i);draw();};
-     const edit=N('button','Edit');edit.type='button';
-     edit.onclick=()=>{
-      const input=N('input');input.value=line;
-      const save=N('button','Save edit');save.type='button';
-      save.onclick=()=>{
-       const next=lines.slice();next[i]=input.value.trim();
-       fields.ingredients=next.filter(Boolean).join('\n');
-       confirmed.add(i);draw();
-      };
-      row.replaceChildren(input,save);
-      input.focus();
+     const panel=N('div');panel.className='fraction-review';
+     const plan=globalThis.FractionReview?FractionReview.reviewPlan(job,pages):{regions:[],fallback:true,flaggedCount:job&&job.flaggedCount||0};
+     const hit=(plan.regions||[]).find(item=>item.index===i);
+     const region=hit&&hit.region;
+     const pair=N('div');pair.className='fraction-review-pair';
+     if(region){
+      const page=pages.find(item=>item.id===region.pageId);
+      const crop=page?await cropCanvas(page,region.box):null;
+      if(crop)pair.append(crop);
+      else pair.append(N('p','The original line could not be cropped. Compare with the full page.'));
+     }else{
+      const note=N('p',(plan.flaggedCount||1)+' flagged amount'+(plan.flaggedCount===1?'':'s')+'. Compare with the full original page. The reader did not identify a line location.');
+      note.className='fraction-fallback';
+      pair.append(note);
+      try{
+       const page=pages[0];
+       const blob=page?await sourceBlob(page):null;
+       const imageType=page&&(page.type||blob&&blob.type)||'';
+       if(blob&&['image/png','image/jpeg','image/webp'].includes(imageType)){
+        const img=N('img');
+        img.className='fraction-full';
+        img.alt='Full original page for comparison';
+        img.src=blobUrl(blob);
+        pair.append(img);
+       }else if(blob)pair.append(N('p','Original document page 1'));
+      }catch{pair.append(N('p','Could not load the original page.'));}
+     }
+     const amountBox=N('div');amountBox.className='fraction-amount';
+     const amountLabel=N('label','Amount');
+     const amount=N('input');amount.value=ing.quantity&&ing.unit?ing.quantity+' '+ing.unit:line;
+     amountLabel.append(amount);
+     amountBox.append(amountLabel);
+     pair.append(amountBox);
+     panel.append(pair);
+     const actions=N('div');actions.className='fraction-actions';
+     const ok=N('button','Confirm');ok.type='button';
+     ok.onclick=()=>{confirmed.add(i);unresolved.delete(i);draw();};
+     const edit=N('button','Correct');edit.type='button';
+     edit.onclick=async()=>{
+      const next=lines.slice();
+      const typed=amount.value.trim();
+      if(!typed){amount.focus();return;}
+      next[i]=ing.quantity&&ing.unit&&typed!==line?typed+(ing.item?' '+ing.item:''):typed;
+      if(ing.item&&typed.toLowerCase().includes(String(ing.item).toLowerCase()))next[i]=typed;
+      fields.ingredients=next.filter(Boolean).join('\n');
+      confirmed.add(i);unresolved.delete(i);
+      draw();
      };
-     actions.append(ok,edit);row.append(actions);
+     const leave=N('button','Leave unresolved');leave.type='button';
+     leave.onclick=()=>{confirmed.delete(i);unresolved.add(i);draw();};
+     actions.append(ok,edit,leave);panel.append(actions);
+     row.append(panel);
     }
     ingList.append(row);
-   });
+   }
    const dirLabel=N('label','Directions'),dirs=N('textarea');dirs.rows=6;dirs.value=fields.instructions;dirLabel.append(dirs);
    form.append(N('h3','Ingredients'),ingList,dirLabel);
    const more=N('details');more.className='confirm-more';

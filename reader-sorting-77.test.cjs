@@ -11,10 +11,10 @@ let chromium;
 try{({chromium}=require('playwright-core'))}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e}
 
 async function serve(t){
- const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp'};
+ const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'};
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
-  const allowed=/^\/(?:scan\.html|[\w-]+\.css|(?:recipe-sources|scanner|scan-progress|header-menu|printed-reader|capture-[\w-]+|assets\/ocrad)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|woff2))$/;
+  const allowed=/^\/(?:scan\.html|[\w-]+\.css|(?:recipe-sources|scanner|scan-progress|cookbook-art|fraction-review|header-menu|printed-reader|capture-[\w-]+|assets\/ocrad)\.js|assets\/(?:[\w-]+\/)*[\w.-]+\.(?:png|webp|svg|woff2))$/;
   if(req.method==='GET'&&allowed.test(path)){
    const file=await readFile(join(__dirname,path)).catch(()=>null);
    if(file)return res.writeHead(200,{'Content-Type':types[extname(path)]}).end(file);

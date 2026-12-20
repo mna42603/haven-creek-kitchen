@@ -10,25 +10,41 @@
  ];
  const HEADINGS={
   uploaded:'Saving your card…',
-  queued:'Tucked between the pages',
-  reading:'Deciphering the script…',
-  checking:'Typesetting your card…',
-  ready:'Fresh off the press!',
-  failed:'An ink blot over this line',
-  uploadFailed:"Couldn't upload yet"
+  saved:'Saved on this device',
+  queued:'Waiting for the reader',
+  reading:'Reading handwriting',
+  structuring:'Organizing the recipe',
+  verifying:'Verifying amounts',
+  zoom_checking:'Checking handwriting up close',
+  checking:'Checking measurements',
+  ready:'Ready to review',
+  failed:'Could not read this recipe',
+  uploadFailed:"Couldn't upload yet",
+  interrupted:'Upload was interrupted',
+  offline:'Reader is offline'
  };
  const SVG_NS='http://www.w3.org/2000/svg';
  const mounts=new WeakMap();
+ const ART_BASE='assets/scan-153/';
+ let artPromise=null;
+ function validCount(value){
+  return Number.isSafeInteger(value)&&value>=1?value:null;
+ }
+ function jobStage(job){
+  if(!job||typeof job!=='object')return null;
+  return typeof job.stage==='string'?job.stage:(job.state==='done'?'ready':job.state==='manual'?'manual':job.state==='leased'?'reading_pages':job.state==='queued'?'queued':null);
+ }
  function view(job){
   if(!job||typeof job!=='object')return null;
-  const stage=typeof job.stage==='string'?job.stage:(job.state==='done'?'ready':job.state==='manual'?'manual':job.state==='leased'?'reading_pages':job.state==='queued'?'queued':null);
+  const stage=jobStage(job);
   const pct=Number.isFinite(job.progressPct)?Math.max(0,Math.min(100,job.progressPct)):
    stage==='ready'||stage==='manual'||stage==='failed'?100:stage==='zoom_checking'?95:stage==='verifying'?90:stage==='structuring'?78:stage==='reading_pages'?40:8;
+  const page=validCount(job.page),total=validCount(job.totalPages);
   const stageLabel=typeof job.stageLabel==='string'&&job.stageLabel?job.stageLabel:
-   stage==='reading_pages'&&job.page&&job.totalPages>1?'Reading page '+job.page+' of '+job.totalPages:
-   stage==='structuring'?'Structuring recipe…':
-   stage==='verifying'?'Verifying ingredients & quantities…':
-   stage==='zoom_checking'?'Checking fractions up close…':
+   stage==='reading_pages'&&page&&total?(total>1?'Reading page '+page+' of '+total:'Reading page '+page):
+   stage==='structuring'?'Organizing the recipe':
+   stage==='verifying'?'Verifying amounts':
+   stage==='zoom_checking'?'Checking handwriting up close':
    stage==='ready'?'Ready for review':
    stage==='failed'||stage==='manual'?'Type the recipe, or retry the reader':
    job.state==='leased'?'Reading now':'Queued for the reader';
@@ -55,60 +71,79 @@
   const uploaded=opts&&opts.uploaded===true;
   if(opts&&opts.uploadFailed)return {index:0,id:'uploaded',failed:false,uploadFailed:true};
   if(!job){
-   if(uploaded)return {index:1,id:'queued',failed:false};
+   if(uploaded)return {index:0,id:'saved',failed:false,saved:true};
    return {index:0,id:'uploaded',failed:false};
   }
-  const stage=typeof job.stage==='string'?job.stage:(job.state==='done'?'ready':job.state==='manual'?'manual':job.state==='leased'?'reading_pages':job.state==='queued'?'queued':null);
+  const stage=jobStage(job);
   if(job.state==='manual'||stage==='failed'||stage==='manual')return {index:2,id:'failed',failed:true};
   if(job.state==='done'||stage==='ready')return {index:4,id:'ready',failed:false};
-  if(stage==='structuring'||stage==='verifying'||stage==='zoom_checking')return {index:3,id:'checking',failed:false};
+  if(stage==='structuring'||stage==='verifying'||stage==='zoom_checking')return {index:3,id:'checking',failed:false,stage};
   if(stage==='reading_pages'||job.state==='leased')return {index:2,id:'reading',failed:false};
   if(stage==='queued'||job.state==='queued')return {index:1,id:'queued',failed:false};
-  if(uploaded)return {index:1,id:'queued',failed:false};
+  if(uploaded)return {index:0,id:'saved',failed:false,saved:true};
   return {index:0,id:'uploaded',failed:false};
+ }
+ function pagePhrase(job){
+  const page=validCount(job&&job.page),total=validCount(job&&job.totalPages);
+  if(jobStage(job)!=='reading_pages'||!page||!total)return '';
+  return total>1?'Reading page '+page+' of '+total:'Reading page '+page;
  }
  function liveLine(job,opts){
   const step=trackerStep(job,opts);
-  if(opts&&opts.uploadFailed)return "Couldn't upload yet. We'll retry when you're back online.";
+  if(opts&&opts.uploadFailed)return opts.interrupted?"Upload was interrupted. Your photos are still on this device.":"Couldn't upload yet. We'll retry when you're back online.";
   if(step.failed)return "Couldn't read this one. Your photos are safe.";
+  if(step.saved)return 'Saved on this device. The reader has not started.';
   const parts=[];
-  if(step.id==='uploaded')parts.push('Uploaded');
-  else if(step.id==='queued')parts.push('Queued');
+  if(step.id==='uploaded')parts.push('Uploading');
+  else if(step.id==='queued')parts.push(job&&job.workerOnline===false?'Waiting':'Queued');
   else if(step.id==='reading')parts.push('Reading handwriting');
+  else if(jobStage(job)==='structuring')parts.push('Organizing the recipe');
+  else if(jobStage(job)==='verifying')parts.push('Verifying amounts');
+  else if(jobStage(job)==='zoom_checking')parts.push('Checking handwriting up close');
   else if(step.id==='checking')parts.push('Checking measurements');
   else if(step.id==='ready')parts.push('Ready to review');
-  if(job&&job.stage==='reading_pages'&&job.page&&job.totalPages>1)
-   parts.push('Reading page '+job.page+' of '+job.totalPages);
+  const pages=pagePhrase(job);
+  if(pages)parts.push(pages);
   if(job&&job.workerOnline===false&&pending(job))
    parts.push('Waiting for scanner — saved safely. It will start by itself when the scanner is back.');
   else if(step.id==='ready'){
    const n=Number.isInteger(job&&job.flaggedCount)?job.flaggedCount:0;
    if(n>0)parts.push(n===1?'1 ingredient to double-check':n+' ingredients to double-check');
-  }else if(step.id!=='uploaded'&&!(opts&&opts.uploadFailed))
-   parts.push('Usually ready in about a minute');
+  }
   return parts.join(' · ');
  }
  function tracker(job,opts){
   const step=trackerStep(job,opts);
-  const current=step.failed?2:step.index;
-  const theme=step.failed?'An ink blot over this line':STEPS[current].theme;
+  const current=step.failed?2:step.saved?0:step.index;
+  const theme=step.failed?'An ink blot over this line':step.saved?'Saved':STEPS[current].theme;
+  const stage=jobStage(job);
+  let heading=HEADINGS.uploaded;
+  if(step.uploadFailed)heading=opts&&opts.interrupted?HEADINGS.interrupted:HEADINGS.uploadFailed;
+  else if(step.failed)heading=HEADINGS.failed;
+  else if(job&&job.workerOnline===false&&pending(job))heading=HEADINGS.offline;
+  else if(step.saved)heading=HEADINGS.saved;
+  else if(stage==='structuring')heading=HEADINGS.structuring;
+  else if(stage==='verifying')heading=HEADINGS.verifying;
+  else if(stage==='zoom_checking')heading=HEADINGS.zoom_checking;
+  else heading=HEADINGS[step.id]||HEADINGS.uploaded;
   return {
    steps:STEPS.map((s,i)=>({
     ...s,
-    state:step.failed&&i===2?'failed':i<current?'done':i===current?'current':'upcoming',
+    state:step.failed&&i===2?'failed':step.saved&&i===0?'current':i<current?'done':i===current?'current':'upcoming',
     number:i+1
    })),
    current:current+1,
    total:5,
    failed:!!step.failed,
    uploadFailed:!!(opts&&opts.uploadFailed),
+   saved:!!step.saved,
    ready:step.id==='ready',
    id:step.id,
-   label:step.failed?"Couldn't read this one":STEPS[current].label,
+   label:step.failed?"Couldn't read this one":step.saved?'Saved':STEPS[current].label,
    theme,
-   heading:step.uploadFailed?HEADINGS.uploadFailed:step.failed?HEADINGS.failed:HEADINGS[step.id]||HEADINGS.uploaded,
+   heading,
    live:liveLine(job,opts),
-   compact:'Step '+(current+1)+' of 5 · '+(step.failed?"Couldn't read this one":STEPS[current].label),
+   compact:'Step '+(current+1)+' of 5 · '+(step.failed?"Couldn't read this one":step.saved?'Saved':STEPS[current].label),
    flaggedCount:Number.isInteger(job&&job.flaggedCount)?job.flaggedCount:0,
    captureId:opts&&opts.captureId||null
   };
@@ -121,26 +156,72 @@
  function chipLabels(counts){
   const c=countsOf(counts);
   const chips=[];
-  const tucked=c.waiting+c.active;
-  if(tucked>0)chips.push({id:'waiting',label:tucked+' tucked in · waiting'});
-  if(c.readyForReview>0)chips.push({id:'readyForReview',label:c.readyForReview+' pressed · ready to review'});
+  if(c.waiting>0)chips.push({id:'waiting',label:c.waiting===1?'1 waiting':c.waiting+' waiting'});
+  if(c.active>0)chips.push({id:'active',label:c.active===1?'1 reading now':c.active+' reading now'});
+  if(c.readyForReview>0)chips.push({id:'readyForReview',label:c.readyForReview+' ready to review'});
   if(c.completed>0)chips.push({id:'completed',label:c.completed+' completed'});
   return chips;
  }
- function sceneMode(viewState,step){
+ function sceneMode(viewState,step,job){
+  if(viewState.uploadFailed)return 'uploadFailed';
   if(viewState.failed)return 'attention';
   if(viewState.ready)return 'ready';
+  if(job&&job.workerOnline===false&&pending(job))return 'offline';
+  if(viewState.saved)return 'saved';
   if(step.id==='queued')return 'queued';
-  return 'active-book';
+  if(step.id==='uploaded')return 'upload';
+  const stage=jobStage(job);
+  if(stage==='zoom_checking')return 'zoom';
+  if(stage==='structuring')return 'structuring';
+  if(stage==='verifying')return 'verifying';
+  if(stage==='reading_pages'||step.id==='reading')return 'reading';
+  return 'reading';
+ }
+ function reducedMotion(){
+  try{return !!(root.matchMedia&&root.matchMedia('(prefers-reduced-motion: reduce)').matches);}
+  catch{return false;}
+ }
+ function lensMotion(job,opts,mode){
+  const zooming=mode==='zoom'||jobStage(job)==='zoom_checking';
+  if(!zooming)return 'off';
+  if(reducedMotion())return 'still';
+  if(opts&&(opts.paused||opts.uploadFailed))return 'still';
+  if(!job||job.workerOnline===false||job.state!=='leased')return 'still';
+  if(typeof document!=='undefined'&&document.hidden)return 'still';
+  return 'active';
  }
  function recipeTitle(job,state){
   const raw=(state&&typeof state.title==='string'&&state.title.trim())||(job&&typeof job.title==='string'&&job.title.trim())||'';
   return raw||'Family Recipe';
  }
+ function draftLines(job,state){
+  if(state&&Array.isArray(state.lines)&&state.lines.length)return state.lines.filter(Boolean).slice(0,5);
+  const recipe=job&&job.result&&job.result.recipe;
+  const items=recipe&&Array.isArray(recipe.ingredients)?recipe.ingredients:[];
+  return items.map(ing=>ing&& (ing.raw||[ing.quantity,ing.unit,ing.item].filter(Boolean).join(' '))).filter(Boolean).slice(0,5);
+ }
+ function flagIndexOf(job){
+  const recipe=job&&job.result&&job.result.recipe;
+  const items=recipe&&Array.isArray(recipe.ingredients)?recipe.ingredients:[];
+  const index=items.findIndex(ing=>ing&&ing.uncertain);
+  return index>=0?index:null;
+ }
+ function verifiedPoint(job,state){
+  if(state&&state.point&&[state.point.x,state.point.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1))return state.point;
+  const api=root.FractionReview;
+  if(!api||!job)return null;
+  const pages=state&&Array.isArray(state.pages)?state.pages:[];
+  const plan=api.reviewPlan(job,pages);
+  const hit=plan.regions.find(row=>row.region&&api.measuredBox(row.region.box));
+  if(!hit||!hit.region)return null;
+  const box=hit.region.box;
+  return {x:box[0]+box[2]/2,y:box[1]+box[3]/2};
+ }
  function statusSentence(job,state,viewState,step){
-  if(viewState.uploadFailed)return "Couldn't upload yet. We'll retry when you're back online.";
+  if(viewState.uploadFailed)return viewState.live;
   if(viewState.failed)return "Couldn't read this one. Your photos are safe.";
-  if(step.id==='queued'){
+  if(viewState.saved)return 'Saved on this device. The reader has not started.';
+  if(step.id==='queued'|| (job&&job.workerOnline===false&&pending(job))){
    if(job&&job.workerOnline===false)
     return 'Waiting for scanner — saved safely. It will start by itself when the scanner is back.';
    const n=job&&Number.isInteger(job.queuePosition)?job.queuePosition:0;
@@ -155,15 +236,18 @@
  function metaLine(job,state,viewState){
   const title=recipeTitle(job,state);
   const bits=[title];
-  if(job&&job.state==='queued'&&job.queuePosition>=1)
+  const pages=pagePhrase(job);
+  if(pages)bits.push(pages);
+  else if(job&&job.state==='queued'&&job.queuePosition>=1)
    bits.push(job.queuePosition===1?'1 recipe ahead in queue':job.queuePosition+' recipes ahead in queue');
   else if(viewState.ready&&viewState.flaggedCount>0)
    bits.push(viewState.flaggedCount===1?'1 ingredient to double-check':viewState.flaggedCount+' ingredients to double-check');
   else if(viewState.failed)bits.push('Photos are safe');
-  else if(job&&Number.isFinite(job.progressPct))
-   bits.push(Math.max(0,Math.min(100,job.progressPct))+'% pressed');
+  else if(viewState.saved)bits.push('No reader job yet');
   else if(viewState.ready)bits.push('Ready to review');
-  else if(!viewState.failed)bits.push('Usually ready in about a minute');
+  else if(jobStage(job)==='structuring')bits.push('Organizing the recipe');
+  else if(jobStage(job)==='verifying')bits.push('Verifying amounts');
+  else if(jobStage(job)==='zoom_checking')bits.push('Checking handwriting up close');
   return bits.join(' · ');
  }
  function el(tag,text){
@@ -241,156 +325,60 @@
    svgEl('path',{d:'M158 30c4 20 4 200 0 224',fill:'none',stroke:'#c9b48a','stroke-width':'6',opacity:'0.45'})
   ];
  }
- function sprig(){
-  const g=svgEl('g',{class:'sprig'});
-  g.append(
-   svgEl('path',{d:'M58 214c18-8 28-22 30-40',fill:'none',stroke:'#5f7f4f','stroke-width':'1.8','stroke-linecap':'round'}),
-   svgEl('path',{d:'M70 196c-10-2-16-10-16-18 10 2 16 8 16 18z',fill:'#5f7f4f'}),
-   svgEl('path',{d:'M78 184c10-4 18-12 18-20-10 2-16 10-18 20z',fill:'#6f8a62'}),
-   svgEl('path',{d:'M74 206c-12 0-20-8-22-16 12 0 20 6 22 16z',fill:'#5f7f4f'})
-  );
-  return g;
- }
- function handwrittenCard(){
-  const g=svgEl('g',{transform:'rotate(-6 88 128)'});
-  g.append(
-   svgEl('rect',{x:'36',y:'58',width:'104',height:'132',rx:'3',fill:'#f6ecd8',stroke:'#dcc9a6','stroke-width':'1.4'}),
-   svgEl('rect',{x:'70',y:'50',width:'36',height:'14',rx:'1',fill:'#c9a04a',opacity:'0.85'}),
-   svgEl('path',{d:'M46 82h84M46 96h78M46 110h80M46 124h70M46 138h76',stroke:'#b29a70','stroke-width':'1'}),
-   svgEl('path',{d:'M48 80c10 2 18-3 28 0s16 3 26-1 14 2 22 0',fill:'none',stroke:'#2f3f6b','stroke-width':'1.5','stroke-linecap':'round'}),
-   svgEl('path',{d:'M48 94c12 1 20-2 30 1s18 2 28-1',fill:'none',stroke:'#2f3f6b','stroke-width':'1.4','stroke-linecap':'round'}),
-   svgEl('path',{d:'M48 108c8 2 18-2 28 0s16 3 30-1',fill:'none',stroke:'#2f3f6b','stroke-width':'1.4','stroke-linecap':'round'}),
-   svgEl('path',{d:'M48 122c14 1 22-3 34 0s14 2 24 0',fill:'none',stroke:'#2f3f6b','stroke-width':'1.4','stroke-linecap':'round'})
-  );
-  return g;
- }
- function inkBottle(){
-  const g=svgEl('g',{class:'ink-bottle'});
-  g.append(
-   svgEl('rect',{x:'276',y:'214',width:'18',height:'22',rx:'2',fill:'#2f3f6b'}),
-   svgEl('rect',{x:'280',y:'206',width:'10',height:'10',rx:'1',fill:'#3b5a45'}),
-   svgEl('rect',{x:'279',y:'218',width:'12',height:'8',fill:'#efe3c8',opacity:'0.35'})
-  );
-  return g;
- }
- function fountainPen(){
-  const g=svgEl('g',{class:'pen'});
-  g.append(
-   svgEl('path',{d:'M214 168 268 92l10 8-54 76z',fill:'#2f3f6b'}),
-   svgEl('path',{d:'M268 92 278 100 272 108 262 100z',fill:'#c9a04a'}),
-   svgEl('path',{d:'M214 168 206 184 222 176z',fill:'#b29a70'}),
-   svgEl('circle',{class:'blot',cx:'208',cy:'186',r:'4.5',fill:'#2f3f6b'})
-  );
-  return g;
- }
- function sceneActive(){
-  const svg=svgEl('svg',{class:'cookbook-scene scene-active','viewBox':'0 0 330 300',role:'img','aria-hidden':'true',focusable:'false'});
+ function sceneFallback(mode){
+  const svg=svgEl('svg',{class:'cookbook-scene cookbook-fallback','viewBox':'0 0 330 300',role:'img','aria-hidden':'true',focusable:'false'});
   svg.append(...linenCover(),...pageStack());
-  const left=svgEl('text',{x:'36',y:'48',class:'page-kicker',fill:'#5e5245','font-size':'9','font-family':'Georgia, serif'});
-  left.textContent='THE HANDWRITTEN CARD';
-  const right=svgEl('text',{x:'186',y:'48',class:'page-kicker',fill:'#5e5245','font-size':'9','font-family':'Georgia, serif'});
-  right.textContent='FRESH PAGE';
   const title=svgEl('text',{x:'186',y:'70',class:'recipe-title',fill:'#342c24','font-size':'13','font-family':'Georgia, serif'});
   title.textContent='Family Recipe';
-  svg.append(left,right,title,handwrittenCard(),sprig());
-  const from=svgEl('text',{x:'48',y:'236',fill:'#5e5245','font-size':'8','font-family':'Georgia, serif'});
-  from.textContent='from the old card box';
-  svg.append(from);
-  svg.append(svgEl('path',{d:'M186 80h108',stroke:'#c9a04a','stroke-width':'1.6'}));
-  svg.append(
-   svgEl('path',{d:'M186 96h112M186 112h112M186 128h112M186 144h112M186 160h96',stroke:'#dcc9a6','stroke-width':'1'})
-  );
-  const ink=svgEl('g',{class:'inktext'});
-  ink.append(
-   svgEl('path',{d:'M188 94c16 2 28-3 44 0s24 3 40-1 18 2 28 0',fill:'none',stroke:'#2f3f6b','stroke-width':'1.7','stroke-linecap':'round'}),
-   svgEl('path',{d:'M188 110c18 1 30-2 46 1s26 2 42-1',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6','stroke-linecap':'round'}),
-   svgEl('path',{d:'M188 126c14 2 28-3 42 0s22 3 48-1',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6','stroke-linecap':'round'}),
-   svgEl('path',{d:'M188 142c20 1 32-3 50 0s20 2 36 0',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6','stroke-linecap':'round'})
-  );
-  svg.append(ink,fountainPen(),inkBottle());
-  const meter=svgEl('rect',{class:'ink-meter',x:'186',y:'248',width:'112',height:'6',rx:'3',fill:'#dcc9a6'});
-  const fill=svgEl('rect',{class:'ink-meter-fill',x:'186',y:'248',width:'18',height:'6',rx:'3',fill:'#9a4320'});
-  svg.append(meter,fill);
-  return svg;
- }
- function sceneQueued(){
-  const svg=svgEl('svg',{class:'cookbook-scene scene-queued','viewBox':'0 0 330 300',role:'img','aria-hidden':'true',focusable:'false'});
-  svg.append(...linenCover(),...pageStack());
-  svg.append(
-   svgEl('path',{d:'M118 26v78l12-10 12 10V26z',fill:'#3b5a45'}),
-   svgEl('path',{d:'M196 26v92l12-10 12 10V26z',fill:'#9a4320'})
-  );
-  const title=svgEl('text',{x:'40',y:'142',class:'recipe-title',fill:'#342c24','font-size':'16','font-family':'Georgia, serif'});
-  title.textContent='Family Recipe';
-  const note=svgEl('text',{x:'34',y:'168',fill:'#4d4237','font-size':'10','font-family':'Georgia, serif'});
-  note.textContent='Marked and waiting its turn';
-  const queuedSprig=sprig();
-  queuedSprig.setAttribute('transform','translate(-6 28)');
-  svg.append(title,note,queuedSprig);
-  return svg;
- }
- function sceneReady(){
-  const svg=svgEl('svg',{class:'cookbook-scene scene-ready','viewBox':'0 0 330 300',role:'img','aria-hidden':'true',focusable:'false'});
-  svg.append(...linenCover(),...pageStack(),sprig());
-  const title=svgEl('text',{x:'186',y:'132',class:'recipe-title',fill:'#342c24','font-size':'14','font-family':'Georgia, serif'});
-  title.textContent='Family Recipe';
   svg.append(title);
-  svg.append(svgEl('path',{d:'M186 142h88',stroke:'#c9a04a','stroke-width':'1.6'}));
-  svg.append(
-   svgEl('path',{d:'M188 158c16 2 30-2 46 0s24 3 40 0',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6'}),
-   svgEl('path',{d:'M188 174c18 1 28-2 44 1s26 2 40-1',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6'}),
-   svgEl('path',{d:'M188 190c14 2 32-3 48 0s22 2 36 0',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6'})
-  );
-  svg.append(svgEl('path',{d:'M248 26v86l14-12 14 12V26z',fill:'#9a4320'}));
-  svg.append(svgEl('path',{d:'M256 58 262 66 276 48',fill:'none',stroke:'#fffaf0','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round'}));
-  svg.append(svgEl('path',{d:'M292 54l3 8 8 1-6 6 2 8-7-4-7 4 2-8-6-6 8-1z',fill:'#c9a04a'}));
-  const tag=svgEl('g',{class:'open-review-tag'});
-  tag.append(
-   svgEl('rect',{x:'188',y:'214',width:'108',height:'22',rx:'3',fill:'#9a4320'}),
-   svgEl('text',{x:'242',y:'229','text-anchor':'middle',fill:'#fffaf0','font-size':'10','font-family':'Georgia, serif'})
-  );
-  tag.lastChild.textContent='OPEN & REVIEW';
-  svg.append(tag);
+  svg.dataset.mode=mode;
   return svg;
  }
- function sceneAttention(){
-  const svg=svgEl('svg',{class:'cookbook-scene scene-attention','viewBox':'0 0 330 300',role:'img','aria-hidden':'true',focusable:'false'});
-  svg.append(svgEl('rect',{x:'18',y:'22',width:'294',height:'256',rx:'12',fill:'#efe3c8'}));
-  const card=svgEl('g',{transform:'rotate(-8 165 150)'});
-  card.append(
-   svgEl('rect',{x:'78',y:'58',width:'174',height:'176',rx:'4',fill:'#fffaf0',stroke:'#dcc9a6','stroke-width':'2'}),
-   svgEl('rect',{x:'136',y:'48',width:'48',height:'16',rx:'1',fill:'#c9a04a'}),
-   svgEl('path',{d:'M96 96h138M96 118h128M96 140h132M96 162h110',stroke:'#dcc9a6','stroke-width':'1.2'}),
-   svgEl('path',{d:'M98 94c16 2 28-3 44 0s26 3 48-1',fill:'none',stroke:'#2f3f6b','stroke-width':'1.6'}),
-   svgEl('ellipse',{class:'blot',cx:'168',cy:'138',rx:'22',ry:'14',fill:'#2f3f6b',opacity:'0.88'}),
-   svgEl('path',{d:'M188 128c10 8 8 22-2 28',fill:'none',stroke:'#2f3f6b','stroke-width':'3','stroke-linecap':'round'})
-  );
-  svg.append(card);
-  const pen=svgEl('g',{class:'pen'});
-  pen.append(
-   svgEl('path',{d:'M214 196 268 118l12 9-54 78z',fill:'#2f3f6b'}),
-   svgEl('path',{d:'M268 118 280 127 273 136 261 127z',fill:'#c9a04a'}),
-   svgEl('path',{d:'M214 196 206 214 224 204z',fill:'#b29a70'})
-  );
-  svg.append(pen);
-  return svg;
+ function artWidth(){
+  try{return (root.devicePixelRatio||1)>1.25||((root.innerWidth||0)>700)?1536:768;}
+  catch{return 768;}
  }
- function buildScene(mode){
-  if(mode==='queued')return sceneQueued();
-  if(mode==='ready')return sceneReady();
-  if(mode==='attention')return sceneAttention();
-  return sceneActive();
+ function loadArt(){
+  if(artPromise)return artPromise;
+  const api=root.CookbookArt;
+  if(!api||typeof api.preload!=='function')return Promise.reject(new Error('Cookbook art unavailable'));
+  artPromise=api.preload(ART_BASE,artWidth()).catch(err=>{artPromise=null;throw err;});
+  return artPromise;
  }
- function build(root){
-  root.replaceChildren();
-  root.classList.add('pizza-tracker','cookbook-press');
-  root.hidden=false;
+ function decodePreview(input){
+  if(!input)return Promise.resolve(null);
+  if(typeof HTMLImageElement!=='undefined'&&input instanceof HTMLImageElement&&input.naturalWidth)return Promise.resolve(input);
+  if(typeof HTMLCanvasElement!=='undefined'&&input instanceof HTMLCanvasElement&&input.width)return Promise.resolve(input);
+  if(typeof ImageBitmap!=='undefined'&&input instanceof ImageBitmap)return Promise.resolve(input);
+  const url=typeof input==='string'?input:null;
+  const blob=typeof Blob!=='undefined'&&input instanceof Blob?input:null;
+  if(!url&&!blob)return Promise.resolve(null);
+  return new Promise(resolve=>{
+   const image=new Image();
+   const src=url||URL.createObjectURL(blob);
+   image.onload=()=>{if(blob)URL.revokeObjectURL(src);resolve(image);};
+   image.onerror=()=>{if(blob)URL.revokeObjectURL(src);resolve(null);};
+   image.src=src;
+  });
+ }
+ function build(rootEl){
+  rootEl.replaceChildren();
+  rootEl.classList.add('pizza-tracker','cookbook-press');
+  rootEl.hidden=false;
   const bookWrap=el('div');
   bookWrap.className='book-wrap';
   const book=el('div');
   book.className='book';
   const sceneHost=el('div');
   sceneHost.className='scene-host';
+  const canvas=el('canvas');
+  canvas.className='cookbook-scene cookbook-canvas';
+  canvas.width=768;
+  canvas.height=512;
+  canvas.setAttribute('aria-hidden','true');
+  const title=el('p','Family Recipe');
+  title.className='recipe-title visually-hidden';
+  sceneHost.append(canvas,title);
   const tabs=el('ol');
   tabs.className='tabs';
   tabs.setAttribute('aria-hidden','true');
@@ -416,7 +404,7 @@
   const meta=el('p');
   meta.className='press-meta';
   caption.append(pill,heading,live,status,meta);
-  const follow=el('p','Follow the bookmarks');
+  const follow=el('p','Follow the steps');
   follow.className='marks-follow';
   const marks=el('ol');
   marks.className='marks pizza-tracker-steps';
@@ -428,9 +416,9 @@
    const ribbon=el('span');
    ribbon.className='ribbon';
    ribbon.setAttribute('aria-hidden','true');
-   const lab=el('span',step.theme);
+   const lab=el('span',step.label);
    lab.className='lab pizza-step-label';
-   const real=el('span',step.label);
+   const real=el('span',step.theme);
    real.className='real';
    const hidden=el('span');
    hidden.className='pizza-step-status';
@@ -441,7 +429,7 @@
   const counters=el('div');
   counters.className='counters pizza-batch-chips';
   const chipMap={};
-  for(const id of ['waiting','readyForReview','completed']){
+  for(const id of ['waiting','active','readyForReview','completed']){
    const button=el('button');
    button.type='button';
    button.className='bmk pizza-chip'+(id==='readyForReview'?' pressed':'');
@@ -458,6 +446,7 @@
   drawer.setAttribute('aria-label','Recipes in this batch');
   const leave=el('p',"You can leave this page. We'll keep going.");
   leave.className='pizza-tracker-leave';
+  leave.hidden=true;
   const safe=el('p','Your photos are safe.');
   safe.className='pizza-tracker-safe';
   safe.hidden=true;
@@ -481,11 +470,11 @@
   add.href='scan.html';
   add.hidden=true;
   actions.append(review,flag,retry,type,add);
-  root.append(bookWrap,caption,follow,marks,counters,drawer,leave,safe,actions);
+  rootEl.append(bookWrap,caption,follow,marks,counters,drawer,leave,safe,actions);
   const ui={
-   root,sceneHost,scene:null,sceneMode:null,tabItems,pill,heading,live,status,meta,
+   root:rootEl,sceneHost,scene:canvas,canvas,titleNode:title,sceneMode:null,tabItems,pill,heading,live,status,meta,
    markItems,chipMap,counters,drawer,leave,safe,actions,review,flag,retry,type,add,
-   state:null
+   state:null,art:null,preview:null,previewKey:null,paintKey:null,paintSeq:0
   };
   counters.addEventListener('click',event=>{
    const button=event.target.closest('button.pizza-chip');
@@ -504,47 +493,90 @@
     ui.state.onAddAnother();
    }
   });
-  mounts.set(root,ui);
+  mounts.set(rootEl,ui);
   return ui;
  }
- function ensure(root){
-  const ui=mounts.get(root);
-  if(ui&&ui.sceneHost&&root.contains(ui.sceneHost)&&root.classList.contains('cookbook-press'))return ui;
-  return build(root);
+ function ensure(rootEl){
+  const ui=mounts.get(rootEl);
+  if(ui&&ui.sceneHost&&rootEl.contains(ui.sceneHost)&&rootEl.classList.contains('cookbook-press'))return ui;
+  return build(rootEl);
  }
- function paintScene(ui,mode,title,progressPct){
-  if(ui.sceneMode!==mode||!ui.scene||!ui.sceneHost.contains(ui.scene)){
-   const scene=buildScene(mode);
-   ui.sceneHost.replaceChildren(scene);
-   ui.scene=scene;
-   ui.sceneMode=mode;
-  }
-  for(const node of ui.scene.querySelectorAll('.recipe-title'))setText(node,title);
-  const fill=ui.scene.querySelector('.ink-meter-fill');
-  if(fill){
-   const width=Math.max(8,Math.round(112*Math.max(0,Math.min(100,progressPct))/100));
-   setAttr(fill,'width',String(width));
-  }
+ function paintInput(ui,mode,title,job,state){
+  const point=mode==='zoom'||mode==='ready'?verifiedPoint(job,state):null;
+  return {
+   mode:mode==='attention'?'manual':mode,
+   preview:ui.preview,
+   title,
+   lines:draftLines(job,state),
+   flagIndex:flagIndexOf(job),
+   point,
+   stamp:mode==='ready'?'FOR REVIEW':''
+  };
  }
- function mount(root,state){
-  if(!root)return null;
+ function paintCanvas(ui,input){
+  const api=root.CookbookArt;
+  if(!ui.art||!api||typeof api.paint!=='function')return false;
+  return api.paint(ui.canvas,ui.art,input)===true;
+ }
+ function fallbackScene(ui,mode,title){
+  if(!ui.sceneHost.querySelector('.cookbook-fallback')){
+   const svg=sceneFallback(mode);
+   ui.canvas.hidden=true;
+   ui.sceneHost.prepend(svg);
+   ui.scene=svg;
+  }
+  for(const node of ui.sceneHost.querySelectorAll('.recipe-title'))setText(node,title);
+ }
+ async function refreshScene(ui,mode,title,job,state){
+  const seq=++ui.paintSeq;
+  const previewSource=state&& (state.preview||state.previewFile||state.previewUrl)||null;
+  const previewKey=previewSource?(previewSource.name||previewSource.src||String(previewSource))+'|'+(state.captureId||''):'none|'+(state&&state.captureId||'');
+  if(ui.previewKey!==previewKey){
+   ui.preview=await decodePreview(previewSource);
+   if(seq!==ui.paintSeq)return;
+   ui.previewKey=previewKey;
+  }
+  try{
+   if(!ui.art)ui.art=await loadArt();
+  }catch{
+   if(seq!==ui.paintSeq)return;
+   fallbackScene(ui,mode,title);
+   return;
+  }
+  if(seq!==ui.paintSeq)return;
+  ui.canvas.hidden=false;
+  const leftover=ui.sceneHost.querySelector('.cookbook-fallback');
+  if(leftover)leftover.remove();
+  ui.scene=ui.canvas;
+  const input=paintInput(ui,mode,title,job,state);
+  const key=JSON.stringify({mode,title,previewKey,lines:input.lines,flag:input.flagIndex,point:input.point,stamp:input.stamp,hasPreview:!!ui.preview});
+  if(ui.paintKey!==key){
+   paintCanvas(ui,input);
+   ui.paintKey=key;
+  }
+  setText(ui.titleNode,title);
+ }
+ function mount(rootEl,state){
+  if(!rootEl)return null;
   const job=state&&state.job;
   const viewState=tracker(job,state);
   const step=trackerStep(job,state);
-  const ui=ensure(root);
+  const ui=ensure(rootEl);
   ui.state=state||{};
-  root.hidden=false;
-  root.dataset.step=String(viewState.current);
-  root.dataset.state=viewState.failed?'failed':viewState.uploadFailed?'upload-failed':step.id;
-  const mode=sceneMode(viewState,step);
-  root.dataset.scene=mode;
+  rootEl.hidden=false;
+  rootEl.dataset.step=String(viewState.current);
+  rootEl.dataset.state=viewState.failed?'failed':viewState.uploadFailed?'upload-failed':viewState.saved?'saved':step.id;
+  const mode=sceneMode(viewState,step,job);
+  rootEl.dataset.scene=mode;
+  const motion=lensMotion(job,state,mode);
+  rootEl.dataset.lens=motion;
   const mapped=view(job);
   const progress=mapped?mapped.progressPct:viewState.ready||viewState.failed?100:8;
-  root.dataset.progress=String(progress);
-  if(viewState.failed)root.dataset.failed='true';
-  else delete root.dataset.failed;
+  rootEl.dataset.progress=String(progress);
+  if(viewState.failed)rootEl.dataset.failed='true';
+  else delete rootEl.dataset.failed;
   const title=recipeTitle(job,state);
-  paintScene(ui,mode,title,progress);
+  refreshScene(ui,mode,title,job,state||{});
   viewState.steps.forEach((item,i)=>{
    const tab=ui.tabItems[i];
    toggleClass(tab,'done',item.state==='done');
@@ -552,14 +584,14 @@
    const mark=ui.markItems[i];
    mark.item.className='mark pizza-step pizza-step-'+item.state+(item.state==='current'||item.state==='failed'?' now':'')+(item.state==='done'?' done':'');
    mark.item.dataset.state=item.state;
-   setText(mark.lab,item.theme);
-   setText(mark.real,item.label);
+   setText(mark.lab,item.state==='failed'?"Couldn't read this one":item.label);
+   setText(mark.real,item.theme);
    setText(mark.hidden,item.state==='done'?'Done':item.state==='current'?'Current':item.state==='failed'?'Needs attention':'Upcoming');
    mark.ribbon.replaceChildren(ribbonIcon(item));
    if(item.state==='current'||item.state==='failed')setAttr(mark.item,'aria-current','step');
    else setAttr(mark.item,'aria-current',null);
   });
-  setText(ui.pill,'Step '+viewState.current+' of 5 · '+(viewState.failed?"Couldn't read this one":STEPS[viewState.current-1].label));
+  setText(ui.pill,viewState.compact);
   setText(ui.heading,viewState.heading);
   setText(ui.live,viewState.live);
   const sentence=statusSentence(job,state,viewState,step);
@@ -567,6 +599,8 @@
   ui.status.hidden=!sentence||sentence===viewState.live;
   setText(ui.meta,metaLine(job,state,viewState));
   ui.safe.hidden=!viewState.failed;
+  const saved=!!(state&&state.uploaded)&&!viewState.uploadFailed;
+  ui.leave.hidden=!saved;
   const counts=countsOf(state&&state.counts);
   const labels=chipLabels(counts);
   const shown=new Set(labels.map(chip=>chip.id));
@@ -597,7 +631,7 @@
    ui.type.hidden=false;
    ui.type.href=captureId?'scan.html?type=1&capture='+encodeURIComponent(captureId):'scan.html?type=1';
   }else ui.type.hidden=true;
-  ui.add.hidden=!(state&&state.showAddAnother);
+  ui.add.hidden=!(saved&&state&&state.showAddAnother);
   ui.actions.hidden=ui.review.hidden&&ui.flag.hidden&&ui.retry.hidden&&ui.type.hidden&&ui.add.hidden;
   return viewState;
  }
@@ -612,7 +646,7 @@
    const job=row.job;
    const mapped=tracker(job,{uploaded:true,captureId:row.id});
    const title=el('strong',row.title||('Recipe '+String(row.id).slice(0,6)));
-   const status=el('span',mapped.failed?"Couldn't read this one":mapped.theme+' · '+mapped.label);
+   const status=el('span',mapped.failed?"Couldn't read this one":mapped.label);
    item.append(title,status);
    if(mapped.ready){
     const link=el('a','Review recipe');
@@ -624,5 +658,5 @@
   if(!list.childNodes.length)drawer.append(el('p','No recipes in this batch yet.'));
   else drawer.append(list);
  }
- root.ScanProgress={view,pending,tracker,countsOf,chipLabels,mount,fillBatch,STEPS};
+ root.ScanProgress={view,pending,tracker,countsOf,chipLabels,mount,fillBatch,STEPS,sceneMode,lensMotion,pagePhrase,verifiedPoint};
 })(globalThis);

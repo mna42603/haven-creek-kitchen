@@ -1,8 +1,9 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+require('./fraction-review.js');
 require('./scan-progress.js');
-const {view,tracker,chipLabels,countsOf}=globalThis.ScanProgress;
+const {view,tracker,chipLabels,countsOf,verifiedPoint}=globalThis.ScanProgress;
 
 test('scan progress view covers queued, active, offline, ready and failed states',()=>{
  const queued=view({state:'queued',stage:'queued',stageLabel:'Waiting for the desktop reader',
@@ -41,9 +42,17 @@ test('pizza tracker maps the five #135 stages and failure states',()=>{
  assert.equal(reading.theme,'Deciphering Script');
  assert.match(reading.live,/Reading page 2 of 3/);
  assert.equal(tracker({state:'leased',stage:'structuring'}).label,'Checking measurements');
+ assert.match(tracker({state:'leased',stage:'structuring'}).live,/Organizing the recipe/);
  assert.equal(tracker({state:'leased',stage:'structuring'}).theme,'Typesetting Card');
  assert.equal(tracker({state:'leased',stage:'verifying'}).label,'Checking measurements');
+ assert.match(tracker({state:'leased',stage:'verifying'}).live,/Verifying amounts/);
  assert.equal(tracker({state:'leased',stage:'zoom_checking'}).label,'Checking measurements');
+ assert.match(tracker({state:'leased',stage:'zoom_checking'}).live,/Checking handwriting up close/);
+ assert.equal(tracker(null,{uploaded:true}).saved,true);
+ assert.match(tracker(null,{uploaded:true}).live,/reader has not started/);
+ const failedPct=tracker({state:'manual',stage:'failed',progressPct:100});
+ assert.equal(failedPct.failed,true);
+ assert.equal(failedPct.ready,false);
  const ready=tracker({state:'done',stage:'ready',flaggedCount:3});
  assert.equal(ready.label,'Ready to review');
  assert.equal(ready.theme,'Fresh Off the Press!');
@@ -65,9 +74,31 @@ test('batch chips bind to waiting, readyForReview and completed counts',()=>{
  assert.deepEqual(countsOf({counts:{waiting:4,active:1,readyForReview:1,completed:0}}),
   {waiting:4,active:1,readyForReview:1,completed:0});
  assert.deepEqual(chipLabels({waiting:4,active:1,readyForReview:1,completed:0}).map(c=>c.label),
-  ['5 tucked in · waiting','1 pressed · ready to review']);
+  ['4 waiting','1 reading now','1 ready to review']);
  assert.deepEqual(chipLabels({waiting:0,readyForReview:0,completed:2}).map(c=>c.label),
   ['2 completed']);
  assert.deepEqual(chipLabels({waiting:2,readyForReview:1,completed:1}).map(c=>c.label),
-  ['2 tucked in · waiting','1 pressed · ready to review','1 completed']);
+  ['2 waiting','1 ready to review','1 completed']);
+ assert.deepEqual(chipLabels({waiting:2,active:1,readyForReview:1,completed:1}).map(c=>c.id),
+  ['waiting','active','readyForReview','completed']);
+});
+
+test('verifiedPoint ignores four-pass placeholder boxes and keeps measured boxes',()=>{
+ const pages=[{id:'page-front',sourceId:'src-front'}];
+ const ingredient={raw:'1/3 cup brown sugar',uncertain:true};
+ for(const box of [[0,0,1,0.5],[0,0.5,1,0.5],[0,0.4,1,0.01]]){
+  const point=verifiedPoint({
+   state:'done',stage:'ready',flaggedCount:1,
+   result:{evidence:[{pageId:'page-front',box,raw:'1/3 cup brown sugar'}],recipe:{ingredients:[ingredient]}}
+  },{pages});
+  assert.equal(point,null,JSON.stringify(box));
+ }
+ const measured=verifiedPoint({
+  state:'done',stage:'ready',flaggedCount:1,
+  result:{evidence:[{pageId:'page-front',box:[0.12,0.34,0.42,0.08],raw:'1/3 cup brown sugar'}],recipe:{ingredients:[ingredient]}}
+ },{pages});
+ assert.ok(measured);
+ assert.equal(measured.x,0.12+0.42/2);
+ assert.equal(measured.y,0.34+0.08/2);
+ assert.match(tracker(null,{uploaded:true}).live,/Saved on this device/);
 });

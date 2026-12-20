@@ -40,7 +40,7 @@ Promise.all(['recipes-preview.json','review-data.json'].map(p=>fetch(p,{cache:'n
    const previous=el.querySelector('.pizza-batch-drawer');
    const drawerOpen=!!(previous&&!previous.hidden);
    ScanProgress.mount(el,{
-    job:current.job,counts,uploaded:true,captureId:current.id,title:current.title,showAddAnother:true,
+    job:current.job,counts,uploaded:true,captureId:current.id,title:current.title,showAddAnother:true,pages:current.pages,
     onBatch:drawer=>ScanProgress.fillBatch(drawer,rows)
    });
    if(drawerOpen){
