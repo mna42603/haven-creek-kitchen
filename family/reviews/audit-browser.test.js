@@ -56,7 +56,9 @@ test('audit #159 wall timer labels stay readable and Escape closes the preset pi
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('#timer-picker').isHidden(),true)
   assert.equal(await add.evaluate(el=>el===document.activeElement),true)
-  await add.click()
+  await page.waitForTimeout(700)
+  assert.equal(await page.getByRole('button',{name:'+ New timer'}).evaluate(el=>el===document.activeElement),true)
+  await page.getByRole('button',{name:'+ New timer'}).click()
   await page.getByRole('button',{name:'1 min'}).click()
   const plus=page.locator('.timer-card').getByRole('button',{name:'+1 min'})
   await plus.waitFor()
@@ -166,6 +168,25 @@ test('audit #163 save to cookbook confirms remaining checks and publishes',{skip
     await confirm.locator('.confirm-counter').waitFor()
   }
   await confirm.getByRole('button',{name:'Simmer gently.'}).click()
+  const chosen=confirm.locator('.confirm-reading button[aria-pressed="true"]')
+  const readChoice=async()=>{
+    await chosen.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))))
+    return chosen.evaluate(el=>{
+      const s=getComputedStyle(el)
+      return {color:s.color,bg:s.backgroundColor}
+    })
+  }
+  await chosen.hover()
+  const hoverStyle=await readChoice()
+  assert.ok(contrastRatio(hoverStyle.color,hoverStyle.bg)>=4.5,JSON.stringify(hoverStyle))
+  await chosen.focus()
+  const focusStyle=await readChoice()
+  assert.ok(contrastRatio(focusStyle.color,focusStyle.bg)>=4.5,JSON.stringify(focusStyle))
+  await chosen.hover()
+  await page.mouse.down()
+  const activeStyle=await readChoice()
+  await page.mouse.up()
+  assert.ok(contrastRatio(activeStyle.color,activeStyle.bg)>=4.5,JSON.stringify(activeStyle))
   await confirm.getByRole('button',{name:'Save to cookbook'}).click()
   if(await page.locator('#save-anyway-dialog').evaluate(el=>el.open).catch(()=>false))
     throw Error('Save asked to skip remaining flags: '+(await page.locator('#private-status').textContent())+' / '+(await confirm.locator('.confirm-counter').textContent()))

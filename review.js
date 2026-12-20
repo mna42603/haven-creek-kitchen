@@ -606,6 +606,7 @@ function privateReviews(family){
    await request('/api/revisions/'+encodeURIComponent(current.id)+'/publish',{version:current.version});
    record=await request(api+'/'+encodeURIComponent(current.id));
    announce('Saved to the cookbook.');
+   await draw();
    return true;
   }
   const recipe=record.recipe||job.result&&job.result.recipe||{};
@@ -843,7 +844,7 @@ function privateReviews(family){
     for(const q of readings){
      const item=N('div');item.className='confirm-reading';
      item.append(N('p',q.value||'Missing reading'));
-     if(q.reason)item.append(N('p',q.reason));
+     if(q.reason)item.append(N('p',q.reason==='unclear_word'?'The reader was unsure of this wording.':q.reason));
      const choices=N('div');choices.className='fraction-actions';
      const options=[q.value,...(q.alternatives||[])].filter((value,index,all)=>value&&all.indexOf(value)===index);
      for(const option of options){

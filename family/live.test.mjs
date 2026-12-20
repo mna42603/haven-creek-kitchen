@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {once} from 'node:events'
+import {createServer} from 'node:net'
 import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -203,7 +204,9 @@ if(mode==='broken'){console.error('Synthetic build error: missing export');proce
 const grandchild=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'})
 appendFileSync(log,JSON.stringify({pid:process.pid,grandchild:grandchild.pid,build:process.env.KITCHEN_LIVE_BUILD||null,
   args:process.argv.slice(2)})+'\n')
-const server=createServer().listen(Number(process.env.FAKE_LIVE_PORT),'127.0.0.1',()=>{
+const server=createServer()
+server.on('error',err=>{try{grandchild.kill()}catch{}console.error(err);process.exit(1)})
+server.listen(Number(process.env.FAKE_LIVE_PORT),'127.0.0.1',()=>{
   process.send({type:'ready',reader:true,auto:true})
   process.send({type:'worker',state:'busy'})
   process.send({type:'job',timingMs:1500,pages:2,engines:[{name:'tesseract'},{name:'ollama-vision',failed:false}]})
@@ -216,7 +219,20 @@ process.on('message',m=>{
   process.disconnect()
 })
 `
-let nextPort=43870
+async function claimPort(){
+  for(let i=0;i<20;i++){
+    const port=await new Promise((ok,fail)=>{
+      const server=createServer()
+      server.once('error',fail)
+      server.listen(0,'127.0.0.1',()=>{
+        const assigned=server.address().port
+        server.close(err=>err?fail(err):ok(assigned))
+      })
+    })
+    if(port!==43810&&await portFree(port,0))return port
+  }
+  throw Error('No free loopback port for the live launcher stand-in')
+}
 async function liveRepo(t){
   // Runs are logged outside the repo folders, and this hook is registered first, so a failed
   // assertion never leaves a stand-in build behind (it would hold the test process open).
@@ -229,7 +245,7 @@ async function liveRepo(t){
   })
   const r=repos(t,{'family/desktop.mjs':fakeDesktop,'family/mode.txt':'ok\n',
     'family/pilot.js':"export const previewFolder='DesktopPilot-v3-preview'\n"})
-  const port=nextPort++
+  const port=await claimPort()
   return {...r,port,log,runs,env:{...process.env,FAKE_LIVE_PORT:String(port),FAKE_LIVE_LOG:log}}
 }
 

@@ -54,7 +54,11 @@ body.recipe-view main #reader .reader-ingredient-list input{width:1.15rem;height
 
 #reader .reader-ingredient-order{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .65rem}
 body.recipe-view #reader .reader-ingredient-order button{min-height:2.75rem;border:1px solid #c5b38f;border-radius:.45rem;font-size:.88rem;background:#fffaf0;color:#203b2d}
-body.recipe-view #reader .reader-ingredient-order button[aria-pressed=true]{background:#203b2d;border-color:#203b2d;color:#fffaf0}
+body.recipe-view #reader .reader-ingredient-order button[aria-pressed=true],
+body.recipe-view main #reader .reader-ingredient-order button[aria-pressed=true]:hover,
+body.recipe-view main #reader .reader-ingredient-order button[aria-pressed=true]:focus,
+body.recipe-view main #reader .reader-ingredient-order button[aria-pressed=true]:focus-visible,
+body.recipe-view main #reader .reader-ingredient-order button[aria-pressed=true]:active{background:#203b2d;background-color:#203b2d;border-color:#203b2d;color:#fffaf0}
 #reader .reader-step-guide,#reader .reader-step-status{color:#5b503d;font-size:.88rem;line-height:1.45;margin:.35rem 0 .65rem}
 #reader .reader-step-status:empty{display:none}
 #reader .reader-ingredient-body h3{font-size:1rem;background:#e5e8d9;padding:.4rem .55rem;border-radius:.35rem;margin:.85rem 0 .2rem}

@@ -445,6 +445,11 @@
  }
  function renderTimers(){
   const host=$('wall-timers-list');
+  const focused=document.activeElement;
+  const keepFocus=focused&&(focused.classList.contains('timer-new')||focused.closest?.('.timer-card,.cook-timer-bar'));
+  const keepText=keepFocus?focused.textContent:'';
+  const keepCard=keepFocus?focused.closest('.timer-card'):null;
+  const keepIndex=keepCard&&host?[...host.querySelectorAll('.timer-card')].indexOf(keepCard):-1;
   if(host){
    const rows=activeTimers();
    host.replaceChildren();
@@ -463,6 +468,14 @@
    cookHost.replaceChildren();
    cookHost.hidden=!current;
    if(current)cookHost.append(timerCard(current));
+  }
+  if(keepFocus){
+   if(keepText==='+ New timer')document.querySelector('.timer-new')?.focus();
+   else{
+    const cards=[...(host||cookHost||document).querySelectorAll('.timer-card')];
+    const card=keepIndex>=0?cards[keepIndex]:cards[0];
+    [...(card?.querySelectorAll('button')||[])].find(btn=>btn.textContent===keepText)?.focus();
+   }
   }
  }
  function renderScans(){
