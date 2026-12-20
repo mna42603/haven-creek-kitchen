@@ -150,21 +150,16 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
     if (!tableExists('family_publications') || !tableExists('review_revisions')) return false
     return !!sql('SELECT 1 FROM family_publications p JOIN review_revisions r ON r.id=p.revision WHERE r.capture=?').get(id)
   }
-  function assignedReviewer(id,user) {
-    if (sql('SELECT 1 FROM capture_grants WHERE capture=? AND reviewer=? AND expires>?').get(id,user,now())) return true
-    if (!tableExists('review_assignments')) return false
-    return !!sql('SELECT 1 FROM review_assignments WHERE capture=? AND reviewer=? AND expires>?').get(id,user,now())
-  }
   function removeDraft(user,home,id,admin,reply) {
     if (!key(id)) fail(404)
     const c=sql('SELECT * FROM captures WHERE id=?').get(id)
     if (!c) fail(404)
     const owner=c.owner===user && c.home===home
-    if (!owner && !assignedReviewer(id,user) && !admin) fail(403)
-    if (publishedCapture(id)) fail(409)
+    if (!owner && !admin) fail(403)
     const files=sql('SELECT id FROM originals WHERE capture=?').all(id).map(row=>row.id)
     db.exec('BEGIN IMMEDIATE')
     try {
+      if (publishedCapture(id)) fail(409)
       if (tableExists('review_events')) sql('DELETE FROM review_events WHERE capture=?').run(id)
       if (tableExists('review_revisions')) sql('DELETE FROM review_revisions WHERE capture=?').run(id)
       if (tableExists('review_assignments')) sql('DELETE FROM review_assignments WHERE capture=?').run(id)
@@ -244,7 +239,8 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
       return request(user,home,'GET',path,null,headers,reply)
     }
     if (method!=='GET') fail(405)
-    return reply(200,{...c,fields:JSON.parse(c.fields),pages:JSON.parse(c.pages),sources,job:jobs.status(c)})
+    return reply(200,{...c,fields:JSON.parse(c.fields),pages:JSON.parse(c.pages),sources,job:jobs.status(c),
+      activelyPublished:publishedCapture(id)})
   }
   return {request,verify,worker:jobs.worker,countsFor:jobs.countsFor,suiteScans:jobs.suiteScans}
 }

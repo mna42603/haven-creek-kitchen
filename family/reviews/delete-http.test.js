@@ -32,12 +32,13 @@ async function service(t){
   async function login(id){
     let cookie='',guard=''
     async function call(path,body,expected=200,method=body===undefined?'GET':'POST',extra={}){
-      const headers={Host:new URL(origin).host,Cookie:cookie,'X-Kitchen-Guard':guard,...extra.headers}
+      const headers={Host:new URL(origin).host,Cookie:cookie,'X-Kitchen-Guard':guard}
       if(extra.origin!==null)headers.Origin=extra.origin||origin
       if(method!=='GET'&&method!=='DELETE'&&method!=='PUT')headers['Content-Type']='application/json'
       if(method==='PUT')headers['Content-Type']='image/png'
       if(extra.guard===null)delete headers['X-Kitchen-Guard']
       else if(extra.guard)headers['X-Kitchen-Guard']=extra.guard
+      Object.assign(headers,extra.headers||{})
       const req=request({hostname:'127.0.0.1',port:app.address().port,agent:false,path,method,headers})
       const pending=once(req,'response')
       if(method==='PUT')req.end(body)
@@ -62,7 +63,8 @@ async function service(t){
       call,
       guard:()=>guard,
       get:path=>call(path,undefined,200,'GET'),
-      del:(path,expected=200,extra={})=>call(path,undefined,expected,'DELETE',extra)
+      del:(path,expected=200,extra={})=>call(path,undefined,expected,'DELETE',extra),
+      post:(path,body={},expected=200,extra={})=>call(path,body,expected,'POST',extra)
     }
   }
   return {login,originals,root}
@@ -94,18 +96,15 @@ test('delete draft rejects unauthenticated, unauthorized, CSRF and missing captu
   assert.equal((await cook.get(path)).status,200)
 })
 
-test('owner, assigned reviewer and admin can delete an unpublished draft and stored files',async t=>{
+test('owner and admin can delete an unpublished draft and stored files',async t=>{
   const {login,originals}=await service(t)
-  const cook=await login('cook'),guest=await login('guest'),admin=await login('admin')
+  const cook=await login('cook'),admin=await login('admin')
   const first=await draft(cook,'Skillet Buttermilk Biscuits')
-  const started=await cook.call('/api/revisions',{captureId:first.id,version:2})
-  await cook.call('/api/revisions/'+started.data.id+'/assign',{version:started.data.version,reviewer:'guest',expires:Date.now()+86400000})
   assert.equal(existsSync(join(originals,first.sourceId)),true)
-  const deleted=await guest.del('/api/captures/'+first.id)
+  const deleted=await cook.del('/api/captures/'+first.id)
   assert.equal(deleted.data.deleted,true)
   assert.equal((await cook.call('/api/captures/'+first.id,undefined,404)).status,404)
   assert.equal(existsSync(join(originals,first.sourceId)),false)
-  assert.equal((await cook.get('/api/revisions')).data.length,0)
 
   const second=await draft(cook,'Cinnamon Sugar Toast')
   await cook.del('/api/captures/'+second.id)
@@ -114,6 +113,36 @@ test('owner, assigned reviewer and admin can delete an unpublished draft and sto
   const third=await draft(cook,'Skillet Buttermilk Biscuits')
   await admin.del('/api/captures/'+third.id)
   assert.equal((await cook.call('/api/captures/'+third.id,undefined,404)).status,404)
+})
+
+test('read-only grantees and assigned reviewers cannot delete a draft',async t=>{
+  const {login}=await service(t)
+  const cook=await login('cook'),guest=await login('guest')
+  const granted=await draft(cook,'Skillet Buttermilk Biscuits')
+  await cook.post('/api/captures/'+granted.id+'/grants',{reviewer:'guest',expires:Date.now()+86400000})
+  assert.equal((await guest.del('/api/captures/'+granted.id,403)).status,403)
+  assert.equal((await guest.post('/api/captures/'+granted.id+'/delete',{},403)).status,403)
+  assert.equal((await cook.get('/api/captures/'+granted.id)).status,200)
+
+  const assigned=await draft(cook,'Cinnamon Sugar Toast')
+  const started=await cook.call('/api/revisions',{captureId:assigned.id,version:2})
+  await cook.call('/api/revisions/'+started.data.id+'/assign',{version:started.data.version,reviewer:'guest',expires:Date.now()+86400000})
+  assert.equal((await guest.del('/api/captures/'+assigned.id,403)).status,403)
+  assert.equal((await guest.post('/api/captures/'+assigned.id+'/delete',{},403)).status,403)
+  assert.equal((await cook.get('/api/captures/'+assigned.id)).status,200)
+})
+
+test('POST delete enforces the same CSRF Origin, guard and JSON checks',async t=>{
+  const {login}=await service(t)
+  const cook=await login('cook')
+  const {id}=await draft(cook)
+  const path='/api/captures/'+id+'/delete'
+  assert.equal((await cook.post(path,{},403,{origin:null})).status,403)
+  assert.equal((await cook.post(path,{},403,{origin:'https://evil.example.invalid'})).status,403)
+  assert.equal((await cook.post(path,{},403,{guard:null})).status,403)
+  assert.equal((await cook.post(path,{},403,{guard:'wrong'})).status,403)
+  assert.equal((await cook.post(path,{},403,{headers:{'Content-Type':'text/plain'}})).status,403)
+  assert.equal((await cook.get('/api/captures/'+id)).status,200)
 })
 
 test('published cookbook recipes stay untouched and path escape is refused',async t=>{
@@ -130,8 +159,17 @@ test('published cookbook recipes stay untouched and path escape is refused',asyn
   const blocked=await cook.del('/api/captures/'+saved.id,409)
   assert.equal(blocked.status,409)
   assert.equal((await cook.get('/api/captures/'+saved.id)).status,200)
+  assert.equal((await cook.get('/api/captures/'+saved.id)).data.activelyPublished,true)
   const catalog=(await cook.get('/recipes-preview.json')).data
   assert.equal(catalog.some(row=>row.title==='Cinnamon Sugar Toast'&&row.familyRevision),true)
+  await cook.call('/api/revisions/'+rev.id+'/unpublish',{version:rev.version})
+  const after=await cook.get('/api/captures/'+saved.id)
+  assert.equal(after.data.activelyPublished,false)
+  const revision=await cook.get('/api/revisions/'+rev.id)
+  assert.equal(revision.data.published,true)
+  assert.equal(revision.data.activelyPublished,false)
+  await cook.del('/api/captures/'+saved.id)
+  assert.equal((await cook.call('/api/captures/'+saved.id,undefined,404)).status,404)
 
   const escape=await cook.del('/api/captures/'+encodeURIComponent('../'+saved.sourceId),404)
   assert.equal(escape.status,404)

@@ -143,8 +143,10 @@ export function reviewService(db,now=Date.now) {
       history.push({...event,by:row.byName,at:row.at,revision:row.revision})
     }
     const checks=questions(snapshot,answers),assigned=assignment(c.id)
+    const activelyPublished=!!sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name='family_publications'").get()
+      && !!sql('SELECT 1 FROM family_publications p JOIN review_revisions r ON r.id=p.revision WHERE r.capture=?').get(c.id)
     const record={id,captureId:c.id,sourceVersion:c.version,parent:r.parent,version:r.version,owner,
-      published:history.some(h=>h.revision===id && h.outcome==='published'),
+      published:history.some(h=>h.revision===id && h.outcome==='published'),activelyPublished,
       approved:!!r.approver,approvedAt:r.approvedAt,reviewer:assigned?.reviewer||null,expires:assigned?.expires||null,
       ...snapshot,questions:checks,history,openEssential:checks.filter(q=>q.outcome!=='yes').length}
     return {record,c,snapshot}

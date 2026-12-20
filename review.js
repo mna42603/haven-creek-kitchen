@@ -547,11 +547,11 @@ function privateReviews(family){
   return a;
  }
  function canDelete(capture,record){
-  if(record&&record.published)return false;
+  const activelyPublished=!!((record&&record.activelyPublished)||(capture&&capture.activelyPublished));
+  if(activelyPublished)return false;
   if(family.admin)return true;
   if(record&&record.owner)return true;
-  if(record&&record.owner===false)return true;
-  return !!(capture&&capture.id);
+  return !!(capture&&capture.owner===family.id);
  }
  function deleteButton(captureId){
   const b=button('Delete draft',()=>{
@@ -563,8 +563,8 @@ function privateReviews(family){
     try{
      if(FamilyKitchen.captureAPI?.remove)await FamilyKitchen.captureAPI.remove(captureId);
      else await request('/api/captures/'+encodeURIComponent(captureId),undefined,false,'DELETE');
-     location.href='review.html';
      sessionStorage.setItem('hcf-review-notice','Draft deleted.');
+     location.href='review.html';
     }catch(err){
      announce(err.status===409?'Unpublish this recipe from the cookbook before deleting the draft.':'Could not delete this draft. Try again.');
     }
@@ -609,7 +609,8 @@ function privateReviews(family){
     location.href='review.html';
    }),true);
    const type=N('a','Type it instead');type.className='btn';type.href='scan.html?type=1&capture='+encodeURIComponent(capture.id);
-   head.append(title,N('p',"Couldn't read this one."),group(retry,type),deleteButton(capture.id));
+   head.append(title,N('p',"Couldn't read this one."),group(retry,type));
+   if(canDelete(capture,null))head.append(deleteButton(capture.id));
    confirmRoot.replaceChildren(head);
    title.focus({preventScroll:true});
    return;

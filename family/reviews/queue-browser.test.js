@@ -135,7 +135,63 @@ test('delete draft dialog cancels with Escape and removes the draft',{skip},asyn
   await trigger.tap()
   await page.locator('#delete-draft-confirm').tap()
   await page.locator('#review-queue-title').waitFor()
-  await page.locator('#private-status').getByText('Draft deleted.').waitFor()
+  const notice=page.locator('#private-status').getByText('Draft deleted.')
+  await notice.waitFor()
+  assert.equal(await notice.isVisible(),true)
   assert.equal(await page.locator('.review-queue-card').count(),0)
   assert.match(await page.locator('#review-queue-sub').textContent(),/Nothing to review right now/)
+})
+
+test('unpublished cookbook drafts show Delete draft and can be removed',{skip},async t=>{
+  const {login,origin,worker}=await browsers(t)
+  const page=await login('cook',390,844,true)
+  page.setDefaultTimeout(15000)
+  const saved=await seed(page)
+  await finish(page,worker,saved,{
+    title:'Cinnamon Sugar Toast',yield:'2 slices',
+    ingredients:[{raw:'2 slices bread',quantity:'2',unit:'slice',item:'bread',uncertain:false,review_reasons:[]}],
+    steps:['Toast.'],uncertain_spans:[],abstained:false
+  })
+  const published=await page.evaluate(async id=>{
+    async function send(path,body){
+      const response=await fetch('/api/revisions'+path,{method:'POST',headers:{
+        'Content-Type':'application/json','X-Kitchen-Guard':FamilyKitchen.guard
+      },body:JSON.stringify(body)})
+      if(!response.ok)throw Error(path+' '+response.status)
+      return response.json()
+    }
+    const capture=await FamilyKitchen.captureAPI.read(id)
+    let rev=await send('',{captureId:id,version:capture.version})
+    for(const q of rev.questions)rev=await send('/'+rev.id+'/decisions',{field:q.field,outcome:'yes',version:rev.version,
+      line:q.kind==='ingredient'?{kind:'manual'}:undefined})
+    rev=await send('/'+rev.id+'/approve',{version:rev.version})
+    await fetch('/api/revisions/'+rev.id+'/publish',{method:'POST',headers:{
+      'Content-Type':'application/json','X-Kitchen-Guard':FamilyKitchen.guard
+    },body:JSON.stringify({version:rev.version})})
+    return rev
+  },saved.id)
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  await page.locator('#review-focus-title').waitFor()
+  assert.equal(await page.getByRole('button',{name:'Delete draft'}).count(),0)
+  await page.evaluate(async rev=>{
+    const response=await fetch('/api/revisions/'+rev.id+'/unpublish',{method:'POST',headers:{
+      'Content-Type':'application/json','X-Kitchen-Guard':FamilyKitchen.guard
+    },body:JSON.stringify({version:rev.version})})
+    if(!response.ok)throw Error('unpublish '+response.status)
+  },published)
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  const trigger=page.getByRole('button',{name:'Delete draft'})
+  await trigger.waitFor()
+  assert.equal(await trigger.isVisible(),true)
+  await trigger.tap()
+  await page.locator('#delete-draft-confirm').tap()
+  await page.locator('#review-queue-title').waitFor()
+  const notice=page.locator('#private-status').getByText('Draft deleted.')
+  await notice.waitFor()
+  assert.equal(await notice.isVisible(),true)
+  const gone=await page.evaluate(async id=>{
+    const response=await fetch('/api/captures/'+encodeURIComponent(id),{cache:'no-store'})
+    return response.status
+  },saved.id)
+  assert.equal(gone,404)
 })
