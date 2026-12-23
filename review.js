@@ -874,6 +874,8 @@ function privateReviews(family){
     row.append(text);
     if(!readOnly&&ing.uncertain&&!confirmed.has(i)){
      row.classList.add('confirm-flagged');
+     row.id='confirm-flagged-'+i;
+     row.tabIndex=-1;
      const badge=N('span',unresolved.has(i)?'Left unresolved':'Check this');
      badge.className='confirm-check-badge';
      const icon=N('span','!');icon.className='confirm-check-icon';icon.setAttribute('aria-hidden','true');
@@ -1046,7 +1048,7 @@ function privateReviews(family){
      (fieldErrors.title?confirmRoot.querySelector('#confirm-title'):confirmRoot.querySelector('#confirm-ingredients'))?.focus();
      return;
     }
-    const remain=flagged.filter(({i})=>!confirmed.has(i)).length;
+    const remain=flagged.filter(({i})=>!confirmed.has(i));
     const finish=async()=>{
      try{
       let current=record;
@@ -1124,12 +1126,20 @@ function privateReviews(family){
       announce(err.status===409?'This recipe changed. Reload and try again.':'Could not save. Try again.');
      }
     };
-    if(remain){
-     const dialog=$('save-anyway-dialog');
-     $('save-anyway-copy').textContent=remain+(remain===1?' item isn\'t checked yet. Save anyway?':' items aren\'t checked yet. Save anyway?');
-     openDialog(dialog,$('save-anyway-title'),save);
-     $('save-anyway-cancel').onclick=()=>dialog.close();
-     $('save-anyway-confirm').onclick=()=>{dialog.close();finish();};
+    if(remain.length){
+     const message='Tap Confirm or Correct on the highlighted ingredient, then save.';
+     notice.textContent=message;
+     const first=confirmRoot.querySelector('.confirm-flagged');
+     if(first){
+      confirmRoot.querySelectorAll('.confirm-flagged.is-needed').forEach(node=>node.classList.remove('is-needed'));
+      confirmRoot.querySelectorAll('.confirm-save-hint').forEach(node=>node.remove());
+      first.classList.add('is-needed');
+      const hint=N('p',message);hint.className='confirm-save-hint';hint.setAttribute('role','status');
+      first.prepend(hint);
+      hint.scrollIntoView({block:'start',inline:'nearest'});
+      const action=first.querySelector('.fraction-actions button')||first.querySelector('button,input');
+      (action||first).focus({preventScroll:true});
+     }
      return;
     }
     finish();

@@ -236,7 +236,7 @@ test('photo-first process shows the five-step tracker and batch chips',{
  assert.equal(phoneColumns.split(' ').filter(Boolean).length,1,'Phone tracker should stack bookmarks so labels do not collide');
 });
 
-test('review confirm deep-link shows flags, decrements the counter and asks before save',{
+test('review confirm deep-link shows flags, decrements the counter and guides unchecked save',{
  skip:chromium?false:'Supply playwright-core to run'
 },async t=>{
  const origin=await serve(t);
@@ -295,8 +295,9 @@ test('review confirm deep-link shows flags, decrements the counter and asks befo
  await page.goto(origin+'/review.html?capture=cap-9');
  await page.locator('#review-confirm').getByText(/ingredient to double-check|ingredients to double-check/).waitFor();
  await page.getByRole('button',{name:'Save to cookbook'}).tap();
- await page.locator('#save-anyway-dialog').waitFor();
- assert.match(await page.locator('#save-anyway-copy').textContent(),/1 item isn't checked yet. Save anyway\?/);
+ await page.locator('#review-confirm .confirm-save-hint').getByText('Tap Confirm or Correct on the highlighted ingredient, then save.').waitFor();
+ assert.equal(await page.locator('#save-anyway-dialog').count(),0);
+ await page.locator('#review-confirm .confirm-flagged').first().getByRole('button',{name:'Confirm'}).waitFor();
  await fits(page);
 });
 
