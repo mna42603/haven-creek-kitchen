@@ -5,6 +5,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
+import vm from 'node:vm'
 import {kitchen} from '../server.js'
 import {
   AUDIENCE,CONTRACT_VERSION,PROTOCOL_VERSION,entitlementsFor,parseGrant,signPayload,
@@ -282,11 +283,16 @@ test('CSRF guard, sign-out across tabs contract, View As audit attribution and c
   assert.equal(start.target_user_id,'cam')
   const dumped=JSON.stringify(rows)
   assert.equal(dumped.includes(ada.rawCookie),false)
-  assert.equal((await ada.post('/logout')).status,200)
-  assert.equal((await ada.get('/me')).status,401)
   const client=readFileSync(new URL('./client.js',import.meta.url),'utf8')
   assert.match(client,/clearPrivateClientState/)
   assert.match(client,/hcf-review-focus/)
+  assert.equal(/\bexport\b/.test(client),false)
+  assert.doesNotThrow(()=>new vm.Script(client,{filename:'family/identity/client.js'}))
+  const served=await f.call('/family/identity/client.js',null)
+  assert.equal(served.status,200)
+  assert.equal(/\bexport\b/.test(served.data),false)
+  assert.equal((await ada.post('/logout')).status,200)
+  assert.equal((await ada.get('/me')).status,401)
   const family=readFileSync(new URL('../client.js',import.meta.url),'utf8')
   assert.match(family,/kitchen-session/)
   assert.match(family,/clearPrivateClientState/)
