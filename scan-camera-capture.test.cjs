@@ -37,8 +37,8 @@ test('scan.html splits rear-camera capture from gallery multi-select',()=>{
  assert.match(html,/Choose from photos/);
  assert.match(html,/Snap another page/);
  assert.match(html,/Add from photos/);
- assert.match(html,/scanner\.js\?v=14/);
- assert.match(html,/capture\.css\?v=6/);
+ assert.match(html,/scanner\.js\?v=16/);
+ assert.match(html,/capture\.css\?v=8/);
  assert.match(scanner,/\['camera','gallery','documents','another','another-gallery'\]/);
  assert.match(scanner,/target\.value=''/);
  assert.doesNotMatch(css,/html\s*\{[^}]*font-size/);

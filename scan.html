@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#123333"><meta name="referrer" content="no-referrer"><title>The Farm Kitchen — Add a recipe</title><link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png"><link rel="stylesheet" href="style.css?v=3"><link rel="stylesheet" href="header.css?v=3"><script defer src="recipe-sources.js?v=2"></script><script defer src="cookbook-art.js?v=1"></script><script defer src="fraction-review.js?v=3"></script><script defer src="scan-progress.js?v=10"></script><script defer src="scanner.js?v=14"></script><link rel="stylesheet" href="farm-polish.css?v=1"><link rel="stylesheet" href="farm-editorial.css?v=3"><script defer src="header-menu.js?v=1"></script><link rel="stylesheet" href="farm-masthead.css?v=4"><link rel="stylesheet" href="capture.css?v=6"><link rel="stylesheet" href="pizza-tracker.css?v=9"><link rel="stylesheet" href="mobileInteractionContracts.css?v=2"><link rel="stylesheet" href="kitchen-display.css?v=9"><script defer src="kitchen-display.js?v=9"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#123333"><meta name="referrer" content="no-referrer"><title>The Farm Kitchen — Add a recipe</title><link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png"><link rel="stylesheet" href="style.css?v=3"><link rel="stylesheet" href="header.css?v=3"><script defer src="recipe-sources.js?v=2"></script><script defer src="cookbook-art.js?v=1"></script><script defer src="fraction-review.js?v=3"></script><script defer src="scan-progress.js?v=10"></script><script defer src="scanner.js?v=16"></script><link rel="stylesheet" href="farm-polish.css?v=1"><link rel="stylesheet" href="farm-editorial.css?v=3"><script defer src="header-menu.js?v=1"></script><link rel="stylesheet" href="farm-masthead.css?v=4"><link rel="stylesheet" href="capture.css?v=8"><link rel="stylesheet" href="pizza-tracker.css?v=9"><link rel="stylesheet" href="mobileInteractionContracts.css?v=2"><link rel="stylesheet" href="kitchen-display.css?v=9"><script defer src="kitchen-display.js?v=9"></script></head>
 <body class="scanner-page"><header class="farm-masthead"><div class="masthead-inner"><a class="masthead-brand" href="index.html"><span class="masthead-emblem"><img class="masthead-logo" src="assets/haven-creek-logo.png" width="256" height="224" alt="Haven Creek Farm"></span><span class="masthead-wordmark"><strong>The Farm Kitchen</strong><small>RECIPES · MEAL PLANNING · SIMPLE HOMESTEAD COOKING</small></span></a><nav class="masthead-nav" aria-label="Kitchen"><a href="index.html#home">Home</a><a href="index.html#cookbook"><span class="wide-name">Cookbook</span><span class="phone-name">Recipes</span></a><a href="index.html#plan"><span class="wide-name">Meal Plans</span><span class="phone-name">Plan</span></a><a class="nav-scan" href="scan.html" aria-current="page"><span class="wide-name">Scan</span><span class="phone-name">Add</span></a><details class="nav-more"><summary>More</summary><div class="nav-more-panel"><a href="index.html#pantry">Pantry Ideas</a><a href="index.html#import">Import</a><a href="review.html">Check recipes</a></div></details></nav></div></header>
 <main>
 <div class="notice capture-notice">
@@ -87,6 +87,38 @@
   <button type="button" id="adjust-rotate">Rotate</button>
   <button type="button" id="adjust-crop">Crop</button>
   <button type="button" id="adjust-close">Done</button>
+ </div>
+</dialog>
+<dialog id="page-crop-dialog" class="page-crop-dialog" aria-labelledby="page-crop-title" aria-describedby="page-crop-help">
+ <h2 id="page-crop-title" tabindex="-1">Crop page</h2>
+ <p id="page-crop-help">Drag a corner or edge, or use the arrow keys. Cropping is optional.</p>
+ <div class="page-crop-stage" id="page-crop-stage">
+  <img id="page-crop-image" alt="Original photo for cropping">
+  <div class="page-crop-shade" id="page-crop-shade" aria-hidden="true">
+   <div id="page-crop-shade-cutout" class="page-crop-shade-cutout"></div>
+  </div>
+  <div id="page-crop-box" class="page-crop-box">
+   <button type="button" class="page-crop-handle" data-handle="nw" aria-label="Top left crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="n" aria-label="Top crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="ne" aria-label="Top right crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="e" aria-label="Right crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="se" aria-label="Bottom right crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="s" aria-label="Bottom crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="sw" aria-label="Bottom left crop handle"></button>
+   <button type="button" class="page-crop-handle" data-handle="w" aria-label="Left crop handle"></button>
+  </div>
+ </div>
+ <div class="page-crop-insets" id="page-crop-insets">
+  <label>Left edge <input id="page-crop-left" type="number" min="0" max="90" step="1" inputmode="numeric"></label>
+  <label>Top edge <input id="page-crop-top" type="number" min="0" max="90" step="1" inputmode="numeric"></label>
+  <label>Right edge <input id="page-crop-right" type="number" min="0" max="90" step="1" inputmode="numeric"></label>
+  <label>Bottom edge <input id="page-crop-bottom" type="number" min="0" max="90" step="1" inputmode="numeric"></label>
+ </div>
+ <p id="page-crop-size" role="status" aria-live="polite"></p>
+ <div class="actions page-crop-actions">
+  <button type="button" id="page-crop-reset">Reset</button>
+  <button type="button" id="page-crop-cancel">Cancel</button>
+  <button type="button" class="primary" id="page-crop-apply">Apply crop</button>
  </div>
 </dialog>
 </main>
