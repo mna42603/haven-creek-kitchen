@@ -2,12 +2,13 @@ import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
-import {extname} from 'node:path'
+import {extname, isAbsolute} from 'node:path'
 import {captureStore} from './captures/store.js'
 import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries} from './pin-delivery.js'
 import {resolveSuite} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
 import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
+import {readBackupStatus} from './backup-status.js'
 
 // Independently shipped pilot modules. A missing module leaves its routes off.
 const reviewModule=new URL('./reviews/index.js',import.meta.url)
@@ -40,7 +41,7 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,backupStatusFile,backupStaleAfterMs}) {
   const suiteMode=resolveSuite(suite)
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
@@ -48,6 +49,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   // local TLS proxy, while the worker reaches the same process over loopback. Only the
   // token-authenticated /internal/jobs/ routes accept this Host, and never via a proxy.
   if(workerOrigin!==undefined && (!secure || !/^http:\/\/127\.0\.0\.1:\d+$/.test(workerOrigin))) throw Error('Worker origin must be loopback HTTP beside an HTTPS origin')
+  if(backupStatusFile!==undefined && (typeof backupStatusFile!=='string' || !isAbsolute(backupStatusFile))) throw Error('backupStatusFile must be an absolute path')
+  if(backupStaleAfterMs!==undefined && (!Number.isInteger(backupStaleAfterMs) || backupStaleAfterMs<1000)) throw Error('backupStaleAfterMs must be an integer of at least 1000')
   const byId = new Map(users.map(u=>[u.id,u]))
   const byMail = new Map(users.map(u=>[u.email.trim().toLowerCase(),u]))
   const households=new Map()
@@ -507,6 +510,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
       return reply(200)
     }
+    if(!post && path==='/health')return reply(200,{ok:true})
     if(!post && path==='/pin/ready'){
       const ip=req.socket.remoteAddress||'unknown'
       if(chargePinReady(ip)==='over')return reply(429)
@@ -598,6 +602,11 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(path==='/admin/users'){
       if(!real.admin)return reply(403)
       return reply(200,{users:impersonatable(real)})
+    }
+    if(path==='/admin/backup-status'){
+      if(!real.admin)return reply(403)
+      const configured=typeof backupStatusFile==='string' && backupStatusFile.length>0
+      return reply(200,readBackupStatus(configured?backupStatusFile:null,{now:Date.now(),configured,staleAfterMs:backupStaleAfterMs}))
     }
     if(path==='/recipes-preview.json'){
       const credits=new Map(sql('SELECT * FROM credits').all().map(c=>[c.recipe,c.person]))
