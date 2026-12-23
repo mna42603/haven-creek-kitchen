@@ -250,12 +250,16 @@ test('display and suite layouts keep contrast, targets and no overflow at requir
           const L1=lum(a),L2=lum(b)
           return (Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05)
         }
-        return {text:ratio('#123333','#efe6d3'),ui:ratio('#d8c8ab','#efe6d3')}
+        return {text:ratio('#123333','#efe6d3'),ui:ratio('#6b5a3e','#efe6d3'),card:ratio('#6b5a3e','#faf5eb')}
       })
       assert.ok(contrast.text>=4.5,JSON.stringify(contrast))
+      assert.ok(contrast.ui>=3,JSON.stringify(contrast))
+      assert.ok(contrast.card>=3,JSON.stringify(contrast))
       await page.goto(origin+'/display.html?day=2026-12-19&focus=meal-dinner&from=calendar')
       const displayOverflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
       assert.equal(displayOverflow<=0,true,'display overflow '+displayOverflow)
+      const tileBorder=await page.locator('.suite-display-tile').evaluate(node=>getComputedStyle(node).borderTopColor)
+      assert.match(tileBorder,/rgb\(107,\s*90,\s*62\)/)
     }
   }
 })
@@ -270,4 +274,34 @@ test('five-way remote and keyboard move display focus',{skip},async t=>{
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.suiteFocus),'meal-dinner')
   await page.keyboard.press('ArrowDown')
   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-suite-focus')!==null),true)
+})
+
+test('Apps menu stays inside 390x844 at 200% text',{skip},async t=>{
+  const {login}=await withKitchen(t,SUITE)
+  const page=await login(390,844)
+  await page.setViewportSize({width:390,height:844})
+  await page.evaluate(()=>{document.documentElement.style.fontSize='32px'})
+  await page.locator('.suite-apps summary').click()
+  const rect=await page.locator('.suite-apps ul').evaluate(node=>{
+    const box=node.getBoundingClientRect()
+    return {left:box.left,right:box.right}
+  })
+  assert.equal(rect.left>=0 && rect.right<=390,true,JSON.stringify(rect))
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
+  assert.equal(overflow<=0,true,'overflow '+overflow)
+  for(const [width,height,size] of [[390,844,''],[1280,800,''],[1280,800,'32px']]){
+    await page.setViewportSize({width,height})
+    await page.evaluate(font=>{document.documentElement.style.fontSize=font},size)
+    if(await page.locator('.suite-apps').isVisible()){
+      await page.locator('.suite-apps summary').click()
+      const box=await page.locator('.suite-apps ul').evaluate(node=>{
+        const rect=node.getBoundingClientRect()
+        return {left:rect.left,right:rect.right}
+      })
+      assert.equal(box.left>=0 && box.right<=width,true,JSON.stringify({width,height,size,box}))
+      await page.keyboard.press('Escape')
+    }
+    const extra=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
+    assert.equal(extra<=0,true,width+'x'+height+' overflow '+extra)
+  }
 })

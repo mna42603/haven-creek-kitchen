@@ -39,7 +39,7 @@
   text-align: left;
   background: var(--suite-cream, #fffaf0);
   color: var(--suite-deep, #123333);
-  border: 0.125rem solid var(--suite-line, #d8c8ab);
+  border: 0.125rem solid #6b5a3e;
   font: inherit;
   cursor: pointer;
 }

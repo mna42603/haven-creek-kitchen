@@ -86,7 +86,7 @@
 [data-suite] .suite-apps summary {
   list-style: none;
   cursor: pointer;
-  border: 0.0625rem solid #d8c8ab;
+  border: 0.125rem solid #6b5a3e;
   border-radius: 62.5rem;
   background: #faf5eb;
   color: #123333;
@@ -108,7 +108,7 @@
   max-width: calc(100vw - 1.5rem);
   list-style: none;
   background: #fffaf0;
-  border: 0.0625rem solid #d8c8ab;
+  border: 0.125rem solid #6b5a3e;
   box-sizing: border-box;
 }
 [data-suite] .suite-apps a {
@@ -134,6 +134,15 @@
   [data-suite] .suite-app-links { display: none; }
   [data-suite] .suite-rail {
     flex-wrap: wrap;
+    position: relative;
+  }
+  [data-suite] .suite-apps {
+    position: static;
+  }
+  [data-suite] .suite-apps ul {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 1.5rem);
   }
 }
 @media (prefers-reduced-motion: reduce) {
