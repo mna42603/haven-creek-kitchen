@@ -264,8 +264,9 @@ test('simulated review pairs a cropped line when evidence has pageId and box',{
  await page.locator('.fraction-crop').waitFor();
  assert.equal(await page.locator('.fraction-fallback').count(),0);
  assert.equal(await page.locator('#review-tracker').count(),0);
+ await page.getByRole('button',{name:'Edit'}).tap();
  await page.getByLabel('Amount').fill('1/2 cup');
- await page.getByRole('button',{name:'Correct'}).tap();
+ await page.getByRole('button',{name:'Save edit'}).tap();
  await page.locator('#review-confirm').getByText('Nothing to double-check. Review and save.').waitFor();
  await page.locator('#review-confirm').getByText('1/2 cup brown sugar').waitFor();
  assert.equal(await page.getByRole('button',{name:'Approve this revision'}).count(),0);
@@ -331,7 +332,7 @@ test('simulated review falls back to count and full original without inventing a
  await page.locator('.fraction-full').waitFor();
  await page.getByRole('button',{name:'Leave unresolved'}).click();
  await page.getByText('Left unresolved').waitFor();
- await page.getByRole('button',{name:'Confirm'}).click();
+ await page.getByRole('button',{name:'Looks right'}).click();
  await page.locator('#review-confirm').getByText('Nothing to double-check. Review and save.').waitFor();
 });
 

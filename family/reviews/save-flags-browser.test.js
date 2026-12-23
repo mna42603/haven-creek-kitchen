@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {browsers,skip,seed} from './browser-fixture.js'
 
-const GUIDE='Tap Confirm or Correct on the highlighted ingredient, then save.'
+const GUIDE='Tap Looks right or Edit on the highlighted ingredient, then save.'
 
 async function readFlagged(page,worker,saved){
   await page.evaluate(async c=>{
@@ -40,7 +40,7 @@ async function publishedOatBowl(page){
     .some(recipe=>recipe.title==='Oat bowl'&&recipe.familyRevision))
 }
 
-test('save with an unchecked flagged ingredient guides to Confirm or Correct',{skip},async t=>{
+test('save with an unchecked flagged ingredient guides to Looks right or Edit',{skip},async t=>{
   const {login,origin,worker}=await browsers(t)
   const phone=await login('cook',390,844,true)
   phone.setDefaultTimeout(15000)
@@ -82,7 +82,7 @@ test('save with an unchecked flagged ingredient guides to Confirm or Correct',{s
 
   await openReview(phone,origin,saved.id,false)
   const confirm=phone.locator('#review-confirm')
-  await confirm.getByRole('button',{name:'Confirm'}).click()
+  await confirm.getByRole('button',{name:'Looks right'}).click()
   await confirm.getByText('Nothing to double-check. Review and save.').waitFor()
   await confirm.getByRole('button',{name:'Save to cookbook'}).click()
   await phone.locator('#private-status').getByText('Saved to the cookbook.').waitFor()

@@ -181,7 +181,11 @@ export function reviewService(db,now=Date.now) {
       event={outcome:'approved'}
     } else if (action==='decisions') {
       if (record.approved && b.outcome!=='correct') reject(409)
-      event=decision(record.questions.find(q=>q.field===b.field),b,snapshot)
+      let question=record.questions.find(q=>q.field===b.field)
+      // Adding a missed line rewrites the ingredient list, then questions regenerate.
+      if(!question && b.field==='ingredients' && b.outcome==='correct')
+        question={field:'ingredients',label:'Ingredients',value:snapshot.fields.ingredients||'',kind:'text'}
+      event=decision(question,b,snapshot)
       if (event.outcome==='correct') {
         next=create(c,id,snapshot)
         event.child=next
