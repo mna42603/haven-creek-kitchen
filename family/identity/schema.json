@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kitchen.example.invalid/contracts/identity-v1.json",
+  "title": "Haven Creek Kitchen identity contract v1",
+  "type": "object",
+  "required": ["contractVersion", "protocolVersion", "audience", "app", "roles"],
+  "properties": {
+    "contractVersion": { "const": 1 },
+    "protocolVersion": { "const": 1 },
+    "audience": { "const": "haven-creek-kitchen" },
+    "app": { "const": "haven-creek-kitchen" },
+    "roles": {
+      "type": "array",
+      "items": { "enum": ["owner", "parent", "member", "restricted", "display"] }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "grant": {
+      "type": "object",
+      "required": ["v", "iss", "aud", "jti", "iat", "exp", "typ", "householdId", "role", "deviceId", "sessionId", "entitlements", "revision"],
+      "properties": {
+        "v": { "const": 1 },
+        "iss": { "type": "string" },
+        "aud": { "const": "haven-creek-kitchen" },
+        "jti": { "$ref": "#/$defs/id" },
+        "iat": { "type": "integer" },
+        "exp": { "type": "integer" },
+        "typ": { "enum": ["personal", "display"] },
+        "householdId": { "$ref": "#/$defs/id" },
+        "memberId": { "$ref": "#/$defs/id" },
+        "role": { "enum": ["owner", "parent", "member", "restricted", "display"] },
+        "deviceId": { "$ref": "#/$defs/id" },
+        "sessionId": { "$ref": "#/$defs/id" },
+        "displayId": { "$ref": "#/$defs/id" },
+        "entitlements": { "type": "array", "items": { "type": "string" } },
+        "revision": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

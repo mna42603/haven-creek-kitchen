@@ -8,7 +8,7 @@ import {request} from 'node:http'
 import {pathToFileURL, fileURLToPath} from 'node:url'
 
 const repoRoot=join(dirname(fileURLToPath(import.meta.url)),'..')
-const required=['family/start.js','family/server.js','family/backup.js','family/backup-schedule.js','family/backup-status.js','family/healthcheck.js','family/package.json','family/package-lock.json','family/pin-mail.js','family/pin-delivery.js','family/rustybee.js','family/login.js','family/login.html','family/webmail.js']
+const required=['family/start.js','family/server.js','family/backup.js','family/backup-schedule.js','family/backup-status.js','family/healthcheck.js','family/package.json','family/package-lock.json','family/pin-mail.js','family/pin-delivery.js','family/rustybee.js','family/login.js','family/login.html','family/webmail.js','family/identity/contract.js','family/identity/service.js','family/identity/client.js']
 
 function materialize(root,dest){
   mkdirSync(dest,{recursive:true})
