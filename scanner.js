@@ -86,6 +86,13 @@ function renderPages(){
   for(const note of p.warnings||[])figure.append(element('p',note));
   const bar=element('div','');bar.className='actions';
   bar.append(button('Move earlier',()=>move(i,-1),i===0),button('Move later',()=>move(i,1),i===pages.length-1));
+  if(p.file.type.startsWith('image/')){
+   const cropBtn=button('Crop',()=>openPageCrop(i));
+   cropBtn.className='page-crop-open';
+   cropBtn.setAttribute('aria-label','Crop page '+(i+1));
+   cropBtn.dataset.cropPage=p.id;
+   bar.append(cropBtn);
+  }
   figure.append(bar);
   const more=element('details','');more.className='page-more';
   more.append(element('summary','More'));
@@ -145,6 +152,208 @@ function editCrop(i){
  $('crop-apply').onclick=()=>{update(i,{crop:preview()},'Crop saved. The original is unchanged.');dialog.close();};
  show(p.crop);
  dialog.showModal();
+}
+
+const PAGE_CROP_MIN_PX=32;
+let pageCropState=null;
+function pageCropSource(p){return p?.originalFile||p?.file;}
+function clampPageCrop(rect,img){
+ const nw=Math.max(1,img?.naturalWidth||1),nh=Math.max(1,img?.naturalHeight||1);
+ const minW=Math.min(1,Math.max(PAGE_CROP_MIN_PX/nw,0.08));
+ const minH=Math.min(1,Math.max(PAGE_CROP_MIN_PX/nh,0.08));
+ let x=Number(rect.x)||0,y=Number(rect.y)||0,w=Number(rect.w)||minW,h=Number(rect.h)||minH;
+ w=Math.min(1,Math.max(minW,w));
+ h=Math.min(1,Math.max(minH,h));
+ x=Math.min(Math.max(0,x),1-w);
+ y=Math.min(Math.max(0,y),1-h);
+ if(x+w>1)w=1-x;
+ if(y+h>1)h=1-y;
+ return {x,y,w,h};
+}
+function pageCropInsets(rect){
+ return {
+  left:Math.round(rect.x*100),
+  top:Math.round(rect.y*100),
+  right:Math.round((1-rect.x-rect.w)*100),
+  bottom:Math.round((1-rect.y-rect.h)*100)
+ };
+}
+function renderPageCrop(){
+ const state=pageCropState,box=$('page-crop-box'),img=$('page-crop-image');
+ if(!state||!box||!img)return;
+ const rect=state.rect;
+ box.style.left=(rect.x*100)+'%';
+ box.style.top=(rect.y*100)+'%';
+ box.style.width=(rect.w*100)+'%';
+ box.style.height=(rect.h*100)+'%';
+ const insets=pageCropInsets(rect);
+ for(const [id,key] of [['page-crop-left','left'],['page-crop-top','top'],['page-crop-right','right'],['page-crop-bottom','bottom']]){
+  if($(id)&&document.activeElement!==$(id))$(id).value=String(insets[key]);
+ }
+ const pxW=Math.max(1,Math.round(rect.w*(img.naturalWidth||1)));
+ const pxH=Math.max(1,Math.round(rect.h*(img.naturalHeight||1)));
+ if($('page-crop-size'))$('page-crop-size').textContent='Crop size '+pxW+' by '+pxH+' pixels.';
+}
+function setPageCrop(rect){
+ if(!pageCropState)return;
+ pageCropState.rect=clampPageCrop(rect,$('page-crop-image'));
+ renderPageCrop();
+}
+function movePageCropHandle(handle,dx,dy){
+ if(!pageCropState)return;
+ const r={...pageCropState.rect};
+ if(handle.includes('w')){r.x+=dx;r.w-=dx;}
+ if(handle.includes('e')){r.w+=dx;}
+ if(handle.includes('n')){r.y+=dy;r.h-=dy;}
+ if(handle.includes('s')){r.h+=dy;}
+ setPageCrop(r);
+}
+function applyInsetCrop(){
+ if(!pageCropState)return;
+ const left=Math.max(0,Number($('page-crop-left')?.value)||0)/100;
+ const top=Math.max(0,Number($('page-crop-top')?.value)||0)/100;
+ const right=Math.max(0,Number($('page-crop-right')?.value)||0)/100;
+ const bottom=Math.max(0,Number($('page-crop-bottom')?.value)||0)/100;
+ setPageCrop({x:left,y:top,w:1-left-right,h:1-top-bottom});
+}
+async function cropFileToJpeg(file,rect){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  img.src=url;
+  await img.decode();
+  const box=clampPageCrop(rect,img);
+  const sx=Math.max(0,Math.round(box.x*img.naturalWidth));
+  const sy=Math.max(0,Math.round(box.y*img.naturalHeight));
+  const sw=Math.max(1,Math.min(img.naturalWidth-sx,Math.round(box.w*img.naturalWidth)));
+  const sh=Math.max(1,Math.min(img.naturalHeight-sy,Math.round(box.h*img.naturalHeight)));
+  const canvas=document.createElement('canvas');
+  canvas.width=sw;canvas.height=sh;
+  const ctx=canvas.getContext('2d');
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,sw,sh);
+  ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not crop this photo.')),'image/jpeg',0.92));
+  const name=String(file.name||'page').replace(/\.[^.]+$/,'')+'-crop.jpg';
+  return new File([blob],name,{type:'image/jpeg'});
+ }finally{URL.revokeObjectURL(url);}
+}
+function closePageCrop(){
+ const dialog=$('page-crop-dialog');
+ if(dialog?.open)dialog.close();
+}
+function bindPageCropOverlay(){
+ const dialog=$('page-crop-dialog'),stage=$('page-crop-stage'),img=$('page-crop-image');
+ if(!dialog||dialog.dataset.bound)return;
+ dialog.dataset.bound='1';
+ const handles=[...dialog.querySelectorAll('.page-crop-handle')];
+ let drag=null;
+ const point=e=>{
+  const box=img.getBoundingClientRect();
+  return {
+   x:box.width? (e.clientX-box.left)/box.width : 0,
+   y:box.height? (e.clientY-box.top)/box.height : 0
+  };
+ };
+ for(const handle of handles){
+  handle.addEventListener('pointerdown',e=>{
+   if(!pageCropState)return;
+   e.preventDefault();
+   handle.setPointerCapture(e.pointerId);
+   drag={id:e.pointerId,handle:handle.dataset.handle,start:point(e),rect:{...pageCropState.rect}};
+  });
+  handle.addEventListener('pointermove',e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   e.preventDefault();
+   const now=point(e);
+   const dx=now.x-drag.start.x,dy=now.y-drag.start.y;
+   const r={...drag.rect};
+   if(drag.handle.includes('w')){r.x=drag.rect.x+dx;r.w=drag.rect.w-dx;}
+   if(drag.handle.includes('e')){r.w=drag.rect.w+dx;}
+   if(drag.handle.includes('n')){r.y=drag.rect.y+dy;r.h=drag.rect.h-dy;}
+   if(drag.handle.includes('s')){r.h=drag.rect.h+dy;}
+   setPageCrop(r);
+  });
+  const end=e=>{
+   if(drag&&drag.id===e.pointerId)drag=null;
+  };
+  handle.addEventListener('pointerup',end);
+  handle.addEventListener('pointercancel',end);
+  handle.addEventListener('keydown',e=>{
+   const step=e.shiftKey?0.05:0.01;
+   let dx=0,dy=0;
+   if(e.key==='ArrowLeft')dx=-step;
+   else if(e.key==='ArrowRight')dx=step;
+   else if(e.key==='ArrowUp')dy=-step;
+   else if(e.key==='ArrowDown')dy=step;
+   else return;
+   e.preventDefault();
+   movePageCropHandle(handle.dataset.handle,dx,dy);
+  });
+ }
+ for(const id of ['page-crop-left','page-crop-top','page-crop-right','page-crop-bottom']){
+  $(id)?.addEventListener('input',applyInsetCrop);
+  $(id)?.addEventListener('change',applyInsetCrop);
+ }
+ $('page-crop-cancel')?.addEventListener('click',()=>closePageCrop());
+ $('page-crop-reset')?.addEventListener('click',()=>resetPageCrop());
+ $('page-crop-apply')?.addEventListener('click',()=>applyPageCrop());
+ dialog.addEventListener('cancel',e=>{e.preventDefault();closePageCrop();});
+ dialog.addEventListener('close',()=>{
+  const id=pageCropState?.returnId;
+  if(pageCropState?.url)URL.revokeObjectURL(pageCropState.url);
+  img?.removeAttribute('src');
+  pageCropState=null;
+  const btn=id&&document.querySelector('[data-crop-page="'+id+'"]');
+  btn?.focus({preventScroll:true});
+ });
+ if(stage)stage.addEventListener('pointerdown',e=>{if(e.target===stage||e.target===img)e.preventDefault();});
+ img?.addEventListener('load',()=>renderPageCrop());
+}
+async function openPageCrop(i){
+ bindPageCropOverlay();
+ const p=pages[i],dialog=$('page-crop-dialog'),img=$('page-crop-image'),title=$('page-crop-title');
+ if(!p||!dialog||!img)return;
+ const source=pageCropSource(p);
+ const url=URL.createObjectURL(source);
+ pageCropState={index:i,returnId:p.id,url,rect:{x:0,y:0,w:1,h:1}};
+ if(title)title.textContent='Crop page '+(i+1);
+ img.src=url;
+ try{await img.decode();}catch{}
+ setPageCrop(p.cropBox||{x:0,y:0,w:1,h:1});
+ if(dialog.showModal)dialog.showModal();
+ title?.focus({preventScroll:true});
+}
+async function applyPageCrop(){
+ if(!pageCropState||busy)return;
+ const i=pageCropState.index,p=pages[i];
+ if(!p){closePageCrop();return;}
+ const source=pageCropSource(p);
+ try{
+  const file=await cropFileToJpeg(source,pageCropState.rect);
+  const original=p.originalFile||p.file;
+  const originalKey=p.originalKey||p.key;
+  update(i,{
+   file,originalFile:original,originalKey,key:uuid(),crop:[...whole],
+   cropBox:{...pageCropState.rect},cropped:true,rotation:p.rotation
+  },'Crop applied. Reset restores the original photo.');
+  closePageCrop();
+ }catch(e){setStatus(e.message||'Could not crop this photo.');}
+}
+function resetPageCrop(){
+ if(!pageCropState)return;
+ const i=pageCropState.index,p=pages[i];
+ setPageCrop({x:0,y:0,w:1,h:1});
+ if(!p)return;
+ const original=p.originalFile;
+ if(original&&p.cropped){
+  update(i,{
+   file:original,key:p.originalKey||p.key,crop:[...whole],cropBox:null,cropped:false,originalFile:original
+  },'Original photo restored.');
+  pageCropState.index=pages.findIndex(item=>item.id===p.id);
+  if(pageCropState.index<0)pageCropState.index=i;
+ }
 }
 
 async function drawPage(p,canvas,limit){
@@ -891,7 +1100,7 @@ if($('open-draft'))$('open-draft').onclick=async()=>{
     const file=await api.source(c.id,uploads[key]);
     const {kind,warnings=[]}=await RecipeSources.read(file);
     const check=file.type.startsWith('image/')?await CaptureQuality.inspect(file):{};
-    sources.set(key,{file,kind,key,warnings:[...warnings,...(check.warnings||[])],detected:check.crop,noisy:check.noisy});
+    sources.set(key,{file,originalFile:file,originalKey:key,kind,key,warnings:[...warnings,...(check.warnings||[])],detected:check.crop,noisy:check.noisy});
    }
    next.push({...sources.get(key),...ref});
   }
@@ -916,7 +1125,7 @@ if($('open-draft'))$('open-draft').onclick=async()=>{
  }catch(e){status('Could not open draft. Retry. '+e.message);}
  finally{unlock();renderPages();}
 };
-if($('backup'))$('backup').onclick=()=>download(jsonFile({id:'draft',...fields(draftFields),pages:pages.map(({file,warnings,detected,...p})=>({...p,name:file.name}))}));
+if($('backup'))$('backup').onclick=()=>download(jsonFile({id:'draft',...fields(draftFields),pages:pages.map(({file,originalFile,warnings,detected,...p})=>({...p,name:file.name}))}));
 async function startAnother(){
  if(busy)return;
  if($('add-another-recipe'))$('add-another-recipe').hidden=true;
@@ -977,7 +1186,7 @@ async function addFiles(input,retake=-1){
     const key=uuid(),previous=next[retake];
     let side=previous?.side||(photo&&!next.length?'front':photo&&next.length===1?'back':'unspecified');
     const refs=Array.from({length:pageCount||1},(_,index)=>({
-     key,id:uuid(),file:source,kind,side,index,rotation:0,crop:whole,
+     key,id:uuid(),file:source,originalFile:source,originalKey:key,cropped:false,kind,side,index,rotation:0,crop:whole,
      warnings:index===0?[...warnings,...tips]:[],detected:crop,noisy,supersedes:previous?.id||null
     }));
     if(previous)next.splice(retake,1,...refs);else next.push(...refs);

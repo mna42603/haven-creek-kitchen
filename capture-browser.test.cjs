@@ -229,6 +229,50 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
   await items(p).nth(2).waitFor();
   await fits(p);
  });
+ await t.test('optional page crop updates the stored photo and can reset',async t=>{
+  const p=await open(t,390,844,true);
+  await p.setInputFiles('#camera',await card(p,'Crop'));
+  await items(p).first().waitFor();
+  await p.getByRole('button',{name:'Crop page 1'}).tap();
+  await p.locator('#page-crop-dialog').waitFor();
+  await p.locator('#page-crop-left').fill('20');
+  await p.locator('#page-crop-apply').tap();
+  await p.locator('#page-crop-dialog').waitFor({state:'hidden'});
+  await p.waitForTimeout(200);
+  for(let i=0;i<40;i++){
+   const cropped=await p.evaluate(async()=>!!(await RecipeSources.storage('capture-in-progress'))?.pages?.[0]?.cropped);
+   if(cropped)break;
+   await p.waitForTimeout(50);
+  }
+  const cropped=await p.evaluate(async()=>{
+   const saved=await RecipeSources.storage('capture-in-progress');
+   const bmp=await createImageBitmap(saved.pages[0].file);
+   const size={width:bmp.width,height:bmp.height,cropped:!!saved.pages[0].cropped};
+   bmp.close();
+   return size;
+  });
+  assert.ok(cropped.cropped);
+  assert.ok(cropped.width<320,'cropped width '+cropped.width);
+  await p.getByRole('button',{name:'Crop page 1'}).tap();
+  await p.locator('#page-crop-reset').tap();
+  await p.locator('#page-crop-cancel').tap();
+  for(let i=0;i<40;i++){
+   const cropped=await p.evaluate(async()=>!!(await RecipeSources.storage('capture-in-progress'))?.pages?.[0]?.cropped);
+   if(!cropped)break;
+   await p.waitForTimeout(50);
+  }
+  const reset=await p.evaluate(async()=>{
+   const saved=await RecipeSources.storage('capture-in-progress');
+   const bmp=await createImageBitmap(saved.pages[0].file);
+   const size={width:bmp.width,height:bmp.height,cropped:!!saved.pages[0].cropped};
+   bmp.close();
+   return size;
+  });
+  assert.equal(reset.cropped,false);
+  assert.equal(reset.width,320);
+  assert.equal(reset.height,240);
+  await fits(p);
+ });
  await t.test('touch card survives offline upload and retries privately',async t=>{
   const p=await open(t,1280,800,true,true);
   await p.setInputFiles('#camera',await card(p,'Oats'));
