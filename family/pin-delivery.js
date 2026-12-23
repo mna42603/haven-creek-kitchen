@@ -3,6 +3,9 @@
 // SMS stays off unless the server explicitly enables it.
 
 import {createRustybeePinSms} from './rustybee.js'
+import {maskPhone,normalizePhone,parsePhoneInput,normalizePinChannel,smsOptIn,pinChannels} from './phone.js'
+
+export {maskPhone,normalizePhone,parsePhoneInput,normalizePinChannel,smsOptIn,pinChannels}
 
 export const pinProviders=['console','email','sms','mock-sms']
 export const deliveryStates=['queued','dispatched','sent','delivered','failed','expired']
@@ -15,25 +18,11 @@ export const pinReadyRate={perIp:20,window:10000,maxEntries:512}
 const smsOnValues=new Set(['1','true','yes','on'])
 const smsOffValues=new Set(['0','false','no','off'])
 
-const phoneRe=/^\+[1-9]\d{7,14}$/
-
-export function normalizePhone(value){
-  if(typeof value!=='string')return null
-  const trimmed=value.trim()
-  return phoneRe.test(trimmed)?trimmed:null
-}
-
 export function maskEmail(value){
   const email=typeof value==='string'?value.trim():''
   const at=email.indexOf('@')
   if(at<1||at===email.length-1)return 'your email'
   return email[0]+'•••@'+email.slice(at+1).toLowerCase()
-}
-
-export function maskPhone(value){
-  const phone=normalizePhone(value)
-  if(!phone)return 'the phone number saved for this account'
-  return '••• ••• '+phone.slice(-4)
 }
 
 export function pinSmsText(code){

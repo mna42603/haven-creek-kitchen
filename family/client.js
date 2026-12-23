@@ -51,7 +51,11 @@ window.FamilyKitchen=(()=>{
   async function post(path,body={}){
     const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Kitchen-Guard':user.guard},body:JSON.stringify({...body,guard:user.guard})})
     if(r.status===401){leave();throw Error('Please sign in again.')}
-    if(!r.ok&&path.match(/^\/(members|households)/))throw Error(r.status===409?'This email cannot be added. Check the address or existing membership.':r.status===403?'You cannot change this membership.':'Check the details and try again.')
+    if(!r.ok&&path.match(/^\/(members|households|account)/)){
+      let detail=''
+      try{detail=(await r.json()).error||''}catch{}
+      throw Error(detail|| (r.status===409?'This email cannot be added. Check the address or existing membership.':r.status===403?'You cannot change this membership.':'Check the details and try again.'))
+    }
     if(!r.ok)throw Error(r.status===409?'Another save came first. Reload to see it.':'Could not save. Check your connection.')
     return r.json()
   }
@@ -190,6 +194,119 @@ window.FamilyKitchen=(()=>{
       }
     }).catch(()=>{})
   }
+  function parsePhoneInput(value){
+    if(typeof value!=='string')return null
+    const trimmed=value.trim()
+    if(!trimmed)return null
+    if(trimmed.length>32||/[A-Za-z]/.test(trimmed)||/[^\d+\s().-]/.test(trimmed)||trimmed.slice(1).includes('+'))return null
+    const digits=trimmed.replace(/\D/g,'')
+    if(!digits)return null
+    let candidate
+    if(trimmed.startsWith('+'))candidate='+'+digits
+    else if(digits.length===10)candidate='+1'+digits
+    else if(digits.length===11&&digits.startsWith('1'))candidate='+'+digits
+    else return null
+    return /^\+[1-9]\d{7,14}$/.test(candidate)?candidate:null
+  }
+  function accountSettings(bar,menu){
+    const dialog=el('dialog'),close=el('button','Close'),message=el('p'),form=el('form')
+    dialog.className='family-settings account-settings'
+    dialog.setAttribute('aria-labelledby','account-settings-title')
+    const title=el('h2','Sign-in settings')
+    title.id='account-settings-title'
+    message.setAttribute('role','status')
+    close.type='button'
+    close.onclick=()=>dialog.close()
+    const phoneLabel=el('label','Phone number')
+    const phone=el('input')
+    phone.type='tel'
+    phone.name='phone'
+    phone.autocomplete='tel'
+    phone.inputMode='tel'
+    phone.maxLength=32
+    phone.setAttribute('aria-describedby','phone-help')
+    const phoneHelp=el('p','Optional unless you choose Text (SMS) or Both. US numbers can use a common format such as (555) 555-0101.')
+    phoneHelp.id='phone-help'
+    phoneHelp.className='account-help'
+    phoneLabel.append(phone)
+    const fieldset=el('fieldset')
+    fieldset.append(el('legend','Send my sign-in PIN by'))
+    const choices=[['email','Email'],['sms','Text (SMS)'],['both','Both']]
+    const radios=[]
+    for(const [value,label] of choices){
+      const wrap=el('label')
+      wrap.className='account-choice'
+      const input=el('input')
+      input.type='radio'
+      input.name='pinChannel'
+      input.value=value
+      wrap.append(input,document.createTextNode(' '+label))
+      fieldset.append(wrap)
+      radios.push(input)
+    }
+    const consent=el('p','By choosing Text (SMS) or Both, you agree to receive one-time sign-in PIN texts from Haven Creek Farm Kitchen at this number. Message and data rates may apply. You can opt out anytime by choosing Email. These texts are only for sign-in PINs.')
+    consent.className='account-consent'
+    consent.hidden=true
+    consent.id='sms-consent'
+    const save=el('button','Save sign-in settings')
+    save.type='submit'
+    form.append(phoneLabel,phoneHelp,fieldset,consent,save)
+    dialog.append(close,title,message,form)
+    document.body.append(dialog)
+    function selectedChannel(){
+      return radios.find(input=>input.checked)?.value||'email'
+    }
+    function syncConsent(){
+      const sms=selectedChannel()==='sms'||selectedChannel()==='both'
+      consent.hidden=!sms
+      phone.required=sms
+      phone.setAttribute('aria-required',sms?'true':'false')
+    }
+    for(const input of radios)input.onchange=syncConsent
+    async function load(){
+      const response=await fetch('/account',{credentials:'same-origin'})
+      if(response.status===401){leave();throw Error('Please sign in again.')}
+      if(!response.ok)throw Error('Could not load sign-in settings.')
+      const data=await response.json()
+      phone.value=data.phone||''
+      for(const input of radios)input.checked=input.value===(data.pinChannel||'email')
+      if(!radios.some(input=>input.checked))radios[0].checked=true
+      syncConsent()
+    }
+    form.onsubmit=async e=>{
+      e.preventDefault()
+      const channel=selectedChannel()
+      const raw=phone.value.trim()
+      if(raw&&!parsePhoneInput(raw)){
+        message.textContent='Enter a valid phone number, including the country code if it is outside the US.'
+        phone.focus()
+        return
+      }
+      if((channel==='sms'||channel==='both')&&!parsePhoneInput(raw)){
+        message.textContent='Add a valid phone number before choosing Text (SMS) or Both.'
+        phone.focus()
+        return
+      }
+      save.disabled=true
+      try{
+        const saved=await post('/account',{phone:raw,pinChannel:channel})
+        phone.value=saved.phone||''
+        message.textContent=channel==='email'?'Saved. Sign-in PINs will use email.':'Saved. Sign-in PINs can use the channel you chose. Email remains available if a text cannot be sent.'
+      }catch(err){message.textContent=err.message}
+      finally{save.disabled=false}
+    }
+    for(const target of [bar,menu]){
+      if(!target)continue
+      const button=el('button','Sign-in settings')
+      button.type='button'
+      button.onclick=async()=>{
+        message.textContent=''
+        dialog.showModal()
+        try{await load()}catch(e){message.textContent=e.message}
+      }
+      target.append(button)
+    }
+  }
   function management(bar,menu){
     if(!user.owner&&!user.admin)return
     const dialog=el('dialog'),close=el('button','Close'),list=el('div'),message=el('p')
@@ -231,10 +348,22 @@ window.FamilyKitchen=(()=>{
       if(create)field('household','New household name')
       field('name',create?'First owner’s name':'Member name')
       field('email',create?'Owner email':'Member email')
+      const phoneLabel=el('label','Phone number (optional)'),phone=el('input')
+      phone.name='phone'
+      phone.type='tel'
+      phone.required=false
+      phone.maxLength=32
+      phone.autocomplete='tel'
+      phoneLabel.append(phone)
+      f.append(phoneLabel)
       f.append(submit)
       f.onsubmit=async e=>{
         e.preventDefault()
         const body=Object.fromEntries(new FormData(f))
+        if(body.phone&&!parsePhoneInput(body.phone)){
+          message.textContent='Enter a valid phone number, including the country code if it is outside the US.'
+          return
+        }
         if(!confirm('Give '+body.email+' access to '+(body.household||user.household)+' and the family cookbook?'))return
         submit.disabled=true
         try{
@@ -271,17 +400,26 @@ window.FamilyKitchen=(()=>{
     logout.type='button'
     bar.className='kitchen-account'
     const style=el('style',`
-      dialog.family-settings{width:min(92vw,28rem);max-height:88dvh;overflow:auto;padding:1.3rem;background:#fffdf6;color:#123333;border:0;border-radius:18px}
+      dialog.family-settings{width:min(92vw,28rem);max-width:100%;max-height:92dvh;overflow:auto;padding:1.3rem;background:#fffdf6;color:#123333;border:0;border-radius:18px;box-sizing:border-box}
       .family-settings::backdrop{background:#102b2bc0}
       .family-settings>button{float:right}
       .family-settings>div>div{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem 0;border-bottom:1px solid #ddd5c8}
       .family-settings small{display:block;overflow-wrap:anywhere}
       .family-settings form{display:grid;gap:.7rem;padding:1rem 0}
-      .family-settings input{display:block;width:100%;min-height:44px}
+      .family-settings input{display:block;width:100%;min-height:44px;box-sizing:border-box}
       .family-settings summary{cursor:pointer;padding:.7rem 0}
-      .kitchen-account{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;background:#f3efe4;color:#123333;padding:.55rem 3%;font:600 15px system-ui}
+      .family-settings,.account-settings{max-width:100%;overflow:auto}
+      .account-settings{max-height:94dvh}
+      .account-settings fieldset{border:1px solid #cfc7b5;border-radius:12px;padding:.6rem .8rem;margin:0}
+      .account-settings legend{padding:0 .3rem;font-weight:700}
+      .account-choice{display:flex;align-items:center;gap:.6rem;min-height:44px;margin:.15rem 0}
+      .account-choice input{width:1.2rem;min-height:1.2rem;margin:0}
+      .account-help,.account-consent{margin:.2rem 0 .6rem;font-weight:500}
+      .account-settings button[type=submit]{min-height:44px;width:100%}
+      .kitchen-account{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;background:#f3efe4;color:#123333;padding:.55rem 3%;font:600 15px system-ui;max-width:100%;overflow-x:visible;box-sizing:border-box}
       .kitchen-account :is(button,select){min-height:44px;max-width:100%;width:auto;margin:0;padding:.5rem .8rem;border:1px solid #ccc4b4;border-radius:12px;background:white;color:#123333;font:inherit}
-      .kitchen-account button{margin-left:auto;cursor:pointer}
+      .kitchen-account button{margin-left:0;cursor:pointer}
+      .kitchen-account button:last-of-type{margin-left:auto}
       .kitchen-account .view-as{display:flex;align-items:center;gap:.4rem;margin:0;font:inherit;min-width:0;max-width:100%}
       .kitchen-account .view-as select{min-height:44px;max-width:100%;width:min(18rem,100%)}
       .nav-more-panel .view-as{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;margin:0;padding:.45rem .7rem;color:#203b2d;font:600 .9rem/1.3 system-ui}
@@ -302,19 +440,20 @@ window.FamilyKitchen=(()=>{
     bar.append(el('strong',user.household),el('span',user.name))
     if(plan)bar.append(status)
     bar.append(logout)
+    document.body.prepend(bar)
     if(plan){
-      plan.prepend(bar)
       const menu=document.querySelector('.nav-more-panel')
       const account=el('button',user.name+' · Sign out')
       account.type='button'
       account.onclick=logout.onclick
+      accountSettings(bar,menu)
       management(bar,menu)
       viewAsPicker(bar,menu)
       menu?.append(account)
       const home=document.getElementById('home-week')
       if(home)home.before(el('small',user.household+' · '))
     }else{
-      document.body.prepend(bar)
+      accountSettings(bar,null)
       viewAsPicker(bar,null)
     }
     const contributor=document.getElementById('contributor')
