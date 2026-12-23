@@ -189,7 +189,7 @@ test('audit #163 save to cookbook confirms remaining checks and publishes',{skip
   await page.mouse.up()
   assert.ok(contrastRatio(activeStyle.color,activeStyle.bg)>=4.5,JSON.stringify(activeStyle))
   await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  if(await page.locator('#save-anyway-dialog').evaluate(el=>el.open).catch(()=>false))
+  if(await page.locator('#save-anyway-dialog').count())
     throw Error('Save asked to skip remaining flags: '+(await page.locator('#private-status').textContent())+' / '+(await confirm.locator('.confirm-counter').textContent()))
   await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
   const published=await page.evaluate(async()=>(await (await fetch('/recipes-preview.json')).json()).find(r=>r.title==='Sample Oat Bowl'))

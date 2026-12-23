@@ -92,7 +92,9 @@ body.review-page main .confirm-reading button[aria-pressed=true]:focus-visible,
 body.review-page main .confirm-reading button[aria-pressed=true]:active{background:var(--deep);background-color:var(--deep);color:var(--paper)}
 #review-confirm{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .confirm-line{padding:.45rem 0;border-bottom:1px solid #e4d7bf}
-.confirm-flagged{background:#faf2e4;border-left:4px solid #9a4320;padding:.55rem .7rem;border-radius:.4rem}
+.confirm-flagged{background:#faf2e4;border-left:4px solid #9a4320;padding:.55rem .7rem;border-radius:.4rem;scroll-margin:5.5rem 0}
+.confirm-flagged.is-needed{outline:3px solid #8a6a34;outline-offset:2px}
+.confirm-save-hint{margin:.15rem 0 .45rem;color:#5c2d16;font-weight:700;overflow-wrap:anywhere;scroll-margin-top:5.5rem}
 .fraction-review{display:grid;gap:.55rem;margin:.45rem 0}
 .fraction-review-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.7rem;align-items:start}
 .fraction-crop,.fraction-full{display:block;width:100%;max-width:100%;height:auto;background:#f4ebdb;border-radius:.4rem}
@@ -113,11 +115,11 @@ body main .fraction-actions button,
 .confirm-check-badge{display:inline-flex;align-items:center;gap:.35rem;margin:.25rem 0;padding:.15rem .55rem;border-radius:999px;border:1px solid #9a4320;background:#fff4ea;color:#5c2d16;font-weight:800}
 .confirm-check-icon{display:inline-grid;place-items:center;width:1.2rem;height:1.2rem;border-radius:50%;background:#9a4320;color:#fffdf7;font-size:.85rem}
 .confirm-more{margin:.8rem 0}
-#save-anyway-dialog,#delete-draft-dialog{border:1px solid #dcc9a6;border-radius:.7rem;padding:1rem;max-width:24rem;background:#fffdf7;color:#342c24}
-#save-anyway-dialog::backdrop,#delete-draft-dialog::backdrop{background:rgba(18,51,51,.55)}
-#save-anyway-dialog h2,#delete-draft-dialog h2{margin:.1rem 0 .55rem;font:700 1.35rem Georgia,serif;color:#1b3327}
+#delete-draft-dialog{border:1px solid #dcc9a6;border-radius:.7rem;padding:1rem;max-width:24rem;background:#fffdf7;color:#342c24}
+#delete-draft-dialog::backdrop{background:rgba(18,51,51,.55)}
+#delete-draft-dialog h2{margin:.1rem 0 .55rem;font:700 1.35rem Georgia,serif;color:#1b3327}
 #delete-draft-dialog .danger{background:#8f3f21;border:1px solid #7a3418;color:#fffdf7}
-#save-anyway-dialog button,#delete-draft-dialog button{min-height:2.75rem;min-width:2.75rem}
+#delete-draft-dialog button{min-height:2.75rem;min-width:2.75rem}
 @media(max-width:52rem){
  .confirm-layout{grid-template-columns:1fr}
  .confirm-photo-toggle{display:inline-flex}
