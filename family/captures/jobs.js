@@ -3,6 +3,9 @@ import {allowedWorkerStage, availability, estimatedWait, ONLINE_MS, pageCount,
   progressPct, stageLabel} from './progress.js'
 import {sanitizeQuality, sanitizeReader, sanitizeRecipe} from './recipe.js'
 
+const DEFAULT_DAILY_CAP=20
+const DEFAULT_MONTHLY_CAP=200
+
 const ttlMs=300000
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 function region(box) {
@@ -17,6 +20,8 @@ function sameSecret(stored,provided) {
 
 export function jobQueue(db,now,checked,onResult,options={}) {
   const cloudVisionEnabled=options.cloudVisionEnabled===true
+  const dailyCap=Number.isSafeInteger(options.cloudVisionDailyCap)?options.cloudVisionDailyCap:DEFAULT_DAILY_CAP
+  const monthlyCap=Number.isSafeInteger(options.cloudVisionMonthlyCap)?options.cloudVisionMonthlyCap:DEFAULT_MONTHLY_CAP
   const sql=q=>db.prepare(q)
   db.exec(`CREATE TABLE IF NOT EXISTS capture_jobs(
     id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
@@ -28,7 +33,10 @@ export function jobQueue(db,now,checked,onResult,options={}) {
           WHERE state IN ('queued','leased') AND capture IN (SELECT id FROM captures WHERE owner=NEW.id);
       END;
     CREATE TABLE IF NOT EXISTS worker_presence(
-      id INTEGER PRIMARY KEY CHECK(id=1), last_seen INTEGER);`)
+      id INTEGER PRIMARY KEY CHECK(id=1), last_seen INTEGER);
+    CREATE TABLE IF NOT EXISTS cloud_vision_caps(
+      id INTEGER PRIMARY KEY CHECK(id=1), day TEXT, day_count INTEGER,
+      month TEXT, month_count INTEGER);`)
   const columns=new Set(sql('PRAGMA table_info(capture_jobs)').all().map(c=>c.name))
   for (const [name,type] of [['stage','TEXT'],['stage_page','INTEGER'],['stage_total_pages','INTEGER'],
       ['stage_updated_at','INTEGER'],['started_at','INTEGER'],['reader_mode','TEXT']])
@@ -85,6 +93,8 @@ export function jobQueue(db,now,checked,onResult,options={}) {
       readerMode:job.reader_mode==='cloud_fallback'?'cloud_fallback':'local',
       readerEngine:readerEngine(job),
       readerModel:readerModel(job),
+      readerTier:readerTier(job),
+      readerReason:readerReason(job),
       estimatedWait:estimatedWait({state:job.state,stage,workerOnline,queuePosition:position}),
       availability:availability({state:job.state,stage,workerOnline,queuePosition:position,
         retryAt:job.state==='queued'?job.available:null,now:time})
@@ -152,6 +162,39 @@ export function jobQueue(db,now,checked,onResult,options={}) {
     const model=parsedResult(job)?.readerModel
     return typeof model==='string'?model.replace(/[^\w.:/-]/g,'').slice(0,80):null
   }
+  function readerTier(job) {
+    const reader=sanitizeReader(parsedResult(job)||{})
+    return reader.readerTier
+  }
+  function readerReason(job) {
+    const reader=sanitizeReader(parsedResult(job)||{})
+    return reader.readerReason
+  }
+  function utcDayMonth(time) {
+    const iso=new Date(time).toISOString()
+    return {day:iso.slice(0,10),month:iso.slice(0,7)}
+  }
+  function capState(time) {
+    const {day,month}=utcDayMonth(time)
+    const row=sql('SELECT * FROM cloud_vision_caps WHERE id=1').get()||{}
+    return {
+      day, month,
+      dayCount:row.day===day?Number(row.day_count)||0:0,
+      monthCount:row.month===month?Number(row.month_count)||0:0
+    }
+  }
+  function capsAllow(time) {
+    if (dailyCap<=0 || monthlyCap<=0) return false
+    const state=capState(time)
+    return state.dayCount<dailyCap && state.monthCount<monthlyCap
+  }
+  function chargeCap(time) {
+    const state=capState(time)
+    sql(`INSERT INTO cloud_vision_caps(id,day,day_count,month,month_count) VALUES(1,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET day=excluded.day, day_count=excluded.day_count,
+      month=excluded.month, month_count=excluded.month_count`)
+      .run(state.day,state.dayCount+1,state.month,state.monthCount+1)
+  }
   function approvedCapture(capture,version) {
     if (!tableExists('review_revisions')) return false
     const rev=sql('SELECT approver FROM review_revisions WHERE capture=? AND sourceVersion=? ORDER BY rowid DESC LIMIT 1')
@@ -201,14 +244,17 @@ export function jobQueue(db,now,checked,onResult,options={}) {
       WHERE capture=? AND version=? AND state='manual'`).run(time,time,c.id,c.version)
     return reply(200,status(c))
   }
-  function cloudReread(c,b,reply) {
+  function cloudReread(c,b,reply,actor={}) {
     if (!cloudVisionEnabled) return reply(404)
+    if (actor.restricted===true || actor.display===true || actor.write===false) return reply(403)
     if (c.version!==b.version) return reply(409)
     if (b.confirm!==true) return reply(400)
     const job=load(c)
     if (!job || !['done','manual'].includes(job.state)) return reply(409)
     if (approvedCapture(c.id,c.version)) return reply(409)
     const time=now()
+    if (!capsAllow(time)) return reply(429)
+    chargeCap(time)
     sql(`UPDATE capture_jobs SET state='queued',attempt=0,available=0,stage='queued',
       stage_page=NULL,stage_updated_at=?,started_at=?,lease=NULL,expires=NULL,receipt=NULL,reader_mode='cloud_fallback'
       WHERE id=?`).run(time,time,job.id)
@@ -324,6 +370,10 @@ export function jobQueue(db,now,checked,onResult,options={}) {
     result.readerEngine=reader.readerEngine
     if (reader.readerModel) result.readerModel=reader.readerModel
     else delete result.readerModel
+    if (reader.readerTier) result.readerTier=reader.readerTier
+    else delete result.readerTier
+    if (reader.readerReason) result.readerReason=reader.readerReason
+    else delete result.readerReason
     sql(`UPDATE capture_jobs SET state='done',receipt=?,result=?,stage='ready',
       stage_updated_at=?,lease=NULL,expires=NULL,reader_mode=? WHERE id=?`)
       .run(hash(b),JSON.stringify(result),time,reader.readerEngine==='cloud_fallback'?'cloud_fallback':'local',id)

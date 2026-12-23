@@ -376,7 +376,9 @@ function privateReviews(family){
     kind:row.approved?'completed':kind,job
    };
    try{
-    const record=row.id?await request(api+'/'+encodeURIComponent(row.id)):
+    const record=row.owner!==false&&job&&job.state==='done'?
+     await request(api,{captureId:row.captureId,version:row.version}):
+     row.id?await request(api+'/'+encodeURIComponent(row.id)):
      await request(api,{captureId:row.captureId,version:row.version});
     item.revisionId=record.id;
     item.openCount=unresolvedFlaggedCount(record);
@@ -513,27 +515,98 @@ function privateReviews(family){
    await renderQueue(board,quiet?'':undefined);
   });
  }
+ const CLOUD_REASONS={
+  manual:'Asked from this review',
+  missing_fields:'Missing ingredients or directions',
+  parse_failed:'Local read could not be structured',
+  uncertainty:'Many unreadable marks',
+  quantity_disagreement:'Quantity or unit disagreement',
+  nonsensical:'Local read looked nonsensical'
+ };
+ function readerMeta(record,job){
+  const jobDone=job&&(job.state==='done'||job.stage==='ready');
+  const jobEngine=(job&& (job.readerEngine|| (job.result&&job.result.readerEngine)))||null;
+  const engine=(jobDone&&jobEngine)|| (record&&record.readerEngine)||jobEngine||'local';
+  const cloud=engine==='cloud_fallback';
+  const pick=(key)=> (jobDone&&job&& (job[key]|| (job.result&&job.result[key]))) || (record&&record[key]) || (job&&job[key]) || (job&&job.result&&job.result[key]) || null;
+  return {cloud,tier:pick('readerTier'),reason:pick('readerReason'),model:pick('readerModel')};
+ }
  function readerPill(record,job){
-  const engine=(record&&record.readerEngine)||(job&&job.readerEngine)||(job&&job.result&&job.result.readerEngine)||'local';
-  const pill=N('span',engine==='cloud_fallback'?'Cloud fallback':'Read locally');
+  const meta=readerMeta(record,job);
+  let label=meta.cloud?'Cloud fallback':'Read locally';
+  if(meta.cloud&&(meta.tier==='fast'||meta.tier==='flagship'))label+=' · '+meta.tier;
+  const pill=N('span',label);
   pill.className='reader-engine-pill';
-  pill.dataset.readerEngine=engine==='cloud_fallback'?'cloud_fallback':'local';
+  pill.dataset.readerEngine=meta.cloud?'cloud_fallback':'local';
+  const details=[];
+  if(meta.cloud&&meta.reason)details.push(CLOUD_REASONS[meta.reason]||meta.reason.replace(/_/g,' '));
+  if(meta.cloud&&typeof meta.model==='string'&&meta.model)details.push(meta.model);
+  if(details.length)pill.title=details.join(' · ');
   return pill;
  }
+ function readerReasonLine(record,job){
+  const meta=readerMeta(record,job);
+  if(!meta.cloud||!meta.reason)return null;
+  const line=N('p','Cloud fallback reason: '+(CLOUD_REASONS[meta.reason]||meta.reason.replace(/_/g,' ')));
+  line.className='reader-engine-reason';
+  return line;
+ }
+ function cloudErrorMessage(error){
+  if(error&&error.status===429)return 'The daily or monthly cloud limit is reached. Local reading is unchanged.';
+  if(error&&(error.status===500||error.status===503||error.status===404||error.status===403))
+   return 'Cloud re-read is unavailable. Local reading is unchanged.';
+  if(error&&error.status)return 'Cloud re-read is unavailable. Local reading is unchanged.';
+  return 'Could not finish. Check your connection and try again.';
+ }
  function cloudRereadBox(captureId,version,owner){
-  if(!family.cloudVision||!owner||!captureId||!FamilyKitchen.captureAPI?.cloudReread)return null;
+  if(!owner||!captureId)return null;
+  if(!family.cloudVision){
+   const off=N('div');off.className='cloud-reread cloud-reread-off';
+   off.append(N('p','Cloud AI re-read is off. Local reading stays on this computer.'));
+   return off;
+  }
+  if(!FamilyKitchen.captureAPI?.cloudReread)return null;
   const box=N('div');box.className='cloud-reread';
-  const open=button('Re-read with Cloud AI',()=>{noticeBox.hidden=false;confirmSend.focus();});
-  const noticeBox=N('div');noticeBox.className='cloud-reread-notice';noticeBox.hidden=true;
-  noticeBox.append(N('p','This sends the private recipe photo to the configured external vision provider outside this home network. Local reading stays on this computer unless you continue.'));
-  const confirmSend=button('Send photo to Cloud AI',()=>run(async()=>{
-   await FamilyKitchen.captureAPI.cloudReread(captureId,version);
-   announce('Cloud re-read queued. The private photo leaves this home network only for that request.');
-   list();
-  }),true);
+  const status=N('p');status.className='cloud-reread-status';status.setAttribute('role','status');status.tabIndex=-1;
+  const noticeText=N('p','This sends the private recipe photo to the configured external vision provider outside this home network. Local reading stays on this computer unless you continue.');
+  noticeText.tabIndex=-1;
+  const noticeBox=N('div');noticeBox.className='cloud-reread-notice';noticeBox.hidden=true;noticeBox.tabIndex=-1;
+  const open=button('Re-read with Cloud AI',()=>{
+   noticeBox.hidden=false;
+   noticeBox.focus({preventScroll:true});
+   noticeBox.scrollIntoView({block:'start'});
+  });
+  noticeBox.append(noticeText);
+  const confirmSend=button('Send photo to Cloud AI',()=>sendCloud(),true);
   const cancel=button('Keep local reading',()=>{noticeBox.hidden=true;open.focus();});
+  function setBusy(busy){
+   confirmSend.disabled=busy;cancel.disabled=busy;open.disabled=busy;
+   confirmSend.setAttribute('aria-busy',busy?'true':'false');
+   box.setAttribute('aria-busy',busy?'true':'false');
+   confirmSend.textContent=busy?'Sending…':'Send photo to Cloud AI';
+  }
+  function showStatus(message){
+   status.textContent=message;
+   status.focus({preventScroll:true});
+   status.scrollIntoView({block:'nearest'});
+  }
+  async function sendCloud(){
+   if(loading||confirmSend.disabled)return;
+   setBusy(true);
+   status.textContent='Sending…';
+   try{
+    await FamilyKitchen.captureAPI.cloudReread(captureId,version);
+    noticeBox.hidden=true;
+    setBusy(false);
+    open.disabled=true;
+    showStatus('Cloud re-read queued. The private photo leaves this home network only for that request.');
+   }catch(error){
+    setBusy(false);
+    showStatus(cloudErrorMessage(error));
+   }
+  }
   noticeBox.append(group(confirmSend,cancel));
-  box.append(open,noticeBox);
+  box.append(open,noticeBox,status);
   return box;
  }
  function assignment(record){
@@ -618,9 +691,13 @@ function privateReviews(family){
   const head=N('div');head.className='review-focus-head';
   head.append(backLink(waitingCount));
   if(job&&(job.state==='queued'||job.state==='leased')){
-   const title=N('h1',capture.fields&&capture.fields.title||'Still reading');
+   const cloud=job.readerMode==='cloud_fallback';
+   const title=N('h1',cloud?'Cloud re-read in progress':(capture.fields&&capture.fields.title||'Still reading'));
    title.tabIndex=-1;title.className='review-focus-title';
-   head.append(title,N('p','This recipe is still being read.'));
+   const wait=N('p',cloud?'Cloud re-read queued. The private photo leaves this home network only for that request.':'This recipe is still being read.');
+   wait.className=cloud?'cloud-reread-status':'';
+   if(cloud)wait.setAttribute('role','status');
+   head.append(title,wait);
    confirmRoot.replaceChildren(head);
    title.focus({preventScroll:true});
    startPoll();
@@ -641,7 +718,7 @@ function privateReviews(family){
    title.focus({preventScroll:true});
    return;
   }
-  let record=listed&&listed.id?await request(api+'/'+encodeURIComponent(listed.id)):
+  let record=listed&&listed.owner===false&&listed.id?await request(api+'/'+encodeURIComponent(listed.id)):
    await request(api,{captureId:capture.id,version:capture.version});
   async function publishApproved(current){
    if(!confirm('Share this approved revision of “'+(current.fields&&current.fields.title||'this recipe')+'” with every household in the family cookbook?'))
@@ -766,7 +843,10 @@ function privateReviews(family){
    const counter=N('p',openCount===0?'Nothing to double-check. Review and save.':openCount===1?'1 ingredient to double-check':openCount+' ingredients to double-check');
    counter.className='confirm-counter'+(openCount===0?' is-clear':'');
    counter.setAttribute('role','status');
-   form.append(readerPill(record,job),counter);
+   form.append(readerPill(record,job));
+   const reasonLine=readerReasonLine(record,job);
+   if(reasonLine)form.append(reasonLine);
+   form.append(counter);
    if(readOnly){
     const badge=N('p','In the cookbook');
     badge.className='review-status-pill ready';

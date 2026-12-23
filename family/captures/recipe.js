@@ -39,10 +39,15 @@ export function sanitizeRecipe(raw){
   }
 }
 
+const READER_TIERS=new Set(['fast','flagship'])
+const READER_REASONS=new Set(['manual','missing_fields','parse_failed','uncertainty','quantity_disagreement','nonsensical'])
+
 export function sanitizeReader(raw){
   const engine=raw?.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
   const model=typeof raw?.readerModel==='string'?raw.readerModel.replace(/[^\w.:/-]/g,'').slice(0,80):''
-  return {readerEngine:engine,readerModel:model||null}
+  const tier=engine==='cloud_fallback'&&READER_TIERS.has(raw?.readerTier)?raw.readerTier:null
+  const reason=engine==='cloud_fallback'&&READER_REASONS.has(raw?.readerReason)?raw.readerReason:null
+  return {readerEngine:engine,readerModel:model||null,readerTier:tier,readerReason:reason}
 }
 
 export function sanitizeQuality(raw){

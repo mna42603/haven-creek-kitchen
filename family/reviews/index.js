@@ -75,28 +75,34 @@ export function reviewService(db,now=Date.now) {
     if (!c) reject(404)
     if (c.version!==b.version) reject(409)
     const r=latest(c.id)
+    const result=sql("SELECT result FROM capture_jobs WHERE capture=? AND version=? AND state='done' AND pipeline='v1'").get(c.id,c.version)
+    const payload=result?JSON.parse(result.result):{}
+    const readerEngine=payload.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
+    const readerModel=typeof payload.readerModel==='string'?payload.readerModel.replace(/[^\w.:/-]/g,'').slice(0,80)||null:null
+    const readerTier=readerEngine==='cloud_fallback'&&(payload.readerTier==='fast'||payload.readerTier==='flagship')?payload.readerTier:null
+    const readerReason=readerEngine==='cloud_fallback'&&['manual','missing_fields','parse_failed','uncertainty','quantity_disagreement','nonsensical'].includes(payload.readerReason)?payload.readerReason:null
     if (r?.sourceVersion===c.version) {
-      const result=sql("SELECT result FROM capture_jobs WHERE capture=? AND version=? AND state='done' AND pipeline='v1'").get(c.id,c.version)
-      const payload=result?JSON.parse(result.result):{}
-      const engine=payload.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
-      const previous=JSON.parse(r.snapshot).readerEngine||'local'
-      if (previous===engine) return r.id
+      const previous=JSON.parse(r.snapshot)
+      if ((previous.readerEngine||'local')===readerEngine) return r.id
+      return create(c,r.id,{
+        ...previous,
+        evidence:payload.evidence||previous.evidence||[],
+        recipe:payload.recipe||previous.recipe||null,
+        quality:payload.quality||previous.quality||null,
+        readerEngine,readerModel,readerTier,readerReason
+      })
     }
     const pages=JSON.parse(c.pages).map(p=>{
       const source=sql('SELECT sha256,type,size FROM originals WHERE id=? AND capture=? AND ready=1').get(p.sourceId,c.id)
       if (!source) reject(409)
       return {...p,...source}
     })
-    const result=sql("SELECT result FROM capture_jobs WHERE capture=? AND version=? AND state='done' AND pipeline='v1'").get(c.id,c.version)
-    const payload=result?JSON.parse(result.result):{}
     const evidence=payload.evidence||[]
     const recipe=payload.recipe||null
     const quality=payload.quality||null
-    const readerEngine=payload.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
-    const readerModel=typeof payload.readerModel==='string'?payload.readerModel.replace(/[^\w.:/-]/g,'').slice(0,80)||null:null
     const fields=fillEmptyFields(JSON.parse(c.fields),recipe)
     const text=c.text||payload.transcription||''
-    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality,readerEngine,readerModel})
+    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality,readerEngine,readerModel,readerTier,readerReason})
   }
   const fieldValue=(snapshot,field)=>{
     if (field==='complete') return 'complete'

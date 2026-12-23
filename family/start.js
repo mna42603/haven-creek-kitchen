@@ -23,7 +23,9 @@ const mail=createMail(config)
 await mail.verify()
 const sms=createSms(config)
 const port=config.port||3080
-const server=kitchen({...config,cloudVisionEnabled,pinSms:sms.pinSms,smsEnabled:sms.enabled,smsAllowlist:sms.allowlist,smsCaps:sms.caps,send:(to,code)=>mail.sendMail({
+const cloudVisionDailyCap=Number.isSafeInteger(config.cloudVision?.dailyCap)?config.cloudVision.dailyCap:undefined
+const cloudVisionMonthlyCap=Number.isSafeInteger(config.cloudVision?.monthlyCap)?config.cloudVision.monthlyCap:undefined
+const server=kitchen({...config,cloudVisionEnabled,cloudVisionDailyCap,cloudVisionMonthlyCap,pinSms:sms.pinSms,smsEnabled:sms.enabled,smsAllowlist:sms.allowlist,smsCaps:sms.caps,send:(to,code)=>mail.sendMail({
   from:config.from,replyTo:config.replyTo,to,...pinMail(code)
 })})
 server.on('error',()=>{console.error('kitchen-listen-failed');process.exit(1)})

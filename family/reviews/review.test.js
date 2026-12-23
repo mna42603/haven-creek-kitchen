@@ -124,13 +124,31 @@ test('a cloud fallback result opens a new review revision with engine metadata',
   assert.equal(first.readerEngine,'local')
   db.prepare("UPDATE capture_jobs SET result=? WHERE capture='card'").run(JSON.stringify({
     evidence:[{pageId:'p',box:[.2,.1,.3,.4],raw:'1 cup oats',engine:'cloud_fallback/1',alternatives:[],uncertain:false,reason:null}],
-    readerEngine:'cloud_fallback',readerModel:'synthetic-vision'
+    readerEngine:'cloud_fallback',readerModel:'synthetic-vision',readerTier:'flagship',readerReason:'manual'
   }))
   const second=start()
   assert.notEqual(second.id,first.id)
   assert.equal(second.readerEngine,'cloud_fallback')
   assert.equal(second.readerModel,'synthetic-vision')
+  assert.equal(second.readerTier,'flagship')
+  assert.equal(second.readerReason,'manual')
   assert.equal(start().id,second.id)
+})
+test('refreshing a cloud revision keeps deliberate field edits',t=>{
+  const {db,start,post}=fixture(t)
+  let first=start()
+  first=post(first,'decisions',{field:'title',outcome:'correct',value:'Edited oat bowl'})
+  assert.equal(first.fields.title,'Edited oat bowl')
+  db.prepare("UPDATE capture_jobs SET result=? WHERE capture='card'").run(JSON.stringify({
+    evidence:[{pageId:'p',box:[.2,.1,.3,.4],raw:'1 cup oats',engine:'cloud_fallback/1',alternatives:[],uncertain:false,reason:null}],
+    recipe:{title:'Cloud oats',yield:'1 bowl',ingredients:[{raw:'1 cup oats',quantity:'1',unit:'cup',item:'oats'}],steps:['Stir.']},
+    readerEngine:'cloud_fallback',readerModel:'synthetic-vision',readerTier:'flagship',readerReason:'manual'
+  }))
+  const second=start()
+  assert.notEqual(second.id,first.id)
+  assert.equal(second.readerEngine,'cloud_fallback')
+  assert.equal(second.fields.title,'Edited oat bowl')
+  assert.equal(second.parent,first.id)
 })
 test('a multipage ingredient uses the selected original and server crop across revisions',t=>{
   const {db,start,post}=fixture(t)

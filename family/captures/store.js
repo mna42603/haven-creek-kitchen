@@ -222,7 +222,10 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
     }
     const sources=sql('SELECT id,type,name,size,sha256 FROM originals WHERE capture=? AND ready=1 ORDER BY rowid').all(id)
     if (action==='submit' && !item && method==='POST') return jobs.submit(c,sources,body,reply)
-    if (action==='cloud-reread' && !item && method==='POST') return jobs.cloudReread(c,body,reply)
+    if (action==='cloud-reread' && !item && method==='POST') {
+      if (!owner) fail(404)
+      return jobs.cloudReread(c,body,reply,actor)
+    }
     if (action==='job' && !item && method==='GET') return reply(200,jobs.status(c))
     if (action!==undefined) fail(404)
     if (method==='PATCH') {

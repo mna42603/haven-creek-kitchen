@@ -270,6 +270,8 @@ class Worker:
         self._page_images = []
         self._reader_engine = "local"
         self._reader_model = None
+        self._reader_tier = None
+        self._reader_reason = None
 
     # -- recovery -----------------------------------------------------------
     def recover(self) -> list[tuple[str, int]]:
@@ -299,7 +301,7 @@ class Worker:
     def _maybe_cloud_fallback(self, job: dict, evidence: list, extra: dict) -> tuple[list, dict]:
         """Keep the local result unless cloud fallback is enabled and requested or auto-triggered."""
         from .cloud_vision import (CloudVisionAdapter, CloudVisionCapped, CloudVisionError, RECIPE_PROMPT,
-                                   load_config, should_escalate)
+                                   RECIPE_SCHEMA, escalation_decision, load_config)
         from .four_pass import evidence_from_result, jpeg_bytes, quality_summary, safety_verify
         from .json_repair import loads_object
 
@@ -307,19 +309,23 @@ class Worker:
         recipe = extra.get("recipe") if isinstance(extra, dict) else None
         quality = extra.get("quality") if isinstance(extra, dict) else None
         transcription = extra.get("transcription") if isinstance(extra, dict) else ""
-        if not should_escalate(reader_mode=reader_mode, recipe=recipe, quality=quality,
-                               transcription=transcription or ""):
+        decision = escalation_decision(reader_mode=reader_mode, recipe=recipe, quality=quality,
+                                       transcription=transcription or "")
+        if not decision:
             return evidence, extra
         config = load_config(state_dir=self.state)
         if config is None or not self._page_images:
             return evidence, extra
         adapter = CloudVisionAdapter(config)
+        tier = decision["tier"]
+        reason = decision["reason"]
+        model = config.model_for(tier)
         try:
-            if not adapter.caps.remaining():
+            if not adapter.caps.remaining(config.cost_for(tier)):
                 log.info("job %s: cloud fallback capped; keeping the local reading", job["id"])
                 return evidence, extra
             images = [jpeg_bytes(rgb, 1280) for rgb in self._page_images[:8]]
-            reply = adapter.complete(RECIPE_PROMPT, images)
+            reply = adapter.complete(RECIPE_PROMPT, images, schema=RECIPE_SCHEMA, tier=tier)
         except CloudVisionCapped:
             log.info("job %s: cloud fallback capped; keeping the local reading", job["id"])
             return evidence, extra
@@ -346,11 +352,13 @@ class Worker:
             "recipe": cloud_recipe,
             "quality": cloud_quality,
             "transcription": reply[:100000],
-            "engines": [{"name": "cloud_fallback", "version": config.model}],
+            "engines": [{"name": "cloud_fallback", "version": model}],
         }
         self._four_pass_result = {**(self._four_pass_result or {}), **cloud_extra}
         self._reader_engine = "cloud_fallback"
-        self._reader_model = config.model
+        self._reader_model = model
+        self._reader_tier = tier
+        self._reader_reason = reason
         log.info("job %s: cloud fallback produced a reading", job["id"])
         return evidence_from_result(page_ids, reply, cloud_recipe), cloud_extra
 
@@ -569,6 +577,8 @@ class Worker:
                 body["transcription"] = extra["transcription"]
             self._reader_engine = "local"
             self._reader_model = self._local_model_label()
+            self._reader_tier = None
+            self._reader_reason = None
             evidence, extra = self._maybe_cloud_fallback(job, evidence, extra)
             body["evidence"] = evidence
             if extra.get("recipe") is not None:
@@ -580,6 +590,11 @@ class Worker:
             body["readerEngine"] = self._reader_engine
             if self._reader_model:
                 body["readerModel"] = self._reader_model
+            if self._reader_engine == "cloud_fallback":
+                if self._reader_tier:
+                    body["readerTier"] = self._reader_tier
+                if self._reader_reason:
+                    body["readerReason"] = self._reader_reason
             body["engines"] = self._engines()
         except IntegrityError:
             body = {**base, "error": True, "code": "hash_mismatch", "retryable": True}
