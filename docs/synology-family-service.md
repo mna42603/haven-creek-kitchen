@@ -168,6 +168,6 @@ node --test family/test.js family/staging.test.js
 KITCHEN_BACKUP_PASSPHRASE=synthetic-backup-passphrase node family/prove-restore.js
 ```
 
-The passphrase above is a synthetic test value. Do not reuse it for a real backup. `prove-restore.js` copies a clean checkout, installs from the lockfile, seeds synthetic households through the local log transport, writes a synthetic original, encrypts a backup, restores into empty directories, and checks counts and hashes. It does not open a network SMTP connection.
+The passphrase above is a synthetic test value. Do not reuse it for a real backup. `prove-restore.js` copies a clean checkout, installs from the lockfile, seeds synthetic households through the local log transport, writes a synthetic original, runs the scheduled encrypted backup runner, restores that archive into empty directories, and checks counts and hashes. It does not open a network SMTP connection. The repeatable operator steps are in [docs/backup-restore-runbook.md](backup-restore-runbook.md).
 
 No step in this runbook sends external mail, contacts a NAS, or starts a recognition worker.
