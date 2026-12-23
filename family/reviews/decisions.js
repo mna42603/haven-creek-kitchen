@@ -84,7 +84,7 @@ export function decision(q,body,snapshot) {
   if (outcome==='correct') {
     if (q.kind==='complete' || typeof value!=='string' || value.length>100000) reject()
     const next=value.trim()
-    const blankOk=q.field==='yield'||q.field==='instructions'
+    const blankOk=q.field==='yield'||q.field==='instructions'||q.field==='ingredients'
     if ((!next && !blankOk) || next===q.value) reject()
     event.value=next
     if (q.kind==='evidence') snapshot.readings[q.index]=event.value

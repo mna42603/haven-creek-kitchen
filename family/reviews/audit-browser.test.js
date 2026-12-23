@@ -277,7 +277,7 @@ test('audit #166 cleared title is rejected and empty ingredients can be added',{
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(titled.id))
   const confirm=page.locator('#review-confirm')
   await confirm.getByLabel('Recipe title').fill('   ')
-  await confirm.getByLabel('Directions').fill('')
+  await confirm.getByLabel('Step 1',{exact:true}).fill('')
   await confirm.getByRole('button',{name:'Save to cookbook'}).click()
   await confirm.getByText('Recipe title cannot be empty.').waitFor()
   assert.equal(await page.locator('#private-status').getByText('Saved to the cookbook.').count(),0)

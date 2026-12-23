@@ -792,8 +792,9 @@ function privateReviews(family){
    }catch{return null;}
   }
   let persistChain=Promise.resolve();
-  let liveCounter=null,ingList=null,ingArea=null,dirs=null,stepList=null;
-  const addedIngredients=[],addedSteps=[];
+  let liveCounter=null,ingList=null,ingArea=null,dirs=null,stepList=null,addIngBtn=null,addStepBtn=null;
+  const addedIngredients=[],addedSteps=[],scannedSteps=[];
+  const scannedIngredientRows=[];
   function persist(task){
    const run=persistChain.then(task,task);
    persistChain=run.catch(()=>{});
@@ -814,19 +815,127 @@ function privateReviews(family){
    return shown.concat(addedIngredients.map(item=>item.input.value.trim()).filter(Boolean));
   }
   function collectDirections(){
-   const base=String(dirs?dirs.value:fields.instructions||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+   const base=dirs
+    ?String(dirs.value||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+    :scannedSteps.map(item=>String(item.input?item.input.value:item.text||'').trim()).filter(Boolean);
    return base.concat(addedSteps.map(item=>item.input.value.trim()).filter(Boolean)).join('\n');
   }
   function syncAddedLines(){
    fields.ingredients=collectIngredientLines().join('\n');
    fields.instructions=collectDirections();
   }
+  function matchFlag(index,value){
+   const items=ingredients;
+   if(items[index]&&(!value||items[index].raw===value||(items[index].item&&String(value).includes(items[index].item))))return items[index];
+   const needle=String(value||'').toLowerCase();
+   return items.find(ing=>ing.raw&&needle&&(needle===String(ing.raw).toLowerCase()||(ing.item&&needle.includes(String(ing.item).toLowerCase()))))||null;
+  }
+  function lineFlag(index,value){
+   const flag=matchFlag(index,value);
+   if(flag&&flag.uncertain)return flag;
+   const q=(record.questions||[]).find(item=>item.field==='ingredient.'+index&&(!value||item.value===value));
+   return q&&q.uncertain?q:null;
+  }
+  function openFlaggedLines(){
+   return ingredientLines().map((line,i)=>({line,i,flag:lineFlag(i,line)})).filter(item=>item.flag&&!confirmed.has(item.i));
+  }
   function counterText(){
-   const openCount=ingredients.map((ing,i)=>({ing,i})).filter(({ing,i})=>ing&&ing.uncertain&&!confirmed.has(i)).length;
+   const openCount=openFlaggedLines().length;
    if(!liveCounter)return openCount;
    liveCounter.textContent=openCount===0?'Nothing to double-check. Review and save.':openCount===1?'1 ingredient to double-check':openCount+' ingredients to double-check';
    liveCounter.classList.toggle('is-clear',openCount===0);
    return openCount;
+  }
+  function remapIndexSet(set,removed){
+   const next=new Set();
+   for(const i of set){
+    if(i<removed)next.add(i);
+    else if(i>removed)next.add(i-1);
+   }
+   set.clear();
+   next.forEach(i=>set.add(i));
+  }
+  function refreshRemoveLabels(){
+   const ingRows=[...((ingList&&ingList.querySelectorAll('.confirm-line'))||[])];
+   ingRows.forEach((row,i)=>{
+    const btn=row.querySelector('.confirm-remove');
+    if(btn)btn.setAttribute('aria-label','Remove ingredient '+(i+1));
+   });
+   const stepRows=[...((stepList&&stepList.querySelectorAll('.confirm-step, .confirm-new-step'))||[])];
+   stepRows.forEach((row,i)=>{
+    const btn=row.querySelector('.confirm-remove');
+    if(btn)btn.setAttribute('aria-label','Remove step '+(i+1));
+   });
+  }
+  function focusControl(node){
+   if(node&&typeof node.focus==='function'){node.focus({preventScroll:true});return true;}
+   return false;
+  }
+  function focusAfterRemove(kind,fromRow){
+   const next=fromRow&&fromRow.nextElementSibling;
+   const candidate=next&&(next.matches?.('button,input,textarea')?next:next.querySelector?.('.confirm-remove, input, button, textarea'));
+   if(focusControl(candidate))return;
+   const add=kind==='step'?addStepBtn:addIngBtn;
+   if(focusControl(add))return;
+   const save=confirmRoot.querySelector('.confirm-form button.primary[type="submit"]');
+   if(focusControl(save))return;
+   focusControl(confirmRoot.querySelector('#review-focus-title'));
+  }
+  function makeRemoveButton(kind,number,onRemove){
+   const b=N('button','Remove');
+   b.type='button';
+   b.className='confirm-remove';
+   b.setAttribute('aria-label','Remove '+kind+' '+number);
+   b.onclick=onRemove;
+   return b;
+  }
+  function dropBlankAdded(){
+   for(const list of [addedIngredients,addedSteps]){
+    for(let i=list.length-1;i>=0;i--){
+     if(String(list[i].input.value||'').trim())continue;
+     list[i].row.remove();
+     list.splice(i,1);
+    }
+   }
+  }
+  function showIngredientGuard(){
+   const message='Add at least one ingredient before saving.';
+   announce(message);
+   let err=confirmRoot.querySelector('#confirm-ingredient-guard');
+   if(!err){
+    err=N('p',message);
+    err.id='confirm-ingredient-guard';
+    err.className='confirm-field-error';
+    err.setAttribute('role','alert');
+    const host=ingList||confirmRoot.querySelector('.confirm-ingredients');
+    (host||confirmRoot).append(err);
+   }else err.textContent=message;
+   err.tabIndex=-1;
+   if(!focusControl(addIngBtn))focusControl(err);
+  }
+  function syncConfirmedFromRecord(){
+   confirmed.clear();
+   unresolved.clear();
+   for(const q of record.questions||[]){
+    const match=/^ingredient\.(\d+)$/.exec(q.field||'');
+    if(match&&(q.outcome==='yes'||q.outcome==='correct'))confirmed.add(+match[1]);
+   }
+  }
+  function reindexScannedIngredients(){
+   scannedIngredientRows.forEach((item,i)=>{
+    item.index=i;
+    item.row.dataset.index=String(i);
+    if(item.row.classList.contains('confirm-flagged'))item.row.id='confirm-flagged-'+i;
+   });
+   refreshRemoveLabels();
+  }
+  function showListError(host,message){
+   if(!host)return;
+   host.querySelectorAll('.confirm-list-error').forEach(node=>node.remove());
+   const err=N('p',message);err.className='confirm-row-error confirm-list-error';err.setAttribute('role','alert');
+   host.append(err);
+   err.tabIndex=-1;
+   err.focus({preventScroll:true});
   }
   function rowFor(i){
    return confirmRoot.querySelector('#confirm-flagged-'+i)||confirmRoot.querySelectorAll('.confirm-ingredients > .confirm-line')[i];
@@ -879,7 +988,7 @@ function privateReviews(family){
    const latest=questionFor(field);
    if(!latest||latest.outcome==='yes')return;
    const lines=ingredientLines();
-   const body={field,outcome:'yes',line:shopLine(lines[i],ingredients[i])};
+   const body={field,outcome:'yes',line:shopLine(lines[i],matchFlag(i,lines[i])||ingredients[i])};
    const pageId=latest.pageId||((record.pages||[]).length>1?record.pages[0]?.id:null);
    if(pageId)body.pageId=pageId;
    await postDecision(body);
@@ -890,6 +999,142 @@ function privateReviews(family){
    const prev=String(latest?.value??ingredientLines()[i]??'').trim();
    if(latest&&value&&value!==prev)await postDecision({field,outcome:'correct',value});
    await persistLooksRight(i);
+  }
+  async function persistIngredientList(nextLines){
+   const value=nextLines.join('\n');
+   const prev=String(record.fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).join('\n');
+   if(value===prev)return record;
+   return postDecision({field:'ingredients',outcome:'correct',value});
+  }
+  async function persistInstructionList(nextText){
+   const value=String(nextText||'').trim();
+   const prev=String(record.fields.instructions||'').trim();
+   if(value===prev)return record;
+   return postDecision({field:'instructions',outcome:'correct',value});
+  }
+  function restoreIngredientRow(item,index){
+   if(!item||!ingList)return;
+   const addWrap=ingList.querySelector('.confirm-add');
+   const next=scannedIngredientRows[index+1]&&scannedIngredientRows[index+1].row;
+   if(next)ingList.insertBefore(item.row,next);
+   else if(addWrap)ingList.insertBefore(item.row,addWrap);
+   else ingList.append(item.row);
+  }
+  function removeAddedIngredient(item){
+   const index=addedIngredients.indexOf(item);
+   if(index<0)return;
+   const row=item.row;
+   addedIngredients.splice(index,1);
+   row.remove();
+   refreshRemoveLabels();
+   focusAfterRemove('ingredient',null);
+   const next=addedIngredients[index]&&addedIngredients[index].row.querySelector('.confirm-remove, input');
+   if(!focusControl(next))focusAfterRemove('ingredient',null);
+  }
+  function removeAddedStep(item){
+   const index=addedSteps.indexOf(item);
+   if(index<0)return;
+   addedSteps.splice(index,1);
+   item.row.remove();
+   refreshRemoveLabels();
+   const next=addedSteps[index]&&addedSteps[index].row.querySelector('.confirm-remove, input');
+   if(!focusControl(next))focusAfterRemove('step',null);
+  }
+  function removeScannedIngredient(row){
+   if(!row||row.dataset.saving==='1')return;
+   const index=+row.dataset.index;
+   const previousLines=ingredientLines();
+   if(!Number.isInteger(index)||index<0||index>=previousLines.length)return;
+   const previousConfirmed=new Set(confirmed);
+   const previousUnresolved=new Set(unresolved);
+   const item=scannedIngredientRows[index];
+   const nextLines=previousLines.filter((_,i)=>i!==index);
+   fields.ingredients=nextLines.join('\n');
+   remapIndexSet(confirmed,index);
+   remapIndexSet(unresolved,index);
+   scannedIngredientRows.splice(index,1);
+   row.remove();
+   reindexScannedIngredients();
+   counterText();
+   if(!nextLines.length&&ingList&&!ingArea){
+    const emptyLabel=N('label','Ingredients, one per line');
+    ingArea=N('textarea');ingArea.rows=6;ingArea.value='';ingArea.id='confirm-ingredients';
+    emptyLabel.append(ingArea);
+    const addWrap=ingList.querySelector('.confirm-add');
+    if(addWrap)ingList.insertBefore(emptyLabel,addWrap);
+    else ingList.append(emptyLabel);
+   }
+   focusAfterRemove('ingredient',null);
+   const nextBtn=scannedIngredientRows[index]&&scannedIngredientRows[index].row.querySelector('.confirm-remove');
+   if(nextBtn)focusControl(nextBtn);
+   else if(scannedIngredientRows.length)focusControl(scannedIngredientRows[scannedIngredientRows.length-1].row.querySelector('.confirm-remove'));
+   persist(async()=>{
+    try{
+     await persistIngredientList(nextLines);
+     fields.ingredients=String(record.fields.ingredients||'');
+     syncConfirmedFromRecord();
+     counterText();
+    }catch(err){
+     fields.ingredients=previousLines.join('\n');
+     confirmed.clear();previousConfirmed.forEach(i=>confirmed.add(i));
+     unresolved.clear();previousUnresolved.forEach(i=>unresolved.add(i));
+     if(ingArea&&previousLines.length){
+      ingArea.closest('label')?.remove();
+      ingArea=null;
+     }
+     if(item){
+      scannedIngredientRows.splice(index,0,item);
+      restoreIngredientRow(item,index);
+      reindexScannedIngredients();
+     }
+     counterText();
+     showRowError(item&&item.row,err.status===409?'This recipe changed. Reload and try again.':'Could not remove this ingredient. Try again.');
+    }
+   });
+  }
+  function removeScannedStep(row){
+   if(!row||row.dataset.saving==='1')return;
+   const index=+row.dataset.index;
+   const previous=scannedSteps.map(item=>String(item.input?item.input.value:item.text||'').trim()).filter(Boolean);
+   if(!Number.isInteger(index)||index<0||index>=scannedSteps.length)return;
+   const item=scannedSteps[index];
+   scannedSteps.splice(index,1);
+   row.remove();
+   scannedSteps.forEach((entry,i)=>{
+    entry.index=i;
+    entry.row.dataset.index=String(i);
+    const label=entry.row.querySelector('label');
+    if(label&&label.childNodes[0])label.childNodes[0].textContent='Step '+(i+1);
+   });
+   fields.instructions=collectDirections();
+   refreshRemoveLabels();
+   const nextBtn=scannedSteps[index]&&scannedSteps[index].row.querySelector('.confirm-remove');
+   if(!focusControl(nextBtn)){
+    if(scannedSteps.length)focusControl(scannedSteps[scannedSteps.length-1].row.querySelector('.confirm-remove'));
+    else focusAfterRemove('step',null);
+   }
+   persist(async()=>{
+    try{
+     await persistInstructionList(fields.instructions);
+     fields.instructions=String(record.fields.instructions||'');
+    }catch(err){
+     fields.instructions=previous.join('\n');
+     scannedSteps.splice(index,0,item);
+     const anchor=scannedSteps[index+1]&&scannedSteps[index+1].row;
+     if(stepList){
+      if(anchor)stepList.insertBefore(item.row,anchor);
+      else stepList.append(item.row);
+     }
+     scannedSteps.forEach((entry,i)=>{
+      entry.index=i;
+      entry.row.dataset.index=String(i);
+      const label=entry.row.querySelector('label');
+      if(label&&label.childNodes[0])label.childNodes[0].textContent='Step '+(i+1);
+     });
+     refreshRemoveLabels();
+     showRowError(item.row,err.status===409?'This recipe changed. Reload and try again.':'Could not remove this step. Try again.');
+    }
+   });
   }
   function openEditor(i,row){
    const panel=row&&row.querySelector('.fraction-review');
@@ -917,7 +1162,8 @@ function privateReviews(family){
   async function draw(){
    revokePhotos();
    confirmRoot.replaceChildren();
-   addedIngredients.length=0;addedSteps.length=0;
+   addedIngredients.length=0;addedSteps.length=0;scannedSteps.length=0;scannedIngredientRows.length=0;
+   addIngBtn=null;addStepBtn=null;
    const layout=N('div');layout.className='confirm-layout';
    const photos=N('div');photos.className='confirm-photos';
    const title=N('h1',fields.title||'Untitled scan');
@@ -954,7 +1200,6 @@ function privateReviews(family){
     dots.append(dot);
    }
    const form=N('form');form.className='confirm-form';
-   const flagged=ingredients.map((ing,i)=>({ing,i})).filter(({ing})=>ing&&ing.uncertain);
    const questions=record.questions||[];
    const openChecks=questions.length?questions.filter(q=>{
     if(q.outcome==='yes')return false;
@@ -962,8 +1207,8 @@ function privateReviews(family){
     if(match&&confirmed.has(+match[1]))return false;
     if(/^reading\.\d+$/.test(q.field||'')&&readingChoice.has(q.field))return false;
     return true;
-   }):flagged.filter(({i})=>!confirmed.has(i));
-   const openCount=flagged.filter(({i})=>!confirmed.has(i)).length;
+   }):openFlaggedLines();
+   const openCount=openFlaggedLines().length;
    const counter=N('p',openCount===0?'Nothing to double-check. Review and save.':openCount===1?'1 ingredient to double-check':openCount+' ingredients to double-check');
    counter.className='confirm-counter'+(openCount===0?' is-clear':'');
    counter.setAttribute('role','status');
@@ -993,10 +1238,16 @@ function privateReviews(family){
    const lines=(fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
    ingArea=null;
    for(const [i,line] of lines.entries()){
-    const ing=ingredients[i]||{};
+    const ing=lineFlag(i,line)||ingredients[i]||{};
     const row=N('div');row.className='confirm-line';
+    row.dataset.index=String(i);
     const text=N('p',line);text.className='confirm-line-text';
     row.append(text);
+    if(!readOnly){
+     const remove=makeRemoveButton('ingredient',i+1,()=>removeScannedIngredient(row));
+     row.append(remove);
+    }
+    scannedIngredientRows.push({row,index:i,line});
     if(!readOnly&&ing.uncertain&&!confirmed.has(i)){
      row.classList.add('confirm-flagged');
      row.id='confirm-flagged-'+i;
@@ -1057,6 +1308,7 @@ function privateReviews(family){
      const mark=N('span','✓');mark.className='looks-right-mark';mark.setAttribute('aria-hidden','true');
      ok.append(mark,document.createTextNode('Looks right'));
      ok.onclick=()=>{
+      const i=+row.dataset.index;
       if(row.dataset.saving==='1')return;
       blankAmount.delete(i);amountIssue.delete(i);
       const wasConfirmed=confirmed.has(i),wasUnresolved=unresolved.has(i);
@@ -1085,9 +1337,10 @@ function privateReviews(family){
       });
      };
      const edit=N('button','Edit');edit.type='button';edit.className='edit-line';
-     edit.onclick=()=>{openEditor(i,row);};
+     edit.onclick=()=>{openEditor(+row.dataset.index,row);};
      const saveEdit=N('button','Save edit');saveEdit.type='button';saveEdit.className='save-edit primary';saveEdit.hidden=amountBox.hidden;
      saveEdit.onclick=()=>{
+      const i=+row.dataset.index;
       if(row.dataset.saving==='1')return;
       const typed=amount.value.trim();
       if(!typed){
@@ -1133,6 +1386,7 @@ function privateReviews(family){
      };
      const leave=N('button','Leave unresolved');leave.type='button';
      leave.onclick=()=>{
+      const i=+row.dataset.index;
       confirmed.delete(i);unresolved.add(i);
       const badge=row.querySelector('.confirm-check-badge');
       if(badge)badge.lastChild.textContent='Left unresolved';
@@ -1154,16 +1408,21 @@ function privateReviews(family){
    if(!readOnly){
     const addWrap=N('div');addWrap.className='confirm-add';
     const addIng=N('button','+ Add ingredient');addIng.type='button';
+    addIng.id='confirm-add-ingredient';
+    addIngBtn=addIng;
     addIng.onclick=()=>{
      const row=N('div');row.className='confirm-line confirm-new-line';
      const label=N('label','New ingredient');
      const input=N('input');input.autocomplete='off';
      label.append(input);
      const err=N('p');err.className='confirm-field-error';err.hidden=true;
-     row.append(label,err);
+     const item={row,input,err};
+     const remove=makeRemoveButton('ingredient',ingList.querySelectorAll('.confirm-line').length+1,()=>removeAddedIngredient(item));
+     row.append(label,remove,err);
      input.oninput=()=>{err.hidden=true;};
-     addedIngredients.push({row,input,err});
+     addedIngredients.push(item);
      ingList.insertBefore(row,addWrap);
+     refreshRemoveLabels();
      input.focus({preventScroll:true});
     };
     addWrap.append(addIng);
@@ -1190,30 +1449,58 @@ function privateReviews(family){
     }
     form.append(box);
    }
-   const dirLabel=N('label','Directions');dirs=N('textarea');dirs.rows=6;dirs.value=fields.instructions;dirLabel.append(dirs);
-   if(!String(fields.instructions||'').trim())dirLabel.append(N('p','Leave blank if the directions are not on the card.'));
+   const stepLines=(fields.instructions||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+   dirs=null;
    stepList=N('div');stepList.className='confirm-steps';
-   form.append(N('h3','Ingredients'),ingList,dirLabel,stepList);
+   form.append(N('h3','Ingredients'),ingList);
+   if(stepLines.length){
+    const dirHeading=N('h3','Directions');
+    form.append(dirHeading,stepList);
+    for(const [i,line] of stepLines.entries()){
+     const row=N('div');row.className='confirm-step';
+     row.dataset.index=String(i);
+     const label=N('label','Step '+(i+1));
+     const input=N('input');input.value=line;input.autocomplete='off';
+     if(readOnly)input.readOnly=true;
+     label.append(input);
+     row.append(label);
+     const item={row,input,text:line,index:i};
+     if(!readOnly)row.append(makeRemoveButton('step',i+1,()=>removeScannedStep(row)));
+     scannedSteps.push(item);
+     input.oninput=()=>{item.text=input.value;fields.instructions=collectDirections();};
+     stepList.append(row);
+    }
+   }else{
+    const dirLabel=N('label','Directions');dirs=N('textarea');dirs.rows=6;dirs.value=fields.instructions;dirLabel.append(dirs);
+    dirLabel.append(N('p','Leave blank if the directions are not on the card.'));
+    form.append(dirLabel,stepList);
+   }
    if(!readOnly){
     const addStepWrap=N('div');addStepWrap.className='confirm-add';
     const addStep=N('button','+ Add step');addStep.type='button';
+    addStep.id='confirm-add-step';
+    addStepBtn=addStep;
     addStep.onclick=()=>{
      const row=N('div');row.className='confirm-new-step';
      const label=N('label','New step');
      const input=N('input');input.autocomplete='off';
      label.append(input);
      const err=N('p');err.className='confirm-field-error';err.hidden=true;
-     row.append(label,err);
+     const item={row,input,err};
+     const remove=makeRemoveButton('step',(scannedSteps.length+addedSteps.length)+1,()=>removeAddedStep(item));
+     row.append(label,remove,err);
      input.oninput=()=>{err.hidden=true;};
-     addedSteps.push({row,input,err});
+     addedSteps.push(item);
      stepList.append(row);
+     refreshRemoveLabels();
      input.focus({preventScroll:true});
     };
     addStepWrap.append(addStep);
     form.append(addStepWrap);
    }
    if(readOnly){
-    titleInput.readOnly=true;yieldInput.readOnly=true;dirs.readOnly=true;
+    titleInput.readOnly=true;yieldInput.readOnly=true;
+    if(dirs)dirs.readOnly=true;
     if(ingArea)ingArea.readOnly=true;
    }
    const more=N('details');more.className='confirm-more';
@@ -1248,37 +1535,28 @@ function privateReviews(family){
    if(canDelete(capture,record))form.append(deleteButton(capture.id));
    form.onsubmit=async e=>{
     e.preventDefault();
+    await persistChain;
     fields.title=titleInput.value.trim();
     fields.yield=yieldInput.value.trim();
-    fields.instructions=dirs.value.trim();
+    fields.instructions=dirs?dirs.value.trim():collectDirections();
     if(ingArea)fields.ingredients=ingArea.value;
-    const blankIngredient=addedIngredients.find(item=>!item.input.value.trim());
-    const blankStep=addedSteps.find(item=>!item.input.value.trim());
-    if(blankIngredient){
-     blankIngredient.err.hidden=false;
-     blankIngredient.err.textContent='Enter the ingredient, or leave this box unused.';
-     announce('Enter the new ingredient before saving.');
-     blankIngredient.input.focus({preventScroll:true});
-     return;
-    }
-    if(blankStep){
-     blankStep.err.hidden=false;
-     blankStep.err.textContent='Enter the step, or leave this box unused.';
-     announce('Enter the new step before saving.');
-     blankStep.input.focus({preventScroll:true});
-     return;
-    }
+    dropBlankAdded();
+    refreshRemoveLabels();
     syncAddedLines();
     fieldErrors.title=fields.title?'':'Recipe title cannot be empty.';
     const pendingLines=(fields.ingredients||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-    fieldErrors.ingredients=pendingLines.length?'':'Add ingredients, one per line.';
-    if(fieldErrors.title||fieldErrors.ingredients){
-     announce(fieldErrors.title||fieldErrors.ingredients);
+    fieldErrors.ingredients=pendingLines.length?'':'Add at least one ingredient before saving.';
+    if(fieldErrors.title){
+     announce(fieldErrors.title);
      await draw();
-     (fieldErrors.title?confirmRoot.querySelector('#confirm-title'):confirmRoot.querySelector('#confirm-ingredients'))?.focus();
+     confirmRoot.querySelector('#confirm-title')?.focus();
      return;
     }
-    const remain=flagged.filter(({i})=>!confirmed.has(i));
+    if(fieldErrors.ingredients){
+     showIngredientGuard();
+     return;
+    }
+    const remain=openFlaggedLines();
     const finish=async()=>{
      try{
       let current=record;
@@ -1318,11 +1596,11 @@ function privateReviews(family){
       for(let i=0;i<lines.length;i++){
        const field='ingredient.'+i;
        await correct(field,lines[i]);
-       const flaggedLine=!!(ingredients[i]&&ingredients[i].uncertain);
+       const flaggedLine=!!lineFlag(i,lines[i]);
        if(flaggedLine&&!confirmed.has(i))continue;
        const latest=question(field);
        if(!latest||latest.outcome==='yes')continue;
-       const body={field,outcome:'yes',line:shopLine(lines[i],ingredients[i])};
+       const body={field,outcome:'yes',line:shopLine(lines[i],matchFlag(i,lines[i])||ingredients[i])};
        const pageId=latest.pageId||((current.pages||[]).length>1?current.pages[0]?.id:null);
        if(pageId)body.pageId=pageId;
        await post(body);

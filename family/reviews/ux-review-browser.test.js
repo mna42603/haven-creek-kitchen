@@ -89,7 +89,7 @@ test('review labels, snappy checks, add line items, and tap targets',{skip},asyn
         overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth
       }))
       assert.ok(metrics.overflow<=1,'overflow at '+width+'x'+height+' '+(zoom?'200%':'100%'))
-      for(const name of ['Looks right','Edit','+ Add ingredient','+ Add step']){
+      for(const name of ['Looks right','Edit','+ Add ingredient','+ Add step','Remove ingredient 1','Remove step 1']){
         const box=await page.locator('#review-confirm').getByRole('button',{name,exact:true}).first().evaluate(node=>{
           const rect=node.getBoundingClientRect()
           return {height:rect.height}
@@ -133,13 +133,9 @@ test('review labels, snappy checks, add line items, and tap targets',{skip},asyn
 
   await confirm.getByRole('button',{name:'+ Add ingredient'}).click()
   assert.equal(await confirm.getByLabel('New ingredient').evaluate(node=>node===document.activeElement),true)
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await page.locator('#private-status').getByText('Enter the new ingredient before saving.').waitFor()
   await confirm.getByLabel('New ingredient').fill('1 tsp cinnamon')
   await confirm.getByRole('button',{name:'+ Add step'}).click()
   assert.equal(await confirm.getByLabel('New step').evaluate(node=>node===document.activeElement),true)
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await page.locator('#private-status').getByText('Enter the new step before saving.').waitFor()
   await confirm.getByLabel('New step').fill('Serve warm.')
   await confirm.getByRole('button',{name:'Save to cookbook'}).click()
   await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()

@@ -185,3 +185,32 @@ test('adding a missed ingredient line regenerates questions and keeps publish bl
   assert.ok(!next.approved && next.openEssential>=1)
   assert.throws(()=>post(next,'approve'),{status:409})
 })
+test('removing a flagged ingredient drops that question and empty ingredients stay unpublished',t=>{
+  const {db,start,post}=fixture(t)
+  db.prepare("UPDATE captures SET fields=?, text='' WHERE id='card'").run(JSON.stringify({title:'',yield:'',ingredients:'',instructions:''}))
+  db.prepare("UPDATE capture_jobs SET result=? WHERE capture='card'").run(JSON.stringify({
+    evidence:[{pageId:'p',box:[.2,.1,.3,.4],raw:'1/2 cup oats',engine:'four-pass/1',alternatives:[],uncertain:true,reason:'quantity_uncertain',review_reasons:['Check the fraction']}],
+    recipe:{title:'Oat bowl',yield:'1 bowl',ingredients:[
+      {raw:'1/2 cup oats',quantity:'1/2',unit:'cup',item:'oats',uncertain:true,review_reasons:['Check the fraction']},
+      {raw:'1 pinch salt',quantity:'1',unit:'count',item:'salt',uncertain:false}
+    ],steps:['Stir.','Serve.'],uncertain_spans:[],abstained:false}
+  }))
+  let r=start()
+  const flagged=r.questions.find(q=>q.field==='ingredient.0')
+  assert.equal(flagged.uncertain,true)
+  assert.ok(r.openEssential>0)
+  r=post(r,'decisions',{field:'ingredients',outcome:'correct',value:'1 pinch salt'})
+  assert.equal(r.fields.ingredients,'1 pinch salt')
+  assert.equal(r.questions.filter(q=>q.kind==='ingredient').length,1)
+  assert.equal(r.questions.find(q=>q.kind==='ingredient').value,'1 pinch salt')
+  assert.equal(r.questions.some(q=>q.kind==='ingredient'&&q.value==='1/2 cup oats'),false)
+  assert.equal(r.questions.find(q=>q.field==='ingredient.0').uncertain,undefined)
+  r=post(r,'decisions',{field:'instructions',outcome:'correct',value:'Serve.'})
+  assert.equal(r.fields.instructions,'Serve.')
+  const empty=post(r,'decisions',{field:'ingredients',outcome:'correct',value:''})
+  assert.equal(empty.fields.ingredients,'')
+  assert.equal(empty.questions.find(q=>q.field==='ingredients').value,'')
+  assert.ok(empty.openEssential>0)
+  assert.throws(()=>post(empty,'decisions',{field:'ingredients',outcome:'yes'}),{status:400})
+  assert.throws(()=>post(empty,'approve'),{status:409})
+})
