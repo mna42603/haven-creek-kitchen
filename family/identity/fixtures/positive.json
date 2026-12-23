@@ -1,0 +1,44 @@
+{
+  "contractVersion": 1,
+  "protocolVersion": 1,
+  "audience": "haven-creek-kitchen",
+  "app": "haven-creek-kitchen",
+  "roles": ["owner", "parent", "member", "restricted", "display"],
+  "cases": [
+    {
+      "id": "personal-owner",
+      "grant": {
+        "v": 1,
+        "iss": "homestead-os",
+        "aud": "haven-creek-kitchen",
+        "jti": "grant-owner-a",
+        "typ": "personal",
+        "householdId": "cedar",
+        "memberId": "owner-a",
+        "role": "owner",
+        "deviceId": "phone-a",
+        "sessionId": "hs-session-a",
+        "entitlements": ["kitchen.plan.read", "kitchen.plan.write", "kitchen.recipes.read", "kitchen.recipes.write", "kitchen.members.manage"],
+        "revision": 1
+      }
+    },
+    {
+      "id": "display-panel",
+      "grant": {
+        "v": 1,
+        "iss": "homestead-os",
+        "aud": "haven-creek-kitchen",
+        "jti": "grant-display-a",
+        "typ": "display",
+        "householdId": "cedar",
+        "memberId": null,
+        "role": "display",
+        "deviceId": "panel-a",
+        "sessionId": "hs-display-a",
+        "displayId": "wall-a",
+        "entitlements": ["kitchen.display.read"],
+        "revision": 1
+      }
+    }
+  ]
+}

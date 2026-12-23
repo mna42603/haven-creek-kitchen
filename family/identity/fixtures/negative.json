@@ -1,0 +1,11 @@
+{
+  "contractVersion": 1,
+  "cases": [
+    { "id": "wrong-audience", "error": "wrong-audience", "patch": { "aud": "haven-view" } },
+    { "id": "wrong-issuer", "error": "wrong-issuer", "patch": { "iss": "other-issuer" } },
+    { "id": "unsupported-version", "error": "unsupported-version", "patch": { "v": 2 } },
+    { "id": "expired", "error": "expired", "patch": { "expOffset": -1 } },
+    { "id": "email-not-identity", "error": "email-not-identity", "patch": { "email": "ada@example.invalid" } },
+    { "id": "display-role-on-personal", "error": "malformed", "patch": { "typ": "personal", "role": "display" } }
+  ]
+}

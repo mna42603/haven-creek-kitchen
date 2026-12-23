@@ -8,6 +8,8 @@ import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,pin
 import {resolveSuite} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
 import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
+import {resolveIdentity} from './identity/contract.js'
+import {identityService} from './identity/service.js'
 
 // Independently shipped pilot modules. A missing module leaves its routes off.
 const reviewModule=new URL('./reviews/index.js',import.meta.url)
@@ -40,8 +42,9 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,identity}) {
   const suiteMode=resolveSuite(suite)
+  const identityMode=resolveIdentity(identity)
   const secure = origin.startsWith('https://')
   if(new URL(origin).origin!==origin || (!secure && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) throw Error('Use a dedicated HTTPS origin')
   // workerOrigin (desktop pilot only): the browser uses the HTTPS origin above through a
@@ -128,7 +131,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       .run(now(),actor,action,targetUser||null,targetHousehold||null,sessionRef(key))
   }
   function blankSession(user,guard,until){
-    return {user,guard,until,impersonatingUserId:null,impersonatingHouseholdId:null}
+    return {user,guard,until,impersonatingUserId:null,impersonatingHouseholdId:null,verifiedAt:now(),identity:null}
   }
   function storeImpersonation(key,s){
     if(s.impersonatingUserId){
@@ -173,12 +176,14 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   }
   const saved=(key,s)=>{
     if(s.impersonatingUserId)storeImpersonation(key,s)
+    if(identityApi)identityApi.persistMeta(key,s)
     if(persist)sql(`INSERT OR REPLACE INTO pilot_sessions(key,user,guard,until,version,impersonating_user_id,impersonating_household_id)
       VALUES(?,?,?,?,?,?,?)`).run(key,s.user.id,s.guard,s.until,persistSessions,s.impersonatingUserId||null,s.impersonatingHouseholdId||null)
   }
   const dropped=key=>{
     if(sql('SELECT 1 FROM sessions WHERE key=?').get(key))sql('DELETE FROM sessions WHERE key=?').run(key)
     if(persist)sql('DELETE FROM pilot_sessions WHERE key=?').run(key)
+    if(identityApi)identityApi.dropMeta(key)
   }
   function bindSession(session,key){
     const real=liveMember(session.user.id)
@@ -189,6 +194,17 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       return null
     }
     session.user=real
+    if(identityApi){
+      identityApi.loadMeta(key,session)
+      const access=identityApi.currentAccess(session)
+      if(!access.ok){
+        clearImpersonation(session,key)
+        sessions.delete(key)
+        dropped(key)
+        return null
+      }
+      if(session.identity)identityApi.persistMeta(key,session)
+    }
     if(session.impersonatingUserId){
       const target=liveMember(session.impersonatingUserId)
       if(!real.admin || !target || target.home!==session.impersonatingHouseholdId)clearImpersonation(session,key)
@@ -217,7 +233,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   function whoami(session,bound){
     return {id:bound.effective.id,name:bound.effective.name,household:bound.space.name,space:bound.space.id,
       owner:!!bound.effective.owner,admin:!!bound.effective.admin,impersonating:impersonationMeta(session,bound.real),
-      canImpersonate:!!bound.real.admin&&!session.impersonatingUserId}
+      canImpersonate:!!bound.real.admin&&!session.impersonatingUserId,
+      ...(identityApi?identityApi.boot(session,bound):{})}
   }
   // Build label for the pilot footer: short SHA plus PR number or branch. No paths or hosts.
   if(build!==undefined&&!(build&&/^[0-9a-f]{7,12}$/.test(build.sha)&&(build.pr===undefined||Number.isSafeInteger(build.pr)&&build.pr>0)&&
@@ -269,6 +286,19 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
   const publications=reviews && publicationFactory && publicationFactory(db,now,reviews,{member:liveMember})
+  const identityApi=identityService(db,now,identityMode,{
+    liveMember,refresh,audit,
+    dropMatchingSessions(match){
+      for(const [key,session] of sessions){
+        identityApi.loadMeta(key,session)
+        if(session.identity&&match(session.identity)){
+          clearImpersonation(session,key)
+          sessions.delete(key)
+          dropped(key)
+        }
+      }
+    }
+  })
   function manage(path,user,space,b,reply){
     const create=path==='/households'
     if(create?!user.admin:!user.owner)return reply(403)
@@ -358,7 +388,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     // the worker routes refuse them. Production start.js sets neither option.
     if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?rejectWorker(403):reply(403)
     const jsonType=typeof req.headers['content-type']==='string' && /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'])
-    if(post && !worker && (req.headers.origin!==origin || !jsonType))return reply(403)
+    const identityServer=identityApi && (path==='/api/identity/directory'||path==='/api/identity/revoke')
+    if(post && !worker && !identityServer && (req.headers.origin!==origin || !jsonType))return reply(403)
+    if(post && identityServer && !jsonType)return reply(403)
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH','DELETE'].includes(req.method))) return reply(405)
@@ -400,6 +432,10 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(sessions.get(key)!==session || session.until<=now())return reply(401)
       const bound=bindSession(session,key)
       if(!bound)return reply(401)
+      if(identityApi){
+        const denied=identityApi.authorize(session,path,req.method)
+        if(denied)return reply(denied.status,denied.body)
+      }
       const id=bound.effective.id
       try{
         const service=revision ? (publications && /\/(publish|unpublish|delete)$/.test(path) ? publications : reviews) : captures
@@ -413,6 +449,27 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       for await(const part of req){data+=part;if(data.length>2000000)return reply(413)}
       try{b=JSON.parse(data)}catch{return reply(400)}
       if(!b || typeof b!=='object')return reply(400)
+    }
+    if(identityApi && identityApi.publicPath(path)){
+      if(url.searchParams.has('grant')||url.searchParams.has('token')||url.searchParams.has('redirect'))return reply(400,{error:'redirect-rejected'})
+      if(path!=='/api/identity/contract' && !post)return reply(405)
+      if(path==='/api/identity/contract')return identityApi.handlePublic(path,{},url,reply)
+      return identityApi.handlePublic(path,b,url,reply,(person,meta,next,effective)=>{
+        const raw=token()
+        const fresh=blankSession(person,token(),now()+12*60*minute)
+        fresh.identity=meta
+        fresh.verifiedAt=meta.verifiedAt||now()
+        if(effective&&effective.id!==person.id){
+          fresh.impersonatingUserId=effective.id
+          fresh.impersonatingHouseholdId=effective.home
+        }
+        const key=hash(raw)
+        sessions.set(key,fresh)
+        saved(key,fresh)
+        if(fresh.impersonatingUserId)audit('impersonation.start',person.id,effective.id,effective.home,key)
+        res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
+        return reply(200,{ok:true,next,mode:meta.mode,role:meta.role})
+      })
     }
     if(post && ['/pin','/verify'].includes(path)){
       const email=typeof b.email==='string'?b.email.trim().toLowerCase().slice(0,256):''
@@ -502,6 +559,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       pins.delete(email)
       const raw=token()
       const fresh=blankSession(person,token(),now()+12*60*minute)
+      if(identityApi)identityApi.markStandalone(fresh)
       sessions.set(hash(raw),fresh)
       saved(hash(raw),fresh)
       res.setHeader('Set-Cookie',cookie+'='+raw+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(secure?'; Secure':''))
@@ -519,7 +577,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       pinReadyCache={until:stamp+pinReadyCacheMs,sms:smsReady}
       return reply(200,{sms:smsReady})
     }
-    if(!post && (path==='/family/login.js'||path==='/family/webmail.js'||path==='/assets/haven-creek-logo.png'))return reply(200,read(path.slice(1)),types[extname(path)])
+    if(!post && (path==='/family/login.js'||path==='/family/webmail.js'||path==='/family/identity/client.js'||path==='/assets/haven-creek-logo.png'))return reply(200,read(path.slice(1)),types[extname(path)])
     const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
     const session=sessions.get(key)
     if(!session){
@@ -528,12 +586,27 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     }
     const bound=bindSession(session,key)
     if(!bound)return reply(401)
+    if(identityApi){
+      const denied=identityApi.authorize(session,path,req.method)
+      if(denied)return reply(denied.status,denied.body)
+    }
     const {real,effective:user,space}=bound
     const {guard}=session
     if(path==='/api/suite/status' && req.method!=='GET')return reply(405)
     if(post){
       if(path!=='/logout' && b.guard!==guard)return reply(401)
       if(path==='/logout' && b.guard!==guard && req.headers['x-kitchen-guard']!==guard)return reply(401)
+      if(identityApi){
+        const stale=identityApi.requireFresh(session,path)
+        if(stale)return reply(stale.status,stale.body)
+      }
+      if(path.startsWith('/api/identity/')){
+        const handled=identityApi.handleAuthed(path,b,session,bound,reply,key)
+        if(handled!==undefined){
+          saved(key,session)
+          return handled
+        }
+      }
       if(['/members','/members/add','/members/remove'].includes(path))return manage(path,user,space,b,reply)
       if(path==='/households'){
         if(!real.admin)return reply(403)
@@ -595,6 +668,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       return reply(404)
     }
     if(path==='/me')return reply(200,whoami(session,bound))
+    if(path==='/api/identity/session')return identityApi?identityApi.handleAuthed(path,{},session,bound,reply,key):reply(404)
     if(path==='/admin/users'){
       if(!real.admin)return reply(403)
       return reply(200,{users:impersonatable(real)})
@@ -625,9 +699,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       return reply(200,readFileSync(new URL('.'+path.slice('/family'.length),import.meta.url)),types[extname(path)])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,cloudVision:cloudOn,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
+      const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,cloudVision:cloudOn,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(identityApi?identityApi.boot(session,bound):{}),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'||path==='/plan'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
-      const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/client.js"></script>'
+      const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/identity/client.js"></script><script src="/family/client.js"></script>'
       const captureScript=captures && ['/scan.html','/','/index.html','/plan','/review.html'].includes(path)?'<script src="/family/captures/client.js"></script>':''
       const page=html.replace('<head>',()=>'<head>'+script+captureScript)
       return reply(200,Buffer.from(applySuiteShell(page,path,suiteMode)),types['.html'])
