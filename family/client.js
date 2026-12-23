@@ -43,7 +43,11 @@ window.FamilyKitchen=(()=>{
     pending=null
     running=null
     document.documentElement.replaceChildren()
-    try{await clearWorkingCopy()}catch{
+    try{
+      await clearWorkingCopy()
+      if(window.KitchenIdentity&&typeof window.KitchenIdentity.clearPrivateClientState==='function')
+        await window.KitchenIdentity.clearPrivateClientState(user.id)
+    }catch{
       alert('Signed out. Could not erase the local draft. Clear site data before sharing this device.')
     }
     location.replace('/')

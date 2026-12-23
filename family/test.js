@@ -8,6 +8,7 @@ import './pin-account.test.js'
 import './captures/progress.test.js'
 import './captures/cloud-vision.test.js'
 import './suite/suite.test.js'
+import './identity/identity.test.js'
 
 async function fixture(t,database=':memory:',captureDirectory,workerToken,extra={}){
   let time=0

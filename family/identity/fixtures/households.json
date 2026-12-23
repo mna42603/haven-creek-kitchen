@@ -1,0 +1,33 @@
+{
+  "contractVersion": 1,
+  "households": [
+    {
+      "householdId": "cedar",
+      "name": "Cedar House",
+      "revision": 1,
+      "kitchenEnabled": true,
+      "locked": false,
+      "displayApproved": true,
+      "members": [
+        { "memberId": "owner-a", "role": "owner", "active": true, "entitled": true, "kitchenMemberId": "ada" },
+        { "memberId": "parent-a", "role": "parent", "active": true, "entitled": true, "kitchenMemberId": "bea" },
+        { "memberId": "member-a", "role": "member", "active": true, "entitled": true, "kitchenMemberId": "cam" },
+        { "memberId": "restricted-a", "role": "restricted", "active": true, "entitled": true, "kitchenMemberId": "dee" },
+        { "memberId": "overlap-a", "role": "member", "active": true, "entitled": true, "kitchenMemberId": "overlap-cedar" }
+      ]
+    },
+    {
+      "householdId": "maple",
+      "name": "Maple House",
+      "revision": 1,
+      "kitchenEnabled": true,
+      "locked": false,
+      "displayApproved": false,
+      "members": [
+        { "memberId": "owner-b", "role": "owner", "active": true, "entitled": true, "kitchenMemberId": "eve" },
+        { "memberId": "member-b", "role": "member", "active": true, "entitled": true, "kitchenMemberId": "fay" },
+        { "memberId": "overlap-a", "role": "parent", "active": true, "entitled": true, "kitchenMemberId": "overlap-maple" }
+      ]
+    }
+  ]
+}

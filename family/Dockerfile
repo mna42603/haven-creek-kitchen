@@ -12,6 +12,7 @@ COPY family/server.js family/start.js family/healthcheck.js family/backup.js fam
 COPY family/captures/ ./captures/
 COPY family/reviews/ ./reviews/
 COPY family/suite/ ./suite/
+COPY family/identity/ ./identity/
 
 WORKDIR /app
 COPY *.html *.css *.js recipes-preview.json review-data.json ./
