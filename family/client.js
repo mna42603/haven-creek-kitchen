@@ -444,8 +444,8 @@ window.FamilyKitchen=(()=>{
     bar.append(el('strong',user.household),el('span',user.name))
     if(plan)bar.append(status)
     bar.append(logout)
-    document.body.prepend(bar)
     if(plan){
+      plan.prepend(bar)
       const menu=document.querySelector('.nav-more-panel')
       const account=el('button',user.name+' · Sign out')
       account.type='button'
@@ -457,6 +457,7 @@ window.FamilyKitchen=(()=>{
       const home=document.getElementById('home-week')
       if(home)home.before(el('small',user.household+' · '))
     }else{
+      document.body.prepend(bar)
       accountSettings(bar,null)
       viewAsPicker(bar,null)
     }
