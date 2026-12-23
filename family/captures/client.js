@@ -21,7 +21,8 @@ window.FamilyKitchen.captureAPI=(()=>{
       const message={
         401:'Sign in again to resume.',403:'Check your sign-in before retrying.',
         404:'This draft is unavailable.',409:'Another save came first. Your changes are still here. Unpublish a cookbook recipe before deleting its draft.',
-        413:'The file count or size limit was exceeded.',415:'Check the original file format.'
+        413:'The file count or size limit was exceeded.',415:'Check the original file format.',
+        429:'The cloud re-read limit is reached. Local reading is unchanged.'
       }[response.status]
       throw Object.assign(Error(message||'Could not save. Check the connection.'),{status:response.status})
     }

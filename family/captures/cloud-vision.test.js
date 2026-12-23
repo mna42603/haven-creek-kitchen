@@ -135,6 +135,12 @@ test('review UI source shows the privacy notice before send and keeps markup as 
   assert.match(review,/Read locally/)
   assert.match(review,/Cloud fallback/)
   assert.match(review,/Cloud AI re-read is off/)
+  assert.match(review,/Cloud fallback reason:/)
+  assert.match(review,/cloud-reread-status/)
+  assert.match(review,/Sending…/)
+  assert.match(review,/daily or monthly cloud limit is reached/)
+  assert.match(review,/Cloud re-read is unavailable/)
+  assert.match(review,/Check your connection and try again/)
   assert.doesNotMatch(review,/\son(click|load|error)=["']/)
 })
 
