@@ -6,10 +6,18 @@
 .scan-hero h1 { margin:.2rem 0 .35rem; font-size:2rem }
 .scan-hero p { margin:0 0 .8rem; font-size:1.08rem }
 .scan-tip { margin:.55rem 0; color:#3f3428 }
-.capture-hero-actions { margin:.8rem 0 }
+.capture-hero-actions {
+ margin:.8rem 0; display:flex; flex-direction:column; gap:.6rem
+}
 .capture-hero-button {
  display:flex; align-items:center; justify-content:center;
- min-height:3.4rem; width:100%; font-size:1.15rem; text-align:center
+ min-height:3.4rem; width:100%; max-width:100%; font-size:1.15rem; text-align:center;
+ box-sizing:border-box; white-space:normal; overflow-wrap:anywhere
+}
+#more-pages { display:flex; flex-wrap:wrap; gap:.6rem }
+#more-pages .button {
+ flex:1 1 10rem; min-height:2.75rem; max-width:100%;
+ text-align:center; white-space:normal; overflow-wrap:anywhere
 }
 .process-actions { margin:1rem 0 }
 .process-actions .primary { width:100%; min-height:3.1rem; font-size:1.1rem }

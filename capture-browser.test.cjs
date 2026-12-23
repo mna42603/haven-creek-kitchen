@@ -210,6 +210,25 @@ test('scanner in Chromium with synthetic originals',{skip:chromium?false:'Supply
   await p.locator('#sync-status').filter({hasText:/Saved on server/}).waitFor();
   assert.deepEqual(await p.evaluate(()=>Object.values(window.mockDrafts).map(d=>d.version)),[2]);
  });
+ await t.test('rear camera and gallery inputs stay split for phone capture',async t=>{
+  const p=await open(t,390,844,true);
+  assert.equal(await p.locator('#camera').getAttribute('capture'),'environment');
+  assert.equal(await p.locator('#camera').getAttribute('multiple'),null);
+  assert.equal(await p.locator('#gallery').getAttribute('multiple'),'');
+  assert.equal(await p.locator('#gallery').getAttribute('capture'),null);
+  assert.match(await p.locator('label:has(#camera)').innerText(),/^Take photo$/);
+  assert.match(await p.locator('label:has(#gallery)').innerText(),/^Choose from photos$/);
+  await p.setInputFiles('#camera',await card(p,'Front'));
+  await items(p).first().waitFor();
+  await p.setInputFiles('#camera',await card(p,'Front again'));
+  await items(p).nth(1).waitFor();
+  assert.equal(await p.locator('#another').getAttribute('capture'),'environment');
+  assert.equal(await p.locator('#another').getAttribute('multiple'),null);
+  assert.equal(await p.locator('#another-gallery').getAttribute('multiple'),'');
+  await p.setInputFiles('#another-gallery',await card(p,'Back'));
+  await items(p).nth(2).waitFor();
+  await fits(p);
+ });
  await t.test('touch card survives offline upload and retries privately',async t=>{
   const p=await open(t,1280,800,true,true);
   await p.setInputFiles('#camera',await card(p,'Oats'));

@@ -27,4 +27,27 @@ assert.ok(read('kitchen-display.css').includes('background-color: #16382e'));
 assert.ok(read('farm-masthead.css').includes('overflow-wrap:normal'));
 assert.ok(read('review.html').includes('aria-controls="editor"'));
 assert.ok(read('kitchen-display.js').includes("event.key!=='Escape'"));
+const scan=read('scan.html'),scanner=read('scanner.js'),captureCss=read('capture.css');
+function inputTag(html,id){
+ const tag=html.match(new RegExp('<input[^>]*id="'+id+'"[^>]*>'));
+ assert.ok(tag,id+' input');
+ return tag[0];
+}
+for(const id of ['camera','another']){
+ const tag=inputTag(scan,id);
+ assert.ok(tag.includes('capture="environment"'),id+' opens the rear camera');
+ assert.ok(!/\smultiple(?:\s|=|>)/.test(tag),id+' must not use multiple');
+ assert.ok(tag.includes('accept="image/*"'),id+' accept');
+}
+for(const id of ['gallery','another-gallery']){
+ const tag=inputTag(scan,id);
+ assert.ok(/\smultiple(?:\s|=|>)/.test(tag),id+' allows multi-select');
+ assert.ok(!tag.includes('capture='),id+' stays a photo picker');
+ assert.ok(tag.includes('accept="image/jpeg,image/png,image/webp,image/*"'),id+' accept');
+}
+assert.ok(scan.includes('Take photo')&&scan.includes('Choose from photos')&&scan.includes('Snap another page')&&scan.includes('Add from photos'));
+assert.ok(scan.includes('scanner.js?v=14')&&scan.includes('capture.css?v=6'));
+assert.ok(scanner.includes("['camera','gallery','documents','another','another-gallery']"));
+assert.ok(scanner.includes("target.value=''")||scanner.includes('target.value=""'));
+assert.ok(!/html\s*\{[^}]*font-size/.test(captureCss));
 console.log('Responsive tokens, page wiring, touch and accessibility declarations passed.');

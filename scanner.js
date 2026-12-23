@@ -960,7 +960,7 @@ function lock(){
  return ()=>{busy=false;controls.forEach(el=>el.disabled=false);};
 }
 async function addFiles(input,retake=-1){
- if(busy)return;
+ if(busy){if(input)input.value='';return;}
  const unlock=lock(),messages=[],before=pages;
  let next=pages.slice();
  try{
@@ -995,7 +995,16 @@ async function addFiles(input,retake=-1){
 function appendText(text){
  if($('raw'))$('raw').value=[$('raw').value,text].filter(Boolean).join('\n\n');
 }
-for(const id of ['camera','gallery','documents','another'])if($(id))$(id).onchange=e=>addFiles(e.target);
+function bindPhotoInput(id){
+ const input=$(id);
+ if(!input)return;
+ input.onchange=async e=>{
+  const target=e.target;
+  try{await addFiles(target);}
+  finally{target.value='';}
+ };
+}
+for(const id of ['camera','gallery','documents','another','another-gallery'])bindPhotoInput(id);
 async function initCapture(){
  if(family?.captures){
   if($('privacy'))$('privacy').textContent='Process recipe saves privately and starts the reader. Signing out clears unsaved drafts on this device.';
