@@ -219,6 +219,7 @@ window.FamilyKitchen=(()=>{
     const title=el('h2','Sign-in settings')
     title.id='account-settings-title'
     message.setAttribute('role','status')
+    message.tabIndex=-1
     close.type='button'
     close.onclick=()=>dialog.close()
     const phoneLabel=el('label','Phone number')
@@ -228,7 +229,7 @@ window.FamilyKitchen=(()=>{
     phone.autocomplete='tel'
     phone.inputMode='tel'
     phone.maxLength=32
-    phone.setAttribute('aria-describedby','phone-help')
+    phone.setAttribute('aria-describedby','phone-help sms-consent')
     const phoneHelp=el('p','Optional unless you choose Text (SMS) or Both. US numbers can use a common format such as (555) 555-0101.')
     phoneHelp.id='phone-help'
     phoneHelp.className='account-help'
@@ -244,6 +245,7 @@ window.FamilyKitchen=(()=>{
       input.type='radio'
       input.name='pinChannel'
       input.value=value
+      input.setAttribute('aria-describedby','sms-consent')
       wrap.append(input,document.createTextNode(' '+label))
       fieldset.append(wrap)
       radios.push(input)
@@ -254,17 +256,27 @@ window.FamilyKitchen=(()=>{
     consent.id='sms-consent'
     const save=el('button','Save sign-in settings')
     save.type='submit'
-    form.append(phoneLabel,phoneHelp,fieldset,consent,save)
-    dialog.append(close,title,message,form)
+    form.noValidate=true
+    form.append(phoneLabel,phoneHelp,fieldset,consent,message,save)
+    dialog.append(close,title,form)
     document.body.append(dialog)
     function selectedChannel(){
       return radios.find(input=>input.checked)?.value||'email'
+    }
+    function showMessage(text,invalid){
+      message.textContent=text
+      phone.setAttribute('aria-invalid',invalid?'true':'false')
+      const box=message.getBoundingClientRect()
+      const view=dialog.getBoundingClientRect()
+      if(box.top<view.top||box.bottom>view.bottom)dialog.scrollTop+=box.top-view.top-12
     }
     function syncConsent(){
       const sms=selectedChannel()==='sms'||selectedChannel()==='both'
       consent.hidden=!sms
       phone.required=sms
       phone.setAttribute('aria-required',sms?'true':'false')
+      phone.setAttribute('aria-describedby',sms?'phone-help sms-consent':'phone-help')
+      for(const input of radios)input.setAttribute('aria-describedby',sms?'sms-consent':'')
     }
     for(const input of radios)input.onchange=syncConsent
     async function load(){
@@ -282,21 +294,25 @@ window.FamilyKitchen=(()=>{
       const channel=selectedChannel()
       const raw=phone.value.trim()
       if(raw&&!parsePhoneInput(raw)){
-        message.textContent='Enter a valid phone number, including the country code if it is outside the US.'
-        phone.focus()
+        phone.focus({preventScroll:true})
+        showMessage('Enter a valid phone number, including the country code if it is outside the US.',true)
         return
       }
       if((channel==='sms'||channel==='both')&&!parsePhoneInput(raw)){
-        message.textContent='Add a valid phone number before choosing Text (SMS) or Both.'
-        phone.focus()
+        phone.focus({preventScroll:true})
+        showMessage('Add a valid phone number before choosing Text (SMS) or Both.',true)
         return
       }
       save.disabled=true
       try{
         const saved=await post('/account',{phone:raw,pinChannel:channel})
         phone.value=saved.phone||''
-        message.textContent=channel==='email'?'Saved. Sign-in PINs will use email.':'Saved. Sign-in PINs can use the channel you chose. Email remains available if a text cannot be sent.'
-      }catch(err){message.textContent=err.message}
+        message.focus({preventScroll:true})
+        showMessage(channel==='email'?'Saved. Sign-in PINs will use email.':'Saved. Sign-in PINs can use the channel you chose. Email remains available if a text cannot be sent.',false)
+      }catch(err){
+        message.focus({preventScroll:true})
+        showMessage(err.message,true)
+      }
       finally{save.disabled=false}
     }
     for(const target of [bar,menu]){
@@ -304,9 +320,9 @@ window.FamilyKitchen=(()=>{
       const button=el('button','Sign-in settings')
       button.type='button'
       button.onclick=async()=>{
-        message.textContent=''
+        showMessage('',false)
         dialog.showModal()
-        try{await load()}catch(e){message.textContent=e.message}
+        try{await load()}catch(e){showMessage(e.message,false)}
       }
       target.append(button)
     }
