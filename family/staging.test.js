@@ -26,11 +26,11 @@ const groups=[
 ]
 const passphrase='synthetic-backup-passphrase'
 
-async function fixture(t,database=':memory:'){
+async function fixture(t,database=':memory:',extra={}){
   let time=0
   const inbox=new Map()
   const host='https://kitchen.example.invalid'
-  const app=kitchen({origin:host,users,groups,database,now:()=>time,send:(email,code)=>inbox.set(email,code)})
+  const app=kitchen({origin:host,users,groups,database,now:()=>time,send:(email,code)=>inbox.set(email,code),...extra})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
   t.after(()=>{if(app.listening) app.close()})
@@ -56,7 +56,7 @@ async function fixture(t,database=':memory:'){
     const boot=JSON.parse((await call('/',null,cookie)).data.match(/<script id="family-data" type="application\/json">(.+?)<\/script>/)[1])
     return {boot,cookie,post:(path,data={})=>call(path,{guard:boot.guard,...data},cookie),get:path=>call(path,null,cookie)}
   }
-  return {app,call,login,inbox,tick:ms=>{time+=ms}}
+  return {app,call,login,inbox,tick:ms=>{time+=ms},now:()=>time}
 }
 
 function freePort(){
@@ -720,7 +720,7 @@ function writeServiceConfig(dirs,port,mail){
   }),{mode:0o600})
 }
 
-test('healthcheck accepts the sign-in page only while the server is listening',async t=>{
+test('healthcheck accepts /health only while the server is listening',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'kitchen-health-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const dirs=layout(dir)
@@ -937,6 +937,193 @@ test('isolated rebuild restores an encrypted backup into an empty volume',{timeo
   assert.equal(result.counts.credits,0)
   assert.equal(result.counts.files,6)
   assert.equal(result.hashes.files['captures/11111111-1111-4111-8111-111111111111'],createHash('sha256').update('synthetic capture\n1/2 cup oats\n').digest('hex'))
-  assert.equal(result.mode,'clean-checkout')
+  assert.equal(result.mode,'scheduled-clean-checkout')
   console.log('restore-proof '+JSON.stringify(result))
+})
+
+function scheduleArgs(dirs,target,extra=[]){
+  return ['--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--target',target,...extra]
+}
+
+function scheduleEnv(extra={}){
+  const env={...process.env,...extra}
+  if(!Object.prototype.hasOwnProperty.call(extra,'KITCHEN_BACKUP_PASSPHRASE') && !extra.KITCHEN_BACKUP_PASSPHRASE_FILE)
+    env.KITCHEN_BACKUP_PASSPHRASE=passphrase
+  return env
+}
+
+test('scheduled backup writes an encrypted archive, rotates retention, and records a pass',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-schedule-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const target=join(dir,'backups')
+  mkdirSync(target,{mode:0o700})
+  const first=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--retain','2','--service-stopped'])],{cwd:root,env:scheduleEnv(),encoding:'utf8'})
+  assert.equal(first.status,0,first.stderr)
+  assert.equal(first.stdout.includes(passphrase),false)
+  assert.equal(first.stderr.includes(passphrase),false)
+  const one=JSON.parse(first.stdout)
+  assert.equal(one.ok,true)
+  assert.match(one.archive,/^kitchen-\d{8}T\d{9}Z(?:-\d+)?\.hckb$/)
+  const second=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--retain','2','--service-stopped'])],{cwd:root,env:scheduleEnv(),encoding:'utf8'})
+  assert.equal(second.status,0,second.stderr)
+  const third=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--retain','2','--service-stopped'])],{cwd:root,env:scheduleEnv(),encoding:'utf8'})
+  assert.equal(third.status,0,third.stderr)
+  const archives=readdirSync(target).filter(name=>name.endsWith('.hckb')).sort()
+  assert.equal(archives.length,2)
+  const status=JSON.parse(readFileSync(join(target,'backup-status.json'),'utf8'))
+  assert.equal(status.lastStatus,'pass')
+  assert.equal(status.retain,2)
+  assert.equal(status.archiveCount,2)
+  assert.equal(typeof status.lastBackupAt,'string')
+  assert.equal(JSON.stringify(status).includes(passphrase),false)
+  assert.equal(JSON.stringify(status).includes(dir),false)
+  const empty=layout(join(dir,'empty'))
+  const restored=restoreBackup({archive:join(target,archives.at(-1)),dirs:empty,passphrase,uid:process.getuid(),gid:process.getgid()})
+  assert.equal(restored.counts.members,1)
+  assert.equal(restored.hashes.files['originals/h1/s1.txt'],createHash('sha256').update('synthetic card front\n1/2 cup oats\n').digest('hex'))
+})
+
+test('scheduled backup reads the passphrase from a private file and refuses argv secrets',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-passfile-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const target=join(dir,'backups')
+  const secret=join(dir,'backup.pass')
+  writeFileSync(secret,passphrase+'\n',{mode:0o600})
+  chmodSync(secret,0o600)
+  const env=scheduleEnv({KITCHEN_BACKUP_PASSPHRASE:undefined,KITCHEN_BACKUP_PASSPHRASE_FILE:secret})
+  delete env.KITCHEN_BACKUP_PASSPHRASE
+  const ran=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--service-stopped'])],{cwd:root,env,encoding:'utf8'})
+  assert.equal(ran.status,0,ran.stderr)
+  assert.equal((ran.stdout+ran.stderr).includes(passphrase),false)
+  const denied=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--passphrase',passphrase,'--service-stopped'])],{cwd:root,env,encoding:'utf8'})
+  assert.notEqual(denied.status,0)
+  assert.match(denied.stderr,/Unknown flag --passphrase/)
+  assert.equal((denied.stdout+denied.stderr).includes(passphrase),false)
+})
+
+test('scheduled backup lock rejects overlap and a live concurrent run',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-lock-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const target=join(dir,'backups')
+  mkdirSync(target,{mode:0o700})
+  writeFileSync(join(target,'backup.lock'),String(process.pid)+'\n',{mode:0o600})
+  const blocked=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--service-stopped'])],{cwd:root,env:scheduleEnv(),encoding:'utf8'})
+  assert.notEqual(blocked.status,0)
+  assert.match(blocked.stderr,/already running/)
+  assert.equal(readdirSync(target).some(name=>name.endsWith('.hckb')),false)
+  rmSync(join(target,'backup.lock'))
+  const first=spawn(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--service-stopped'])],{cwd:root,env:scheduleEnv(),stdio:['ignore','pipe','pipe']})
+  const second=spawn(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--service-stopped'])],{cwd:root,env:scheduleEnv(),stdio:['ignore','pipe','pipe']})
+  const results=await Promise.all([first,second].map(child=>new Promise(resolve=>{
+    let stdout='',stderr=''
+    child.stdout.on('data',chunk=>stdout+=chunk)
+    child.stderr.on('data',chunk=>stderr+=chunk)
+    child.on('exit',code=>resolve({code,stdout,stderr}))
+  })))
+  const wins=results.filter(row=>row.code===0)
+  const losses=results.filter(row=>row.code!==0)
+  assert.equal(wins.length>=1,true)
+  if(losses.length) assert.match(losses[0].stderr,/already running/)
+  const archives=readdirSync(target).filter(name=>name.endsWith('.hckb'))
+  assert.equal(archives.length,wins.length)
+  for(const name of archives) assert.equal(statSyncSafe(join(target,name))>16,true)
+})
+
+function statSyncSafe(path){
+  return readFileSync(path).length
+}
+
+test('failed scheduled backup records a sanitized fail status and keeps the last success time',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-sched-fail-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const target=join(dir,'backups')
+  const ok=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--service-stopped'])],{cwd:root,env:scheduleEnv(),encoding:'utf8'})
+  assert.equal(ok.status,0,ok.stderr)
+  const before=JSON.parse(readFileSync(join(target,'backup-status.json'),'utf8'))
+  const failed=spawnSync(node,['family/backup-schedule.js','once',...scheduleArgs(source,target,['--service-stopped'])],{cwd:root,env:scheduleEnv({KITCHEN_BACKUP_PASSPHRASE:'short'}),encoding:'utf8'})
+  assert.notEqual(failed.status,0)
+  assert.equal((failed.stdout+failed.stderr).includes('short'),false)
+  const status=JSON.parse(readFileSync(join(target,'backup-status.json'),'utf8'))
+  assert.equal(status.lastStatus,'fail')
+  assert.equal(status.lastSuccessAt,before.lastSuccessAt)
+  assert.equal(typeof status.lastError,'string')
+  assert.equal(status.lastError.includes(dir),false)
+  assert.equal(status.lastError.includes('short'),false)
+})
+
+test('unauthenticated /health stays free of backup internals and admin backup status is gated',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-backup-health-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const statusFile=join(dir,'backup-status.json')
+  const {call,login}=await fixture(t,':memory:',{backupStatusFile:statusFile,backupStaleAfterMs:1000})
+  const health=await call('/health')
+  assert.equal(health.status,200)
+  assert.deepEqual(JSON.parse(health.data),{ok:true})
+  assert.equal(health.data.includes('lastBackup'),false)
+  assert.equal((await call('/admin/backup-status')).status,401)
+  const member=await login('b')
+  assert.equal((await member.get('/admin/backup-status')).status,403)
+  const admin=await login('a')
+  const never=JSON.parse((await admin.get('/admin/backup-status')).data)
+  assert.equal(never.lastStatus,'never')
+  assert.equal(never.stale,true)
+  assert.equal(never.lastBackupAt,null)
+  writeFileSync(statusFile,JSON.stringify({
+    lastStatus:'pass',
+    lastBackupAt:new Date().toISOString(),
+    lastAttemptAt:new Date().toISOString(),
+    lastSuccessAt:new Date().toISOString(),
+    retain:7,
+    archiveCount:1,
+    lastError:null
+  })+'\n',{mode:0o600})
+  const pass=JSON.parse((await admin.get('/admin/backup-status')).data)
+  assert.equal(pass.lastStatus,'pass')
+  assert.equal(pass.stale,false)
+  assert.equal(pass.retain,7)
+  writeFileSync(statusFile,JSON.stringify({
+    lastStatus:'fail',
+    lastSuccessAt:new Date().toISOString(),
+    lastAttemptAt:new Date().toISOString(),
+    retain:7,
+    archiveCount:1,
+    lastError:'Backup failed at '+dir+' passphrase '+passphrase
+  })+'\n',{mode:0o600})
+  const fail=JSON.parse((await admin.get('/admin/backup-status')).data)
+  assert.equal(fail.lastStatus,'fail')
+  assert.equal(fail.lastError.includes(dir),false)
+  assert.equal(fail.lastError.includes(passphrase),false)
+  writeFileSync(statusFile,JSON.stringify({
+    lastStatus:'pass',
+    lastSuccessAt:new Date(Date.now()-5000).toISOString(),
+    lastAttemptAt:new Date(Date.now()-5000).toISOString(),
+    retain:7,
+    archiveCount:1
+  })+'\n',{mode:0o600})
+  const stale=JSON.parse((await admin.get('/admin/backup-status')).data)
+  assert.equal(stale.stale,true)
+  assert.equal(stale.lastStatus,'stale')
+})
+
+test('watch mode writes a scheduled archive and stops on SIGTERM',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-watch-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const source=sampleVolume(join(dir,'source'))
+  const target=join(dir,'backups')
+  const child=spawn(node,['family/backup-schedule.js','watch',...scheduleArgs(source,target,['--retain','2','--interval-ms','1000','--service-stopped'])],{cwd:root,env:scheduleEnv(),stdio:['ignore','pipe','pipe']})
+  t.after(()=>{if(child.exitCode==null) child.kill('SIGKILL')})
+  const started=Date.now()
+  while(Date.now()-started<8000){
+    if(existsSync(target) && readdirSync(target).some(name=>name.endsWith('.hckb'))) break
+    await new Promise(resolve=>setTimeout(resolve,50))
+  }
+  child.kill('SIGTERM')
+  await once(child,'exit')
+  assert.equal(readdirSync(target).some(name=>name.endsWith('.hckb')),true)
+  const status=JSON.parse(readFileSync(join(target,'backup-status.json'),'utf8'))
+  assert.equal(status.lastStatus,'pass')
 })

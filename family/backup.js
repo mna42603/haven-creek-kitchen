@@ -2,7 +2,7 @@ import {createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync} f
 import {spawnSync} from 'node:child_process'
 import {closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {basename, dirname, join, resolve, sep} from 'node:path'
+import {basename, dirname, isAbsolute, join, resolve, sep} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {pathToFileURL} from 'node:url'
 
@@ -100,8 +100,25 @@ export function assertEmpty(dirs){
 }
 
 function passphraseKey(passphrase,salt){
-  if(typeof passphrase!=='string' || passphrase.length<12) throw Error('Set KITCHEN_BACKUP_PASSPHRASE to at least 12 characters')
+  if(typeof passphrase!=='string' || passphrase.length<12) throw Error('Set KITCHEN_BACKUP_PASSPHRASE or KITCHEN_BACKUP_PASSPHRASE_FILE to at least 12 characters')
   return scryptSync(passphrase,salt,32,SCRYPT)
+}
+
+export function readPassphrase(env=process.env){
+  const file=env.KITCHEN_BACKUP_PASSPHRASE_FILE
+  const inline=env.KITCHEN_BACKUP_PASSPHRASE
+  if(file && inline) throw Error('Set only one of KITCHEN_BACKUP_PASSPHRASE or KITCHEN_BACKUP_PASSPHRASE_FILE')
+  if(file){
+    if(typeof file!=='string' || !isAbsolute(file)) throw Error('KITCHEN_BACKUP_PASSPHRASE_FILE must be an absolute path')
+    let st
+    try{st=statSync(file)}catch{throw Error('Passphrase file is missing')}
+    if(!st.isFile()) throw Error('Passphrase file is not a regular file')
+    if(process.platform!=='win32' && (st.mode & 0o077)) throw Error('Passphrase file must not be readable by group or others')
+    const text=readFileSync(file,'utf8').replace(/^\uFEFF/,'').replace(/\r?\n$/,'')
+    if(text.length<12) throw Error('Set KITCHEN_BACKUP_PASSPHRASE or KITCHEN_BACKUP_PASSPHRASE_FILE to at least 12 characters')
+    return text
+  }
+  return inline
 }
 
 function safeRel(value){
@@ -477,7 +494,7 @@ function main(){
       process.stdout.write(JSON.stringify(inventory(dirs))+'\n')
       return
     }
-    const passphrase=process.env.KITCHEN_BACKUP_PASSPHRASE
+    const passphrase=readPassphrase()
     if(command==='backup'){
       if(!args.out) throw Error('Missing --out')
       const report=createBackup({dirs,dest:resolve(args.out),passphrase,serviceStopped:args['service-stopped']===true})

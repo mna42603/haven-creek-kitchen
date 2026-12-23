@@ -8,7 +8,7 @@ import {request} from 'node:http'
 import {pathToFileURL, fileURLToPath} from 'node:url'
 
 const repoRoot=join(dirname(fileURLToPath(import.meta.url)),'..')
-const required=['family/start.js','family/server.js','family/backup.js','family/healthcheck.js','family/package.json','family/package-lock.json','family/pin-mail.js','family/pin-delivery.js','family/rustybee.js','family/login.js','family/login.html','family/webmail.js']
+const required=['family/start.js','family/server.js','family/backup.js','family/backup-schedule.js','family/backup-status.js','family/healthcheck.js','family/package.json','family/package-lock.json','family/pin-mail.js','family/pin-delivery.js','family/rustybee.js','family/login.js','family/login.html','family/webmail.js']
 
 function materialize(root,dest){
   mkdirSync(dest,{recursive:true})
@@ -179,9 +179,9 @@ function writeOriginals(dirs){
   return sha256
 }
 
-function runCli(checkout,args,passphrase,{asRoot=false}={}){
+function runCli(checkout,scriptName,args,passphrase,{asRoot=false}={}){
   const env={...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase,KITCHEN_UID:String(process.getuid()),KITCHEN_GID:String(process.getgid())}
-  const script=join(checkout,'family/backup.js')
+  const script=join(checkout,'family',scriptName)
   const root=asRoot && process.getuid()!==0
   const result=root
     ? spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE,KITCHEN_UID,KITCHEN_GID',process.execPath,script,...args],{cwd:checkout,env,encoding:'utf8'})
@@ -247,23 +247,28 @@ export async function proveRestore({passphrase=process.env.KITCHEN_BACKUP_PASSPH
     const captures=writeCaptures(dirs)
     if(!first.logs.includes('kitchen-captures off') || !first.logs.includes('kitchen-worker off')) throw Error('Capture storage or the worker was enabled')
     await stopServer(first)
-    const archive=join(work,'kitchen.hckb')
+    const backupDir=join(work,'backups')
+    mkdirSync(backupDir,{recursive:true,mode:0o700})
     // Root can open the database, and a non-root process cannot read root
     // descriptor directories, so the live check has to run as root. This does
-    // not pass --service-stopped.
-    const backed=runCli(checkout,[
-      'backup','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--out',archive
+    // not pass --service-stopped. The archive comes from the scheduled runner.
+    const backed=runCli(checkout,'backup-schedule.js',[
+      'once','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--target',backupDir,'--retain','3'
     ],passphrase,{asRoot:true})
+    const archive=join(backupDir,backed.archive)
+    if(!backed.archive || !existsSync(archive)) throw Error('Scheduled backup did not write an archive')
     if(process.getuid()!==0){
-      const owned=spawnSync('sudo',['-n','chown',process.getuid()+':'+process.getgid(),archive],{encoding:'utf8'})
+      const owned=spawnSync('sudo',['-n','chown','-R',process.getuid()+':'+process.getgid(),backupDir],{encoding:'utf8'})
       if(owned.status!==0) throw Error(owned.stderr||'Could not return the archive to the operator')
     }
+    const status=JSON.parse(readFileSync(join(backupDir,'backup-status.json'),'utf8'))
+    if(status.lastStatus!=='pass' || !status.lastBackupAt) throw Error('Scheduled backup status was not a pass')
     for(const dir of Object.values(dirs)){
       rmSync(dir,{recursive:true,force:true})
       mkdirSync(dir,{mode:0o700})
     }
     for(const dir of Object.values(dirs)) if(readdirSync(dir).length) throw Error('Volume was not empty before restore')
-    const restored=runCli(checkout,[
+    const restored=runCli(checkout,'backup.js',[
       'restore','--data',dirs.data,'--originals',dirs.originals,'--manifests',dirs.manifests,'--captures',dirs.captures,'--config',dirs.config,'--archive',archive
     ],passphrase)
     if(JSON.stringify({counts:backed.counts,hashes:backed.hashes})!==JSON.stringify({counts:restored.counts,hashes:restored.hashes})) throw Error('Restore counts or hashes differ')
@@ -277,7 +282,7 @@ export async function proveRestore({passphrase=process.env.KITCHEN_BACKUP_PASSPH
     await waitFor(second,'kitchen-listening')
     await confirm(port,mail,expected)
     await stopServer(second)
-    return {ok:true,counts:restored.counts,hashes:restored.hashes,archiveBytes:statSync(archive).size,mode:'clean-checkout'}
+    return {ok:true,counts:restored.counts,hashes:restored.hashes,archiveBytes:statSync(archive).size,mode:'scheduled-clean-checkout'}
   }finally{
     await Promise.all(children.map(stopServer))
     rmSync(work,{recursive:true,force:true})

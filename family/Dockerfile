@@ -8,7 +8,7 @@ ARG APP_GID=1000
 WORKDIR /app/family
 COPY family/package.json family/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY family/server.js family/start.js family/healthcheck.js family/backup.js family/login.js family/webmail.js family/pin-mail.js family/pin-delivery.js family/rustybee.js family/client.js family/login.html ./
+COPY family/server.js family/start.js family/healthcheck.js family/backup.js family/backup-status.js family/login.js family/webmail.js family/pin-mail.js family/pin-delivery.js family/rustybee.js family/client.js family/login.html ./
 COPY family/captures/ ./captures/
 COPY family/reviews/ ./reviews/
 COPY family/suite/ ./suite/
