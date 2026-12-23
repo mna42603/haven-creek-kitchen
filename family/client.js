@@ -430,7 +430,7 @@ window.FamilyKitchen=(()=>{
       .family-settings summary{cursor:pointer;padding:.7rem 0}
       .family-settings,.account-settings{max-width:100%;overflow:auto}
       .account-settings{max-height:94dvh}
-      .account-settings fieldset{border:1px solid #cfc7b5;border-radius:12px;padding:.6rem .8rem;margin:0}
+      .account-settings fieldset{border:1px solid #857d6d;border-radius:12px;padding:.6rem .8rem;margin:0}
       .account-settings legend{padding:0 .3rem;font-weight:700}
       .account-choice{display:flex;align-items:center;gap:.6rem;min-height:44px;margin:.15rem 0}
       .account-choice input{width:1.2rem;min-height:1.2rem;margin:0}
