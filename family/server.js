@@ -4,7 +4,7 @@ import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
 import {extname, isAbsolute} from 'node:path'
 import {captureStore} from './captures/store.js'
-import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries} from './pin-delivery.js'
+import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,parsePhoneInput,normalizePinChannel,smsOptIn,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries} from './pin-delivery.js'
 import {resolveSuite,stripBasePath} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
 import {canManage,parseDay,parseView,suiteStatus,unavailableBody} from './suite/status.js'
@@ -86,13 +86,15 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(!sql('PRAGMA table_info('+table+')').all().some(c=>c.name===column))db.exec('ALTER TABLE '+table+' ADD COLUMN '+column+' '+spec)
   }
   addColumn('members','phone','TEXT')
-  const insert=sql('INSERT INTO members(id,email,name,home,label,owner,phone) VALUES(?,?,?,?,?,?,?)')
+  addColumn('members','pin_channel',"TEXT NOT NULL DEFAULT 'email'")
+  sql("UPDATE members SET pin_channel='email' WHERE pin_channel IS NULL OR pin_channel='' OR pin_channel NOT IN ('email','sms','both')").run()
+  const insert=sql('INSERT INTO members(id,email,name,home,label,owner,phone,pin_channel) VALUES(?,?,?,?,?,?,?,?)')
   if(!sql('SELECT 1 FROM members LIMIT 1').get()){
     db.exec('BEGIN')
     try{
       for(const group of groups)for(const id of group.members){
         const u=byId.get(id)
-        insert.run(id,u.email.trim().toLowerCase(),u.name,'group-'+group.id,group.name,Number(id===group.members[0]),normalizePhone(u.phone))
+        insert.run(id,u.email.trim().toLowerCase(),u.name,'group-'+group.id,group.name,Number(id===group.members[0]),normalizePhone(u.phone),normalizePinChannel(u.pinChannel)||'email')
       }
       db.exec('COMMIT')
     }catch(err){db.exec('ROLLBACK');throw err}
@@ -117,7 +119,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     households.clear()
     for(const row of sql('SELECT * FROM members').all()){
       const admin=users.some(u=>u.admin&&u.id===row.id&&u.email.trim().toLowerCase()===row.email)
-      const person={id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,phone:normalizePhone(row.phone)}
+      const person={id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,phone:normalizePhone(row.phone),pinChannel:normalizePinChannel(row.pin_channel)||'email'}
       byId.set(row.id,person)
       if(row.active){
         byMail.set(row.email,person)
@@ -130,7 +132,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const row=sql('SELECT * FROM members WHERE id=?').get(id)
     if(!row||!row.active)return null
     const admin=users.some(u=>u.admin&&u.id===row.id&&u.email.trim().toLowerCase()===row.email)
-    return {id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,home:row.home,label:row.label,phone:normalizePhone(row.phone)}
+    return {id:row.id,name:row.name,email:row.email,admin,owner:!!row.owner,home:row.home,label:row.label,phone:normalizePhone(row.phone),pinChannel:normalizePinChannel(row.pin_channel)||'email'}
   }
   const sessionRef=key=>key.slice(0,16)
   function audit(action,actor,targetUser,targetHousehold,key){
@@ -288,6 +290,17 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(allowlist&&!allowlist.includes(phone))return false
     return true
   }
+  function memberSmsReady(person){
+    return !!(person&&smsOptIn(person.pinChannel)&&normalizePhone(person.phone)&&smsAllowed(person.phone))
+  }
+  function accountView(person){
+    const phone=normalizePhone(person?.phone)
+    return {phone:phone||'',pinChannel:normalizePinChannel(person?.pinChannel)||'email',sms:smsOptIn(person?.pinChannel)&&!!phone}
+  }
+  function phoneTaken(phone,exceptId){
+    if(!phone)return false
+    return !!sql('SELECT 1 FROM members WHERE active=1 AND phone=? AND id<>?').get(phone,exceptId)
+  }
   const cloudOn=cloudVisionEnabled===true
   const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult,{cloudVisionEnabled:cloudOn})
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
@@ -309,8 +322,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   function manage(path,user,space,b,reply){
     const create=path==='/households'
     if(create?!user.admin:!user.owner)return reply(403)
-    const list=()=>sql('SELECT id,name,email,owner,phone FROM members WHERE home=? AND active=1 ORDER BY owner DESC,name').all(space.id)
-      .map(row=>({id:row.id,name:row.name,email:row.email,owner:row.owner,sms:!!normalizePhone(row.phone)}))
+    const list=()=>sql('SELECT id,name,email,owner,phone,pin_channel FROM members WHERE home=? AND active=1 ORDER BY owner DESC,name').all(space.id)
+      .map(row=>({id:row.id,name:row.name,email:row.email,owner:row.owner,sms:smsOptIn(row.pin_channel)&&!!normalizePhone(row.phone)}))
     if(path==='/members/remove'){
       const target=list().find(m=>m.id===b.id)
       if(!target||target.owner||byId.get(target.id).admin)return reply(403)
@@ -323,14 +336,15 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const clean=x=>typeof x==='string'&&x.length<=80?x.trim():''
       const name=clean(b.name),label=create?clean(b.household):space.name
       const email=typeof b.email==='string'?b.email.trim().toLowerCase():''
-      const phone=b.phone===undefined||b.phone===''?null:normalizePhone(b.phone)
+      const phone=b.phone===undefined||b.phone===''?null:parsePhoneInput(b.phone)
       if(!name||!label||email.length>254||!/^[a-z0-9_+.'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email))return reply(400)
-      if(b.phone!==undefined&&b.phone!==''&&!phone)return reply(400)
+      if(b.phone!==undefined&&b.phone!==''&&!phone)return reply(400,{error:'Enter a valid phone number.'})
       const existing=sql('SELECT * FROM members WHERE email=?').get(email)
+      if(phone&&phoneTaken(phone,existing?existing.id:''))return reply(400,{error:'Check the phone number and try again.'})
       if(existing){
         if(existing.active||byId.get(existing.id).admin)return reply(409)
         sql('UPDATE members SET home=?,label=?,owner=?,active=1,phone=COALESCE(?,phone) WHERE id=?').run(create?'group-'+token():space.id,label,Number(create),phone,existing.id)
-      }else insert.run(token(),email,name,create?'group-'+token():space.id,label,Number(create),phone)
+      }else insert.run(token(),email,name,create?'group-'+token():space.id,label,Number(create),phone,'email')
       refresh()
       if(create)return reply(201)
     }
@@ -489,15 +503,16 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         if(charge('route:/pin',signInRate.globalPerRoute,signInRate.window)==='over')return reply(429)
         if(pinLimit==='full')return reply(202)
         // Channel is email unless the caller asks for SMS. Caller-supplied phone numbers are ignored.
-        const channel=b.channel==='sms'?'sms':'email'
+        // SMS is sent only when this member opted in and has a valid stored number.
+        const requested=b.channel==='sms'?'sms':'email'
         let smsReady=false
-        if(channel==='sms'&&smsOn){
+        if(requested==='sms'&&smsOn){
           try{smsReady=await delivery.smsReady()}catch{smsReady=false}
         }
         const phone=person?.phone||null
         const phoneKey=phone?hash(phone):''
-        const smsCandidate=channel==='sms'&&known&&smsReady&&smsAllowed(phone)&&!smsInFlight.has(email)
-        const canEmail=channel==='email'&&known&&typeof send==='function'
+        const smsCandidate=requested==='sms'&&known&&smsReady&&memberSmsReady(person)&&!smsInFlight.has(email)
+        let channel='email'
         let allowed=false
         if(smsCandidate){
           // Check the per-email cooldown before charging SMS caps so a dropped
@@ -509,11 +524,16 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
               &&chargeSmsCap(smsGlobalDay,'sms',caps.globalDay,24*60*minute)==='ok'
             if(capsOk&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
               allowed=true
+              channel='sms'
               smsInFlight.add(email)
             }
           }
-        }else if(canEmail&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
+        }
+        if(!allowed&&known&&typeof send==='function'&&chargeSend('send:'+email,1,minute)==='ok'&&chargeSend('hour:'+email,5,60*minute)==='ok'){
+          // Email stays available when SMS was not requested, the member has not opted in,
+          // or SMS transport is unconfigured, unavailable, or over cap.
           allowed=true
+          channel='email'
         }
         reply(202)
         if(allowed && person){
@@ -617,6 +637,26 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         }
       }
       if(['/members','/members/add','/members/remove'].includes(path))return manage(path,user,space,b,reply)
+      if(path==='/account'){
+        if(charge('account:'+real.id,30,10*minute)==='over')return reply(429)
+        const current=liveMember(real.id)
+        if(!current)return reply(401)
+        const nextChannel=b.pinChannel===undefined?current.pinChannel:normalizePinChannel(b.pinChannel)
+        if(!nextChannel)return reply(400,{error:'Choose Email, Text (SMS), or Both.'})
+        let nextPhone=current.phone
+        if(b.phone!==undefined){
+          if(b.phone===null||b.phone==='')nextPhone=null
+          else{
+            nextPhone=parsePhoneInput(b.phone)
+            if(!nextPhone)return reply(400,{error:'Enter a valid phone number, including the country code if it is outside the US.'})
+          }
+        }
+        if(smsOptIn(nextChannel)&&!nextPhone)return reply(400,{error:'Add a valid phone number before choosing Text (SMS) or Both.'})
+        if(nextPhone&&phoneTaken(nextPhone,real.id))return reply(400,{error:'Check the phone number and try again.'})
+        sql('UPDATE members SET phone=?,pin_channel=? WHERE id=?').run(nextPhone,nextChannel,real.id)
+        refresh()
+        return reply(200,accountView(liveMember(real.id)))
+      }
       if(path==='/households'){
         if(!real.admin)return reply(403)
         return manage(path,real,households.get(real.id),b,reply)
@@ -689,6 +729,11 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       return reply(404)
     }
     if(path==='/me')return reply(200,whoami(session,bound))
+    if(path==='/account'){
+      const current=liveMember(real.id)
+      if(!current)return reply(401)
+      return reply(200,accountView(current))
+    }
     if(path==='/api/identity/session')return identityApi?identityApi.handleAuthed(path,{},session,bound,reply,key):reply(404)
     if(path==='/admin/users'){
       if(!real.admin)return reply(403)

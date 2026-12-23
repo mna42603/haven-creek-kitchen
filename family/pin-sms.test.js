@@ -42,10 +42,10 @@ async function fixture(t,extra={}){
   const inbox=new Map()
   const sms=extra.sms||createMockSms({now:()=>time})
   const users=extra.users||[
-    {id:'owner',name:'Owner',email:'owner@example.invalid',admin:true,phone:phoneA},
-    {id:'cook',name:'Cook',email:'cook@example.invalid',phone:phoneB},
+    {id:'owner',name:'Owner',email:'owner@example.invalid',admin:true,phone:phoneA,pinChannel:'sms'},
+    {id:'cook',name:'Cook',email:'cook@example.invalid',phone:phoneB,pinChannel:'sms'},
     {id:'nophone',name:'NoPhone',email:'nophone@example.invalid'},
-    {id:'neighbor',name:'Neighbor',email:'neighbor@example.invalid',phone:'+15555550103'}
+    {id:'neighbor',name:'Neighbor',email:'neighbor@example.invalid',phone:'+15555550103',pinChannel:'sms'}
   ]
   const groups=extra.groups||[
     {id:'home',name:'House',members:['owner','cook','nophone']},
@@ -250,6 +250,7 @@ test('login markup offers text or email without inline handlers or raw destinati
   assert.equal(loginJs.includes('innerHTML'),false)
   assert.equal(serverJs.includes('innerHTML'),false)
   assert.match(dockerfile,/family\/pin-delivery\.js/)
+  assert.match(dockerfile,/family\/phone\.js/)
   assert.match(dockerfile,/family\/rustybee\.js/)
   assert.equal(normalizePhone(phoneA),phoneA)
   assert.equal(maskEmail('owner@example.invalid'),'o•••@example.invalid')
@@ -290,7 +291,7 @@ test('sign-in client requests SMS without sending a phone number and falls back 
   const smsCall=calls.find(item=>item.path==='/pin')
   assert.deepEqual(smsCall.body,{email:'owner@example.invalid',channel:'sms'})
   assert.equal('phone' in smsCall.body,false)
-  assert.match(ui.statusLine.textContent,/phone number saved for this account/)
+  assert.match(ui.statusLine.textContent,/email or phone saved for this account/)
   assert.equal(ui.statusLine.textContent.includes(phoneA),false)
   assert.equal(ui.emailFallback.hidden,false)
 })
@@ -656,8 +657,8 @@ async function spawnStart(t,config,extraEnv={}){
     from:'Farm Kitchen <kitchen@example.invalid>',replyTo:'owner@example.invalid',
     smtp:{transport:'log',file:mail},
     users:[
-      {id:'owner',name:'Owner',email:'owner@example.invalid',admin:true,phone:phoneA},
-      {id:'cook',name:'Cook',email:'cook@example.invalid',phone:phoneB}
+      {id:'owner',name:'Owner',email:'owner@example.invalid',admin:true,phone:phoneA,pinChannel:'sms'},
+      {id:'cook',name:'Cook',email:'cook@example.invalid',phone:phoneB,pinChannel:'sms'}
     ],
     groups:[{id:'home',name:'House',members:['owner','cook']}],
     ...config
