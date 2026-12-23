@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test.js staging.test.js pin-email.test.js pin-sms.test.js pin-account.test.js impersonation.test.js identity/identity.test.js",
+    "test": "node --test test.js staging.test.js pin-email.test.js pin-sms.test.js pin-account.test.js impersonation.test.js identity/identity.test.js upgrade-guard.test.js",
     "start": "node start.js"
   },
   "dependencies": {

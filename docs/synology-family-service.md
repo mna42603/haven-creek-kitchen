@@ -130,14 +130,36 @@ A failed passphrase check leaves the empty directories empty.
 ## Upgrade
 
 1. Take an encrypted backup and save the inventory.
-2. Tag the running image so rollback still has it:
+2. Copy `/data/kitchen.sqlite` to a plain backup file, or keep the `.hckb` archive from step 1. Run the pre-upgrade guard and keep the baseline JSON outside git:
+
+```sh
+node family/upgrade-guard.js pre \
+  --database /volume1/<share>/kitchen-data/kitchen.sqlite \
+  --backup /volume1/<share>/kitchen-backups/kitchen-pre.sqlite \
+  --manifest /volume1/<share>/kitchen-backups/upgrade-baseline.json
+```
+
+   For an encrypted archive, set `KITCHEN_BACKUP_PASSPHRASE_FILE` and pass that `.hckb` path as `--backup`. The guard checks that the backup exists, is non-empty, and matches SHA-256. A plain `.sqlite` backup also runs `PRAGMA integrity_check`. An encrypted archive does the same decrypt and integrity check when the passphrase is present. The baseline stores backup size, digest, per-table counts, and hashed key fingerprints only.
+
+3. Tag the running image so rollback still has it:
 
 ```sh
 docker image tag haven-creek-kitchen:${KITCHEN_IMAGE_REV:-1} haven-creek-kitchen:previous
 ```
 
-3. Build the new revision with `KITCHEN_IMAGE_REV` set to the new value and `docker compose -f family/compose.yaml up -d --build`.
-4. Confirm health, `kitchen-mail smtp`, and the saved inventory counts. Do not delete `haven-creek-kitchen:previous`.
+4. Build the new revision with `KITCHEN_IMAGE_REV` set to the new value and `docker compose -f family/compose.yaml up -d --build`.
+5. After the upgraded container starts, run the post-upgrade guard against the same database, backup, and manifest:
+
+```sh
+node family/upgrade-guard.js post \
+  --database /volume1/<share>/kitchen-data/kitchen.sqlite \
+  --backup /volume1/<share>/kitchen-backups/kitchen-pre.sqlite \
+  --manifest /volume1/<share>/kitchen-backups/upgrade-baseline.json
+```
+
+   Exit 0 means the live database passed `PRAGMA integrity_check`, the backup digest still matches, no tracked user-data table shrank, and every pre-upgrade member, recipe, capture, draft, and setting fingerprint is still present. A non-zero exit prints the exact diff and rollback steps that restore the verified pre-upgrade backup. Production restart clears the `sessions` table; a full session clear is reported and is not treated as a data wipe. A partial session loss still fails.
+
+6. Confirm health, `kitchen-mail smtp`, and the saved inventory counts. Do not delete `haven-creek-kitchen:previous`.
 
 ## Rollback
 
@@ -164,7 +186,7 @@ From a clean checkout, with Node 24:
 
 ```sh
 npm ci --omit=dev --ignore-scripts --prefix family
-node --test family/test.js family/staging.test.js
+node --test family/test.js family/staging.test.js family/upgrade-guard.test.js
 KITCHEN_BACKUP_PASSPHRASE=synthetic-backup-passphrase node family/prove-restore.js
 ```
 

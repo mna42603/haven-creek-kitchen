@@ -89,6 +89,28 @@ node family/backup.js restore \
 
 A wrong passphrase leaves the empty directories empty. If ownership check fails after files are restored, do not retry restore. Run the printed `chown` command, then `node family/backup.js verify-owner` with the same five paths.
 
+## Pre/post-upgrade guard
+
+Stop the service, take the encrypted backup, then record a non-PII baseline before starting the new revision. A plain copy of `kitchen.sqlite` is enough for the guard. An encrypted `.hckb` archive also works when the backup passphrase is in the environment.
+
+```sh
+node family/upgrade-guard.js pre \
+  --database /data/kitchen.sqlite \
+  --backup /backups/kitchen/kitchen-pre.sqlite \
+  --manifest /backups/kitchen/upgrade-baseline.json
+```
+
+After the upgraded process starts:
+
+```sh
+node family/upgrade-guard.js post \
+  --database /data/kitchen.sqlite \
+  --backup /backups/kitchen/kitchen-pre.sqlite \
+  --manifest /backups/kitchen/upgrade-baseline.json
+```
+
+The baseline JSON holds the backup path, size, SHA-256 digest, table counts, and hashed key fingerprints. It does not hold emails, names, phone numbers, tokens, or session secrets. Keep it next to the backup, outside git. If `post` exits non-zero, follow the printed rollback steps and restore the verified pre-upgrade backup. The container upgrade sequence is in [docs/synology-family-service.md](synology-family-service.md).
+
 ## Rollback
 
 If a restore is wrong, stop the service, move the failed restore aside, put the preserved directories back, and start the service again. Keep at least one verified encrypted archive until the replacement is proven.
