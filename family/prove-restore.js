@@ -8,7 +8,7 @@ import {request} from 'node:http'
 import {pathToFileURL, fileURLToPath} from 'node:url'
 
 const repoRoot=join(dirname(fileURLToPath(import.meta.url)),'..')
-const required=['family/start.js','family/server.js','family/backup.js','family/backup-schedule.js','family/backup-status.js','family/healthcheck.js','family/package.json','family/package-lock.json','family/pin-mail.js','family/pin-delivery.js','family/phone.js','family/rustybee.js','family/login.js','family/login.html','family/webmail.js','family/identity/contract.js','family/identity/service.js','family/identity/client.js']
+const required=['family/start.js','family/server.js','family/backup.js','family/backup-schedule.js','family/backup-status.js','family/healthcheck.js','family/package.json','family/package-lock.json','family/pin-mail.js','family/pin-delivery.js','family/phone.js','family/rustybee.js','family/login.js','family/login.html','family/webmail.js','family/identity/contract.js','family/identity/service.js','family/identity/client.js','family/suite/config.js','family/suite/html.js','family/suite/status.js','family/suite/theme.js','family/suite/nav.js','family/suite/recipe.js','family/suite/display.html','family/suite/display.js','family/suite/display.css','family/suite/theme.css','family/suite/theme-client.js','family/suite/suite-rail.css','family/suite/suite-rail.js','family/suite/suite-card.css','family/suite/suite-card.js']
 
 function materialize(root,dest){
   mkdirSync(dest,{recursive:true})

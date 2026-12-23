@@ -5,7 +5,13 @@ import {
 } from './contract.js'
 
 const WRITE_PATHS=new Set(['/plan','/draft','/credit','/members','/members/add','/members/remove','/households'])
-const DISPLAY_GET=new Set(['/api/suite/status','/api/identity/session','/me','/check'])
+const DISPLAY_GET=new Set([
+  '/api/suite/status','/api/suite/theme','/api/suite/recipe','/api/identity/session','/me','/check',
+  '/display.html','/family/suite/display.js','/family/suite/display.css','/family/suite/suite-card.js',
+  '/family/suite/suite-card.css','/family/suite/theme-client.js','/family/suite/theme.css',
+  '/family/suite/suite-rail.css','/family/suite/suite-rail.js','/assets/haven-creek-logo.png',
+  '/assets/favicon-64.png'
+])
 const SENSITIVE=new Set(['/members/add','/members/remove','/households','/api/identity/link','/api/identity/unlink','/api/identity/recover'])
 
 export function identityService(db,now,identity,hooks){
@@ -164,8 +170,7 @@ export function identityService(db,now,identity,hooks){
     if(!mapped)return {status:403,body:{error:'role'}}
     if(meta.mode==='display'){
       if(method!=='GET'&&path!=='/logout'&&path!=='/check')return {status:403,body:{error:'display-read-only'}}
-      if(method==='GET'&&path==='/api/suite/status')return null
-      if(method==='GET'&&(path==='/me'||path==='/api/identity/session'))return null
+      if(method==='GET'&&DISPLAY_GET.has(path))return null
       if(path==='/logout'||path==='/check')return null
       return {status:403,body:{error:'display-denied'}}
     }

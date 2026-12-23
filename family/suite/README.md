@@ -36,9 +36,9 @@ When enabled, Kitchen HTML pages (`/`, `/scan.html`, `/review.html`) render a to
 - Every response sends `Cache-Control: private, no-store`.
 - The endpoint is read-only.
 
-Shared view returns only `contractVersion`, `app`, `generatedAt`, `freshUntil` and `meal`.
+Shared view returns only `contractVersion`, `view`, `app`, `generatedAt`, `freshUntil`, `expiresAt` and `meal`. Optional `day=YYYY-MM-DD` selects the approved household day. Meal `state` is `planned`, `none`, `unavailable` or `removed`.
 
-Management view adds `service`, `grocery.needed` (count only), household `scans.counts`, and relative `actions`.
+Management view adds `service`, `grocery.needed` (count only), household `scans.counts`, `diagnostics` (worker online and backup status only) and relative `actions`. Display and restricted roles never receive the management view.
 
 Never included: drafts, source photos, extracted text, shopping item names, contributor or member names, session details, hostnames, file paths, tokens or worker addresses.
 
@@ -74,4 +74,12 @@ SuiteCard.render(document.getElementById('kitchen-card'), {
 })
 ```
 
-Card states: normal (`Up to date`), processing (`Reading recipes`), scanner offline, stale, unreachable, signed out, disabled, and shared meal-only view. Status is shown with text and an icon, never color alone.
+Card states: normal (`Up to date`), processing (`Reading recipes`), scanner offline, stale, expired, unreachable, signed out, disabled, locked, revoked, and shared meal-only view. Status is shown with text and an icon, never color alone. Old card content is cleared before a fallback.
+
+## Theme tokens
+
+When suite mode is on, `GET /api/suite/theme` returns revisioned household tokens for colors, local fonts, logo, spacing, focus and the Kitchen accent. Owners and site admins may `POST /api/suite/theme` with `expectedRevision`. A mismatch returns `409`. `POST /api/suite/theme/rollback` restores an earlier revision. Local accessibility overrides stay on the device and never change the household revision. Theme CSS never sets `html { font-size }`.
+
+## Shared display adapter
+
+`/display.html` is served only when suite mode is on. It consumes `GET /api/identity/contract`, `GET /api/identity/session` and `GET /api/suite/status?view=shared`. Display grants still require `identity.display.enabled`. Calendar → meal card → approved read-only recipe → Back restores the same `day` and focused tile. Return hints accept only `day`, `focus`, `from` and `recipe`.

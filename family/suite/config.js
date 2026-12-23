@@ -62,5 +62,14 @@ export function resolveSuite(raw){
 }
 
 export function suitePages(path){
-  return path==='/'||path==='/index.html'||path==='/plan'||path==='/scan.html'||path==='/review.html'
+  return path==='/'||path==='/index.html'||path==='/plan'||path==='/scan.html'||path==='/review.html'||path==='/display.html'
+}
+
+export function stripBasePath(pathname,basePath){
+  const base=safeBasePath(basePath)
+  if(!base||base==='/'||typeof pathname!=='string')return pathname
+  const prefix=base.endsWith('/')?base.slice(0,-1):base
+  if(pathname===prefix)return '/'
+  if(pathname.startsWith(prefix+'/'))return pathname.slice(prefix.length)||'/'
+  return pathname
 }

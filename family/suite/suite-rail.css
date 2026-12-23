@@ -27,9 +27,9 @@
   gap: 0.5rem 1rem;
   min-height: 2.75rem;
   padding: 0.35rem 0.85rem;
-  background: #efe6d3;
-  border-bottom: 0.0625rem solid #d8c8ab;
-  color: #123333;
+  background: var(--suite-rail, #efe6d3);
+  border-bottom: 0.0625rem solid var(--suite-line, #d8c8ab);
+  color: var(--suite-deep, #123333);
   box-sizing: border-box;
 }
 [data-suite] .suite-rail-start,
@@ -86,7 +86,7 @@
 [data-suite] .suite-apps summary {
   list-style: none;
   cursor: pointer;
-  border: 0.0625rem solid #d8c8ab;
+  border: 0.125rem solid #6b5a3e;
   border-radius: 62.5rem;
   background: #faf5eb;
   color: #123333;
@@ -108,7 +108,7 @@
   max-width: calc(100vw - 1.5rem);
   list-style: none;
   background: #fffaf0;
-  border: 0.0625rem solid #d8c8ab;
+  border: 0.125rem solid #6b5a3e;
   box-sizing: border-box;
 }
 [data-suite] .suite-apps a {
@@ -123,9 +123,9 @@
 }
 [data-suite] .suite-rail :focus-visible,
 [data-suite] .suite-skip:focus-visible {
-  outline: 0.1875rem solid #9a4320;
+  outline: var(--suite-focus-width, 0.1875rem) solid var(--suite-focus, #9a4320);
   outline-offset: 0.125rem;
-  box-shadow: 0 0 0 0.125rem #fff9ed;
+  box-shadow: 0 0 0 0.125rem var(--suite-focus-halo, #fff9ed);
 }
 @media (min-width: 64rem) {
   [data-suite] .suite-apps { display: none; }
@@ -134,6 +134,15 @@
   [data-suite] .suite-app-links { display: none; }
   [data-suite] .suite-rail {
     flex-wrap: wrap;
+    position: relative;
+  }
+  [data-suite] .suite-apps {
+    position: static;
+  }
+  [data-suite] .suite-apps ul {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 1.5rem);
   }
 }
 @media (prefers-reduced-motion: reduce) {
