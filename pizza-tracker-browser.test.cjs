@@ -287,7 +287,7 @@ test('review confirm deep-link shows flags, decrements the counter and guides un
  await page.locator('#review-confirm').getByText('Check this').waitFor();
  await page.locator('#review-confirm').getByText('Check the fraction').waitFor();
  assert.equal(await page.locator('[style]').count(),0);
- await page.getByRole('button',{name:'Confirm'}).tap();
+ await page.getByRole('button',{name:'Looks right'}).tap();
  await page.locator('#review-confirm').getByText('Nothing to double-check. Review and save.').waitFor();
  await page.getByText('More details').tap();
  await fits(page);
@@ -295,9 +295,9 @@ test('review confirm deep-link shows flags, decrements the counter and guides un
  await page.goto(origin+'/review.html?capture=cap-9');
  await page.locator('#review-confirm').getByText(/ingredient to double-check|ingredients to double-check/).waitFor();
  await page.getByRole('button',{name:'Save to cookbook'}).tap();
- await page.locator('#review-confirm .confirm-save-hint').getByText('Tap Confirm or Correct on the highlighted ingredient, then save.').waitFor();
+ await page.locator('#review-confirm .confirm-save-hint').getByText('Tap Looks right or Edit on the highlighted ingredient, then save.').waitFor();
  assert.equal(await page.locator('#save-anyway-dialog').count(),0);
- await page.locator('#review-confirm .confirm-flagged').first().getByRole('button',{name:'Confirm'}).waitFor();
+ await page.locator('#review-confirm .confirm-flagged').first().getByRole('button',{name:'Looks right'}).waitFor();
  await fits(page);
 });
 

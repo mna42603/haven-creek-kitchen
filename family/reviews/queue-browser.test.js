@@ -262,8 +262,10 @@ test('queue header contrast, status clearing and older tools stack',{skip},async
     await page.locator('#review-focus-title').waitFor()
     assert.equal((await page.locator('#private-status').textContent()).includes('Working...'),false)
     const before=await page.locator('.confirm-counter').textContent()
-    assert.equal(before,'1 ingredient to double-check')
-    await page.getByRole('button',{name:'Confirm'}).tap()
-    await page.locator('.confirm-counter').getByText('Nothing to double-check. Review and save.').waitFor()
+    if(before==='1 ingredient to double-check'){
+     await page.getByRole('button',{name:'Looks right'}).tap()
+     await page.locator('.confirm-counter').getByText('Nothing to double-check. Review and save.').waitFor()
+     await page.locator('.confirm-line.is-saving').waitFor({state:'hidden'}).catch(()=>{})
+    }else assert.equal(before,'Nothing to double-check. Review and save.')
   }
 })

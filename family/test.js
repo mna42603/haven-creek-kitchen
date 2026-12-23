@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {kitchen,signInRate} from './server.js'
 import {once} from 'node:events'
+import {gunzipSync} from 'node:zlib'
 import './pin-email.test.js'
 import './pin-sms.test.js'
 import './pin-account.test.js'
@@ -1163,5 +1164,77 @@ test('a full attempt map evicts member and unknown keys alike, and leaves send c
   tick(61000)
   assert.equal(await post('/pin',member),202)
   assert.notEqual(inbox.get(member),code)
+})
+
+test('public static assets cache safely while private responses stay no-store and gzip works',async t=>{
+  const {mkdtempSync,rmSync,readFileSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const {request}=await import('node:http')
+  const root=mkdtempSync(tmpdir()+'/cache-')
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const f=await fixture(t,root+'/family.db',root+'/originals')
+  const raw=(path,headers={})=>new Promise((resolve,reject)=>{
+    const req=request({agent:false,hostname:'127.0.0.1',port:f.app.address().port,path,method:'GET',
+      headers:{Host:new URL(f.host).host,...headers}},res=>{
+      const chunks=[]
+      res.on('data',chunk=>chunks.push(chunk))
+      res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks)}))
+    })
+    req.on('error',reject)
+    req.end()
+  })
+  const loginJs=await raw('/family/login.js')
+  assert.equal(loginJs.status,200)
+  assert.equal(loginJs.headers['cache-control'],'public, max-age=3600')
+  const logo=await raw('/assets/haven-creek-logo.png')
+  assert.equal(logo.status,200)
+  assert.equal(logo.headers['cache-control'],'public, max-age=86400')
+  const loginPage=await raw('/review.html')
+  assert.equal(loginPage.status,200)
+  assert.equal(loginPage.headers['cache-control'],'private, no-store')
+  assert.match(loginPage.headers['content-type'],/text\/html/)
+  const pin=await f.call('/pin',{email:'one@example.invalid'})
+  assert.equal(pin.cache,'private, no-store')
+  const owner=await f.login('one')
+  const versionedJs=await raw('/review.js?v=29',{Cookie:owner.cookie})
+  assert.equal(versionedJs.status,200)
+  assert.equal(versionedJs.headers['cache-control'],'public, max-age=86400')
+  const versionedCss=await raw('/review.css?v=19',{Cookie:owner.cookie})
+  assert.equal(versionedCss.status,200)
+  assert.equal(versionedCss.headers['cache-control'],'public, max-age=86400')
+  const unversionedCss=await raw('/review.css',{Cookie:owner.cookie})
+  assert.equal(unversionedCss.headers['cache-control'],'public, max-age=3600')
+  const home=await raw('/review.html',{Cookie:owner.cookie})
+  assert.equal(home.headers['cache-control'],'private, no-store')
+  const api=await raw('/api/revisions',{Cookie:owner.cookie})
+  assert.equal(api.status,200)
+  assert.equal(api.headers['cache-control'],'private, no-store')
+  const identity=await raw('/api/identity/contract')
+  assert.equal(identity.headers['cache-control'],'private, no-store')
+  const created=JSON.parse((await owner.api('POST','/api/captures',{})).data)
+  const image=readFileSync(new URL('../assets/favicon-64.png',import.meta.url))
+  const source=JSON.parse((await owner.api('PUT','/api/captures/'+created.id+'/sources/front',image,'image/png')).data)
+  const photo=await raw('/api/captures/'+created.id+'/sources/'+source.id,{Cookie:owner.cookie})
+  assert.equal(photo.status,200)
+  assert.equal(photo.headers['cache-control'],'private, no-store')
+  assert.equal(photo.headers['content-encoding'],undefined)
+
+  const plain=await raw('/family/login.js')
+  assert.equal(plain.headers['content-encoding'],undefined)
+  assert.equal(plain.body.equals(readFileSync(new URL('./login.js',import.meta.url))),true)
+  const zipped=await raw('/family/login.js',{'Accept-Encoding':'gzip'})
+  assert.equal(zipped.headers['content-encoding'],'gzip')
+  assert.equal(zipped.headers['vary'],'Accept-Encoding')
+  assert.equal(Number(zipped.headers['content-length']),zipped.body.length)
+  assert.equal(gunzipSync(zipped.body).equals(plain.body),true)
+  const refused=await raw('/family/login.js',{'Accept-Encoding':'gzip;q=0'})
+  assert.equal(refused.headers['content-encoding'],undefined)
+  assert.equal(refused.body.equals(plain.body),true)
+  const htmlZip=await raw('/review.html',{'Accept-Encoding':'gzip'})
+  assert.equal(htmlZip.headers['content-encoding'],'gzip')
+  assert.match(gunzipSync(htmlZip.body).toString(),/<html/)
+  const pngZip=await raw('/assets/haven-creek-logo.png',{'Accept-Encoding':'gzip'})
+  assert.equal(pngZip.headers['content-encoding'],undefined)
+  assert.equal(pngZip.body.equals(logo.body),true)
 })
 

@@ -109,14 +109,15 @@ test('audit #161 malformed fraction amounts stay in the panel with a message',{s
   },[{pageId:'p',box:[0.12,0.34,0.4,0.08],raw:'1/3 cup brown sugar',alternatives:[],engine:'four-pass/1',uncertain:true,reason:'quantity_uncertain',review_reasons:['Check the fraction']}])
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
   const confirm=page.locator('#review-confirm')
+  await confirm.getByRole('button',{name:'Edit'}).click()
   await confirm.getByLabel('Amount').fill('1//3 cup')
-  await confirm.getByRole('button',{name:'Correct'}).click()
+  await confirm.getByRole('button',{name:'Save edit'}).click()
   await confirm.getByText('Enter a valid amount, such as 1/3 cup.').waitFor()
   assert.equal(await confirm.getByLabel('Amount').inputValue(),'1//3 cup')
-  assert.equal(await confirm.getByRole('button',{name:'Correct'}).count(),1)
+  assert.equal(await confirm.getByRole('button',{name:'Edit',exact:true}).count(),1)
   await confirm.getByLabel('Amount').fill('')
-  await confirm.getByRole('button',{name:'Confirm'}).click()
-  await confirm.getByText(/Amount is blank/).waitFor()
+  await confirm.getByRole('button',{name:'Save edit'}).click()
+  await confirm.getByText(/Enter an amount/).waitFor()
   assert.equal(await confirm.getByText('Check this').count()>0,true)
 })
 
@@ -165,7 +166,7 @@ test('audit #163 save to cookbook confirms remaining checks and publishes',{skip
   assert.notEqual(before,'Nothing to double-check. Review and save.')
   await confirm.getByText('Simmer quickly.').waitFor()
   while(await confirm.locator('.confirm-flagged').count()){
-    await confirm.locator('.confirm-flagged').first().getByRole('button',{name:'Confirm'}).click()
+    await confirm.locator('.confirm-flagged').first().getByRole('button',{name:'Looks right'}).click()
     await confirm.locator('.confirm-counter').waitFor()
   }
   await confirm.getByRole('button',{name:'Simmer gently.'}).click()

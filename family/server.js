@@ -1,6 +1,7 @@
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes, randomInt, createHash, timingSafeEqual} from 'node:crypto'
+import {gzipSync} from 'node:zlib'
 import {existsSync, readFileSync} from 'node:fs'
 import {extname, isAbsolute} from 'node:path'
 import {captureStore} from './captures/store.js'
@@ -46,6 +47,22 @@ function validPlan(data){
 }
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+const compressTypes=/^(?:text\/(?:html|css|javascript|plain)|application\/(?:javascript|json)|image\/svg\+xml)\b/
+function wantsGzip(header){
+  if(!header)return false
+  for(const part of String(header).split(',')){
+    const [name,...params]=part.trim().split(';')
+    if(name.trim().toLowerCase()!=='gzip')continue
+    const q=params.map(item=>item.trim()).find(item=>item.startsWith('q='))
+    return !(q && Number(q.slice(2))===0)
+  }
+  return false
+}
+function staticCache(pathname,searchParams){
+  if(pathname.startsWith('/assets/'))return 'public, max-age=86400'
+  if(/\.(?:js|css)$/.test(pathname))return searchParams.has('v')?'public, max-age=86400':'public, max-age=3600'
+  return 'private, no-store'
+}
 
 export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,cloudVisionDailyCap,cloudVisionMonthlyCap,identity,backupStatusFile,backupStaleAfterMs}) {
   const suiteMode=resolveSuite(suite)
@@ -391,8 +408,18 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const url=new URL(req.url,origin)
     const path=suiteMode?stripBasePath(url.pathname,suiteMode.basePath):url.pathname
     const reply=(code,value={},type='application/json')=>{
-      res.writeHead(code,{'Content-Type':type+(Buffer.isBuffer(value)&&type!=='text/html'?'':'; charset=utf-8')})
-      res.end(Buffer.isBuffer(value)?value:JSON.stringify(value))
+      if(code===200)res.setHeader('Cache-Control',staticCache(path,url.searchParams))
+      const payload=Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value))
+      const headers={'Content-Type':type+(Buffer.isBuffer(value)&&type!=='text/html'?'':'; charset=utf-8')}
+      let body=payload
+      if(req.method!=='HEAD' && code!==204 && code!==304 && payload.length>=1024 && compressTypes.test(type) && wantsGzip(req.headers['accept-encoding'])){
+        body=gzipSync(payload)
+        headers['Content-Encoding']='gzip'
+        headers['Vary']='Accept-Encoding'
+      }
+      headers['Content-Length']=body.length
+      res.writeHead(code,headers)
+      res.end(body)
     }
     const post=req.method==='POST'
     const worker=recognition && path.startsWith('/internal/jobs/')

@@ -102,7 +102,38 @@ body.review-page main .confirm-reading button[aria-pressed=true]:active{backgrou
 .fraction-amount input{min-height:2.75rem;width:100%;max-width:100%}
 .fraction-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 body main .fraction-actions button,
-.fraction-actions button{min-height:2.75rem;overflow-wrap:normal;word-break:normal;white-space:normal}
+.fraction-actions button{min-height:2.75rem;min-width:2.75rem;overflow-wrap:normal;word-break:normal;white-space:normal}
+body.review-page main .fraction-actions .looks-right,
+.fraction-actions .looks-right{
+ background:#234131;border:2px solid #1b3327;color:#fffdf7;font-weight:800
+}
+body.review-page main .fraction-actions .looks-right:hover,
+body.review-page main .fraction-actions .looks-right:focus,
+body.review-page main .fraction-actions .looks-right:focus-visible,
+body.review-page main .fraction-actions .looks-right:active{
+ background:#1b3327;border-color:#1b3327;color:#fffdf7
+}
+body.review-page main .fraction-actions .edit-line,
+.fraction-actions .edit-line{
+ background:#fffdf7;border:2px solid #234131;color:#1b3327;font-weight:800
+}
+body.review-page main .fraction-actions .edit-line:hover,
+body.review-page main .fraction-actions .edit-line:focus,
+body.review-page main .fraction-actions .edit-line:focus-visible,
+body.review-page main .fraction-actions .edit-line:active{
+ background:#e7efe6;border-color:#1b3327;color:#1b3327
+}
+.looks-right-mark{margin-right:.35rem;font-weight:800}
+.confirm-row-status,.confirm-row-error{margin:.35rem 0 0;font-weight:700}
+.confirm-row-status{color:#234131}
+.confirm-row-error{color:#7a3418}
+.confirm-line.is-saving{opacity:.78}
+.confirm-add{margin:.55rem 0}
+.confirm-add button,.confirm-new-line input,.confirm-new-step input,.fraction-amount input{
+ min-height:2.75rem;min-width:2.75rem
+}
+.confirm-new-line,.confirm-new-step{display:grid;gap:.35rem;margin:.45rem 0}
+.confirm-new-line input,.confirm-new-step input{width:100%;max-width:100%}
 .fraction-fallback{margin:.35rem 0;color:#5c2d16;font-weight:700}
 @media(max-width:52rem){
  .fraction-review-pair{grid-template-columns:1fr}
