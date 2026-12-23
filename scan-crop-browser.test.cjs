@@ -14,9 +14,12 @@ const html=readFileSync(join(__dirname,'scan.html'),'utf8');
 const css=readFileSync(join(__dirname,'capture.css'),'utf8');
 
 test('scan.html cache-busters and crop overlay markup stay in place',()=>{
- assert.match(html,/scanner\.js\?v=15/);
- assert.match(html,/capture\.css\?v=7/);
+ assert.match(html,/scanner\.js\?v=16/);
+ assert.match(html,/capture\.css\?v=8/);
  assert.match(html,/id="page-crop-dialog"/);
+ assert.match(html,/id="page-crop-shade"/);
+ assert.match(css,/\.page-crop-shade\s*\{[^}]*overflow:\s*hidden/);
+ assert.doesNotMatch(css,/\.page-crop-box\s*\{[^}]*box-shadow/);
  assert.match(html,/id="page-crop-apply"/);
  assert.match(html,/id="page-crop-reset"/);
  assert.match(html,/id="page-crop-cancel"/);
@@ -138,6 +141,51 @@ async function overflow(page){
  return page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
 }
 
+async function assertShadeClipped(page){
+ const report=await page.evaluate(()=>{
+  const img=document.getElementById('page-crop-image');
+  const stage=document.getElementById('page-crop-stage');
+  const shade=document.getElementById('page-crop-shade');
+  const box=el=>{
+   const r=el.getBoundingClientRect();
+   return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height};
+  };
+  const inside=(inner,outer,pad=1)=>
+   inner.left>=outer.left-pad&&inner.top>=outer.top-pad&&
+   inner.right<=outer.right+pad&&inner.bottom<=outer.bottom+pad;
+  const hit=id=>{
+   const el=document.getElementById(id);
+   el.scrollIntoView({block:'center',inline:'nearest'});
+   const r=el.getBoundingClientRect();
+   const x=Math.min(innerWidth-1,Math.max(0,r.left+r.width/2));
+   const y=Math.min(innerHeight-1,Math.max(0,r.top+r.height/2));
+   const stack=document.elementsFromPoint(x,y);
+   const visible=stack.some(node=>node===el||el.contains(node));
+   const top=stack[0];
+   return {id,hit:visible?id:(top&&(top.id||top.className||top.tagName)),text:el.textContent.trim()};
+  };
+  return {
+   image:box(img),stage:box(stage),shade:box(shade),
+   shadeOverflow:getComputedStyle(shade).overflow,
+   boxShadow:getComputedStyle(document.getElementById('page-crop-box')).boxShadow,
+   heading:hit('page-crop-title'),
+   reset:hit('page-crop-reset'),
+   cancel:hit('page-crop-cancel'),
+   apply:hit('page-crop-apply'),
+   help:hit('page-crop-help')
+  };
+ });
+ assert.equal(report.shadeOverflow,'hidden');
+ assert.ok(!report.boxShadow||report.boxShadow==='none','crop box still paints a shadow: '+report.boxShadow);
+ assert.ok(report.shade.width>0&&report.shade.height>0,'shade has no size');
+ assert.ok(report.shade.left>=report.image.left-1&&report.shade.top>=report.image.top-1,'shade starts outside image');
+ assert.ok(report.shade.right<=report.image.right+1&&report.shade.bottom<=report.image.bottom+1,'shade extends outside image');
+ assert.ok(report.shade.left>=report.stage.left-1&&report.shade.right<=report.stage.right+1,'shade extends outside stage');
+ for(const item of [report.heading,report.help,report.reset,report.cancel,report.apply]){
+  assert.equal(item.hit,item.id,item.id+' is occluded by '+item.hit);
+ }
+}
+
 async function storedPage(page){
  return page.evaluate(async()=>{
   const saved=await RecipeSources.storage('capture-in-progress');
@@ -191,6 +239,7 @@ test('optional crop overlay applies, cancels, resets, and stays usable',{
   assert.equal(before.height,300);
   await crop.click();
   await page.locator('#page-crop-dialog').waitFor({state:'visible'});
+  await assertShadeClipped(page);
   assert.equal(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'page-crop-title');
   await inspectButtons(page,['#page-crop-reset','#page-crop-cancel','#page-crop-apply']);
   const handle=page.locator('[data-handle="se"]');
@@ -311,6 +360,7 @@ test('crop controls keep 0px overflow at phone and desktop sizes',{
    await inspectButtons(page,['#pages .page-crop-open']);
    await page.getByRole('button',{name:'Crop page 1'}).click();
    await page.locator('#page-crop-dialog').waitFor({state:'visible'});
+   await assertShadeClipped(page);
    assert.ok(await overflow(page)<=0,width+'x'+height+(zoom?' 200%':'')+' overflow with crop overlay');
    await inspectButtons(page,['#page-crop-reset','#page-crop-cancel','#page-crop-apply','[data-handle="nw"]','[data-handle="se"]']);
    const handle=await page.locator('[data-handle="nw"]').evaluate(el=>{

@@ -46,7 +46,7 @@ for(const id of ['gallery','another-gallery']){
  assert.ok(tag.includes('accept="image/jpeg,image/png,image/webp,image/*"'),id+' accept');
 }
 assert.ok(scan.includes('Take photo')&&scan.includes('Choose from photos')&&scan.includes('Snap another page')&&scan.includes('Add from photos'));
-assert.ok(scan.includes('scanner.js?v=15')&&scan.includes('capture.css?v=7'));
+assert.ok(scan.includes('scanner.js?v=16')&&scan.includes('capture.css?v=8'));
 assert.ok(scanner.includes("['camera','gallery','documents','another','another-gallery']"));
 assert.ok(scanner.includes("target.value=''")||scanner.includes('target.value=""'));
 assert.ok(!/html\s*\{[^}]*font-size/.test(captureCss));

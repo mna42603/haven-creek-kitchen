@@ -71,10 +71,15 @@
  overflow:visible; touch-action:none; background:#1a2424; border-radius:.4rem
 }
 #page-crop-image { display:block; max-width:100%; max-height:min(52dvh,28rem); width:auto; height:auto }
+.page-crop-shade {
+ position:absolute; inset:0; overflow:hidden; pointer-events:none; border-radius:inherit
+}
+.page-crop-shade-cutout {
+ position:absolute; box-shadow:0 0 0 40rem rgba(0,0,0,.48)
+}
 .page-crop-box {
  position:absolute; box-sizing:border-box; border:2px solid #fffdf7;
- outline:2px solid #9a4320; box-shadow:0 0 0 40rem rgba(0,0,0,.48);
- touch-action:none
+ outline:2px solid #9a4320; touch-action:none
 }
 .page-crop-handle {
  position:absolute; width:44px; height:44px; min-width:44px; min-height:44px;

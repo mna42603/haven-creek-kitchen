@@ -179,13 +179,19 @@ function pageCropInsets(rect){
  };
 }
 function renderPageCrop(){
- const state=pageCropState,box=$('page-crop-box'),img=$('page-crop-image');
+ const state=pageCropState,box=$('page-crop-box'),img=$('page-crop-image'),shade=$('page-crop-shade-cutout');
  if(!state||!box||!img)return;
  const rect=state.rect;
  box.style.left=(rect.x*100)+'%';
  box.style.top=(rect.y*100)+'%';
  box.style.width=(rect.w*100)+'%';
  box.style.height=(rect.h*100)+'%';
+ if(shade){
+  shade.style.left=box.style.left;
+  shade.style.top=box.style.top;
+  shade.style.width=box.style.width;
+  shade.style.height=box.style.height;
+ }
  const insets=pageCropInsets(rect);
  for(const [id,key] of [['page-crop-left','left'],['page-crop-top','top'],['page-crop-right','right'],['page-crop-bottom','bottom']]){
   if($(id)&&document.activeElement!==$(id))$(id).value=String(insets[key]);
@@ -228,16 +234,23 @@ async function cropFileToJpeg(file,rect){
   const sh=Math.max(1,Math.min(img.naturalHeight-sy,Math.round(box.h*img.naturalHeight)));
   const canvas=document.createElement('canvas');
   canvas.width=sw;canvas.height=sh;
-  const ctx=canvas.getContext('2d');
-  ctx.imageSmoothingEnabled=true;
-  ctx.imageSmoothingQuality='high';
-  ctx.fillStyle='#fff';
-  ctx.fillRect(0,0,sw,sh);
-  ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
-  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not crop this photo.')),'image/jpeg',0.92));
-  const name=String(file.name||'page').replace(/\.[^.]+$/,'')+'-crop.jpg';
-  return new File([blob],name,{type:'image/jpeg'});
- }finally{URL.revokeObjectURL(url);}
+  try{
+   const ctx=canvas.getContext('2d');
+   ctx.imageSmoothingEnabled=true;
+   ctx.imageSmoothingQuality='high';
+   ctx.fillStyle='#fff';
+   ctx.fillRect(0,0,sw,sh);
+   ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
+   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>{
+    canvas.width=canvas.height=0;
+    b?resolve(b):reject(Error('Could not crop this photo.'));
+   },'image/jpeg',0.92));
+   const name=String(file.name||'page').replace(/\.[^.]+$/,'')+'-crop.jpg';
+   return new File([blob],name,{type:'image/jpeg'});
+  }finally{canvas.width=canvas.height=0;}
+ }finally{
+  URL.revokeObjectURL(url);
+ }
 }
 function closePageCrop(){
  const dialog=$('page-crop-dialog');
@@ -316,6 +329,7 @@ async function openPageCrop(i){
  const p=pages[i],dialog=$('page-crop-dialog'),img=$('page-crop-image'),title=$('page-crop-title');
  if(!p||!dialog||!img)return;
  const source=pageCropSource(p);
+ if(pageCropState?.url)URL.revokeObjectURL(pageCropState.url);
  const url=URL.createObjectURL(source);
  pageCropState={index:i,returnId:p.id,url,rect:{x:0,y:0,w:1,h:1}};
  if(title)title.textContent='Crop page '+(i+1);
