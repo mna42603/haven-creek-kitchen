@@ -92,4 +92,4 @@ node --test family/test.js
 
 Covered cases: standalone PIN, SSO handoff without a repeated PIN, overlapping memberships, explicit link, email-collision refusal, unlink and recovery, restricted roles, denied deep links, CSRF, replay, expiry, wrong audience/household/issuer, unsupported version, role downgrade, app opt-out, display lock, display default-off, sign-out, revocation, View As audit attribution, and local cache clearing hooks.
 
-#138 should consume `GET /api/identity/contract`, `GET /api/identity/session` and the shared suite status view. Do not enable `identity.display.enabled` until that display path is reviewed.
+#138 consumes `GET /api/identity/contract`, `GET /api/identity/session` and the shared suite status view. Display sessions may also read `/display.html`, `GET /api/suite/theme` and `GET /api/suite/recipe`. Keep `identity.display.enabled` off until that display path is reviewed.

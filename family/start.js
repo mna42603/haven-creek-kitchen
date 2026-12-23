@@ -18,6 +18,7 @@ const cloudVisionEnabled=config.cloudVision?.enabled===true || process.env.HCK_C
 console.log(cloudVisionEnabled ? 'kitchen-cloud-vision configured' : 'kitchen-cloud-vision off')
 console.log(config.identity?.sso?.enabled===true ? 'kitchen-sso configured' : 'kitchen-sso off')
 console.log(config.identity?.sso?.enabled===true && config.identity?.display?.enabled===true ? 'kitchen-display configured' : 'kitchen-display off')
+console.log(config.suite?.enabled===true ? 'kitchen-suite configured' : 'kitchen-suite off')
 const mail=createMail(config)
 await mail.verify()
 const sms=createSms(config)

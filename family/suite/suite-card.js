@@ -26,11 +26,15 @@
   }
   function resolveState(input){
     if(input.disabled)return 'disabled'
+    if(input.revoked)return 'revoked'
+    if(input.locked)return 'locked'
     if(input.signedIn===false||input.allowed===false)return 'signed-out'
     if(input.reachable===false)return 'unreachable'
     const payload=input.payload
     if(!payload)return 'unreachable'
     const now=input.now||Date.now()
+    const expires=Date.parse(payload.expiresAt||'')
+    if(Number.isFinite(expires)&&now>expires)return 'expired'
     const fresh=Date.parse(payload.freshUntil||'')
     if(Number.isFinite(fresh)&&now>fresh)return 'stale'
     const scans=payload.scans
@@ -55,6 +59,10 @@
     const meal=payload&&payload.meal
     if(!meal||meal.state==='unavailable'){
       wrap.append(el('p','suite-card-note','Dinner unavailable'))
+      return wrap
+    }
+    if(meal.state==='removed'){
+      wrap.append(el('p','suite-card-note','Meal removed'))
       return wrap
     }
     if(meal.state!=='planned'||!meal.dinner){
@@ -118,7 +126,23 @@
       host.append(el('p','suite-card-empty','Sign in to see Kitchen'))
       return
     }
-    const payload=input.payload||input.lastKnown||null
+    if(state==='revoked'){
+      host.append(el('p','suite-card-empty','Display access revoked'))
+      return
+    }
+    if(state==='locked'){
+      host.append(el('p','suite-card-empty','Display locked'))
+      return
+    }
+    if(state==='expired'){
+      host.append(el('p','suite-card-empty','Meal summary expired'))
+      return
+    }
+    const payload=(state==='stale'?null:input.payload)||(state==='unreachable'?input.lastKnown:input.payload)||null
+    if(state==='stale'){
+      host.append(el('p','suite-card-empty','Meal summary is stale'))
+      return
+    }
     const now=input.now||Date.now()
     const shared=input.view==='shared'
     const header=el('header','suite-card-header')

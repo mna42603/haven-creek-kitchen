@@ -1,6 +1,8 @@
-import {escapeHtml,suitePages} from './config.js'
+import {escapeHtml,joinBase,suitePages} from './config.js'
 
-const SUITE_HEAD='<link rel="stylesheet" href="/family/suite/suite-rail.css"><script defer src="/family/suite/suite-rail.js"></script>'
+function asset(suite,file){
+  return escapeHtml(joinBase(suite.basePath,'family/suite/'+file))
+}
 
 function railMarkup(suite){
   const home=escapeHtml(suite.homeHref)
@@ -38,10 +40,19 @@ function railMarkup(suite){
 
 export function applySuiteShell(html,path,suite){
   if(!suite||!suitePages(path)||typeof html!=='string')return html
+  const head='<link rel="stylesheet" href="'+asset(suite,'suite-rail.css')+'">'+
+    '<link rel="stylesheet" href="'+asset(suite,'theme.css')+'">'+
+    '<script defer src="'+asset(suite,'suite-rail.js')+'"></script>'+
+    '<script defer src="'+asset(suite,'theme-client.js')+'"></script>'
   let out=html
-  if(!out.includes('suite-rail.css'))out=out.replace('</head>',SUITE_HEAD+'</head>')
-  out=out.replace(/<body([^>]*)>/,(full,attrs)=>'<body'+attrs+' data-suite="homestead">')
-  out=out.replace(/<main(\s|>)/,'<main id="kitchen-content" tabindex="-1"$1')
-  out=out.replace(/<header class="farm-masthead">/,railMarkup(suite)+'<header class="farm-masthead">')
+  if(!out.includes('suite-rail.css'))out=out.replace('</head>',head+'</head>')
+  const base=escapeHtml(suite.basePath||'/')
+  out=out.replace(/<body([^>]*)>/,(full,attrs)=>'<body'+attrs+' data-suite="homestead" data-suite-base="'+base+'">')
+  if(!/<main[^>]*id="kitchen-content"/.test(out))
+    out=out.replace(/<main(\s|>)/,'<main id="kitchen-content" tabindex="-1"$1')
+  if(path!=='/display.html')
+    out=out.replace(/<header class="farm-masthead">/,railMarkup(suite)+'<header class="farm-masthead">')
+  else if(!out.includes('suite-rail'))
+    out=out.replace(/<body([^>]*)>/,full=>full+railMarkup(suite))
   return out
 }

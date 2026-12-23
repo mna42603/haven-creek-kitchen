@@ -1,0 +1,36 @@
+/* Suite theme tokens. Loaded only when suite mode is on. Never sets html font-size. */
+[data-suite] {
+  --suite-ink: #342c24;
+  --suite-muted: #574c3f;
+  --suite-paper: #faf5eb;
+  --suite-cream: #fffaf0;
+  --suite-line: #d8c8ab;
+  --suite-deep: #123333;
+  --suite-evergreen: #203b2d;
+  --suite-gold: #b29a70;
+  --suite-sage: #dce1ce;
+  --suite-rust: #9a4320;
+  --suite-rail: #efe6d3;
+  --suite-font-body: system-ui, sans-serif;
+  --suite-font-heading: Georgia, "Times New Roman", serif;
+  --suite-target: 2.75rem;
+  --suite-gap: 0.65rem;
+  --suite-focus-width: 0.1875rem;
+  --suite-focus: #9a4320;
+  --suite-focus-halo: #fff9ed;
+  --suite-accent: #9a4320;
+}
+[data-suite][data-suite-contrast="more"] {
+  --suite-ink: #1b1612;
+  --suite-muted: #2c261f;
+  --suite-line: #6b5a3e;
+  --suite-deep: #071c1c;
+  --suite-focus: #6e2c12;
+}
+@media (prefers-contrast: more) {
+  [data-suite] {
+    --suite-ink: #1b1612;
+    --suite-muted: #2c261f;
+    --suite-line: #6b5a3e;
+  }
+}

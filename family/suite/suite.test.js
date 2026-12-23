@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {kitchen} from '../server.js'
 import {resolveSuite,safePath} from './config.js'
+import './contract.test.js'
 
 const HOST='https://kitchen.example.invalid'
 const SUITE={
@@ -174,10 +175,12 @@ test('GET /api/suite/status enforces auth, views, cache and schema',async t=>{
   assert.equal(shared.status,200)
   assert.equal(shared.cache,'private, no-store')
   const sharedBody=parse(shared)
-  assert.deepEqual(Object.keys(sharedBody).sort(),['app','contractVersion','freshUntil','generatedAt','meal'])
+  assert.deepEqual(Object.keys(sharedBody).sort(),['app','contractVersion','expiresAt','freshUntil','generatedAt','meal','view'])
   assert.equal(sharedBody.contractVersion,1)
+  assert.equal(sharedBody.view,'shared')
   assert.deepEqual(sharedBody.app,{id:'kitchen',name:'Kitchen',href:'/kitchen/'})
   assert.equal(sharedBody.meal.state,'planned')
+  assert.equal(sharedBody.meal.dinner.id,'classic-pot-roast-with-carrots-and-onions')
   assert.equal(sharedBody.meal.dinner.title,'Classic Pot Roast with Carrots and Onions')
   assert.equal(sharedBody.meal.dinner.serves,6)
   assert.equal(sharedBody.meal.dinner.image,'/kitchen/assets/recipes/classic-pot-roast-with-carrots-and-onions-640.webp')

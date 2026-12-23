@@ -1,0 +1,76 @@
+/* Shared Kitchen display. rem units only. Never sets html font-size. */
+.suite-display {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--suite-paper, #faf5eb);
+  color: var(--suite-ink, #342c24);
+  font-family: var(--suite-font-body, system-ui, sans-serif);
+  overflow-x: hidden;
+}
+.suite-display main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+.suite-display-title {
+  font-family: var(--suite-font-heading, Georgia, "Times New Roman", serif);
+  color: var(--suite-deep, #123333);
+  font-size: 1.75rem;
+  margin: 0 0 0.75rem;
+}
+.suite-display-status,
+.suite-display-fallback,
+.suite-display-note {
+  color: var(--suite-muted, #574c3f);
+}
+.suite-display-tile,
+.suite-display-back,
+.suite-display a,
+.suite-display button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  box-sizing: border-box;
+}
+.suite-display-tile {
+  display: block;
+  width: min(100%, 36rem);
+  padding: 1rem;
+  text-align: left;
+  background: var(--suite-cream, #fffaf0);
+  color: var(--suite-deep, #123333);
+  border: 0.125rem solid var(--suite-line, #d8c8ab);
+  font: inherit;
+  cursor: pointer;
+}
+.suite-display-recipe {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+}
+.suite-display-recipe h2 {
+  font-family: var(--suite-font-heading, Georgia, "Times New Roman", serif);
+  color: var(--suite-deep, #123333);
+  margin: 0;
+}
+.suite-display :focus-visible {
+  outline: var(--suite-focus-width, 0.1875rem) solid var(--suite-focus, #9a4320);
+  outline-offset: 0.125rem;
+  box-shadow: 0 0 0 0.125rem var(--suite-focus-halo, #fff9ed);
+}
+.suite-display-back {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.4rem 0.85rem;
+  background: var(--suite-evergreen, #203b2d);
+  color: #faf5eb;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+@media (max-width: 40rem) {
+  .suite-display-tile { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suite-display * { transition: none; animation: none; }
+}

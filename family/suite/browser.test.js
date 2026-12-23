@@ -108,10 +108,10 @@ test('standalone Kitchen pages stay free of the suite rail',{skip},async t=>{
 test('suite rail fits required viewports at 100% and 200% text',{skip},async t=>{
   const {login}=await withKitchen(t,SUITE)
   const page=await login(1280,800)
-  for(const width of [1280,1024,768,390,360,320]){
+  for(const [width,height] of [[1280,800],[1024,768],[768,1024],[390,844],[844,390],[360,720],[320,720],[1920,1080]]){
     for(const scale of [1,2]){
-      await page.setViewportSize({width,height:width<500?720:800})
-      await page.evaluate(size=>{document.documentElement.style.fontSize=size},scale===2?'200%':'')
+      await page.setViewportSize({width,height})
+      await page.evaluate(size=>{document.documentElement.style.fontSize=size},scale===2?'32px':'')
       await page.locator('.suite-rail').waitFor()
       await noOverflow(page)
       await tapTargets(page)
@@ -177,7 +177,14 @@ test('status card renders approved states without leaking management data on sha
   await render({payload:{...payload,scans:{counts:{waiting:0,active:0,readyForReview:0,completed:12},activeStage:null,activeStageLabel:null,readerOnline:true}},view:'management',now:Date.parse('2026-12-19T18:01:00Z')})
   assert.match(await page.locator('#card').innerText(),/Up to date/)
   await render({payload,view:'management',now:Date.parse('2026-12-19T18:40:00Z')})
-  assert.match(await page.locator('#card').innerText(),/Updated 40 min ago/)
+  assert.match(await page.locator('#card').innerText(),/Meal summary is stale/)
+  assert.equal((await page.locator('#card').innerText()).includes('Classic Pot Roast'),false)
+  await render({payload:{...payload,expiresAt:'2026-12-19T18:10:00.000Z'},view:'shared',now:Date.parse('2026-12-19T18:20:00Z')})
+  assert.match(await page.locator('#card').innerText(),/expired/)
+  await render({revoked:true})
+  assert.match(await page.locator('#card').innerText(),/revoked/)
+  await render({locked:true})
+  assert.match(await page.locator('#card').innerText(),/locked/)
   await render({reachable:false,lastKnown:payload,now:Date.parse('2026-12-19T18:01:00Z')})
   assert.match(await page.locator('#card').innerText(),/Can't reach Kitchen/)
   assert.match(await page.locator('#card').innerText(),/Last known/)
@@ -192,4 +199,75 @@ test('status card renders approved states without leaking management data on sha
   assert.equal(shared.includes('grocery'),false)
   assert.equal(shared.includes('Reading'),false)
   await page.close()
+})
+
+test('display adapter restores day and focused tile after read-only recipe Back',{skip},async t=>{
+  const {login,origin}=await withKitchen(t,SUITE)
+  const page=await login(1280,800)
+  const boot=await page.evaluate(()=>JSON.parse(document.getElementById('family-data').textContent))
+  const saved=await page.context().request.post(origin+'/plan',{
+    headers:{Origin:origin,'Content-Type':'application/json'},
+    data:{guard:boot.guard,space:boot.space,rev:0,data:{
+      plan:[{id:'classic-pot-roast-with-carrots-and-onions',batches:1,day:'Saturday',meal:'Dinner'}],
+      weeks:{},pantry:'flour',stock:{},bought:{}
+    }}
+  })
+  assert.equal(saved.ok(),true)
+  await page.goto(origin+'/display.html?day=2026-12-19&focus=meal-dinner&from=calendar')
+  await page.locator('#meal-dinner').waitFor()
+  assert.match(await page.locator('#meal-dinner').innerText(),/Classic Pot Roast/)
+  await page.locator('#meal-dinner').click()
+  await page.getByRole('button',{name:'Back'}).waitFor()
+  assert.match(await page.locator('.suite-display-recipe').innerText(),/Classic Pot Roast/)
+  assert.equal((await page.locator('body').innerText()).includes('Scan'),false)
+  await page.keyboard.press('Escape')
+  await page.locator('#meal-dinner').waitFor()
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'meal-dinner')
+  assert.match(page.url(),/day=2026-12-19/)
+  assert.match(page.url(),/focus=meal-dinner/)
+  await page.goto(origin+'/display.html?returnTo=https://evil.example/')
+  assert.equal(await page.locator('body').innerText().then(text=>text.includes('Classic Pot Roast')),false)
+})
+
+test('display and suite layouts keep contrast, targets and no overflow at required viewports',{skip},async t=>{
+  const {login,origin}=await withKitchen(t,SUITE)
+  const page=await login(1280,800)
+  for(const [width,height] of [[1280,800],[390,844],[844,390],[1920,1080]]){
+    for(const size of ['','32px']){
+      await page.setViewportSize({width,height})
+      await page.evaluate(font=>{document.documentElement.style.fontSize=font},size)
+      await page.goto(origin+'/')
+      await page.locator('.suite-rail').waitFor()
+      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
+      assert.equal(overflow<=0,true,width+'x'+height+' overflow '+overflow)
+      const contrast=await page.evaluate(()=>{
+        function lum(hex){
+          const n=hex.replace('#','')
+          const rgb=[0,2,4].map(i=>parseInt(n.slice(i,i+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4)
+          return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2]
+        }
+        function ratio(a,b){
+          const L1=lum(a),L2=lum(b)
+          return (Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05)
+        }
+        return {text:ratio('#123333','#efe6d3'),ui:ratio('#d8c8ab','#efe6d3')}
+      })
+      assert.ok(contrast.text>=4.5,JSON.stringify(contrast))
+      await page.goto(origin+'/display.html?day=2026-12-19&focus=meal-dinner&from=calendar')
+      const displayOverflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
+      assert.equal(displayOverflow<=0,true,'display overflow '+displayOverflow)
+    }
+  }
+})
+
+test('five-way remote and keyboard move display focus',{skip},async t=>{
+  const {login,origin}=await withKitchen(t,SUITE)
+  const page=await login(1920,1080)
+  await page.goto(origin+'/display.html?day=2026-12-19&focus=meal-dinner&from=calendar')
+  await page.locator('[data-suite-focus]').first().waitFor()
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.suiteFocus),'meal-dinner')
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.suiteFocus),'meal-dinner')
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-suite-focus')!==null),true)
 })

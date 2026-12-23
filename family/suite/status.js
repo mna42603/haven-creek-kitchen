@@ -2,6 +2,7 @@ import {createRequire} from 'node:module'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {joinBase,safePath} from './config.js'
+import {safeDay} from './nav.js'
 
 const require=createRequire(import.meta.url)
 const MealChoices=require('../../meal-choices.js')
@@ -35,10 +36,16 @@ const STAGE_LABEL={
   manual:'Could not finish'
 }
 const FRESH_MS=5*60*1000
+const EXPIRE_MS=15*60*1000
 
 function isoDay(ms){
   const d=new Date(ms)
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+function dayMs(day,fallback){
+  if(!day)return fallback
+  const ms=Date.parse(day+'T12:00:00')
+  return Number.isFinite(ms)?ms:fallback
 }
 function mondayOf(ms){
   const d=new Date(ms)
@@ -72,11 +79,12 @@ function dinnerFor(planData,recipes,basePath,ms){
   const entry=(week.plan||[]).find(item=>item&&item.day===weekday&&mealType(item)==='Dinner')
   if(!entry)return {day,dinner:null,state:'none'}
   const recipe=recipes.find(r=>r.id===entry.id)
-  if(!recipe||!MealChoices.ready(recipe)||typeof recipe.title!=='string'||!recipe.title.trim())
+  if(!recipe)return {day,dinner:null,state:'removed',recipeId:typeof entry.id==='string'?entry.id:null}
+  if(!MealChoices.ready(recipe)||typeof recipe.title!=='string'||!recipe.title.trim())
     return {day,dinner:null,state:'unavailable'}
   const serves=Number.isFinite(recipe.servings)?Math.max(1,Math.round(recipe.servings*(entry.batches||1))):null
   const imageRel=media.get(recipe.id)
-  const dinner={title:recipe.title.trim().slice(0,120)}
+  const dinner={id:recipe.id,title:recipe.title.trim().slice(0,120)}
   if(serves)dinner.serves=serves
   if(imageRel)dinner.image=joinBase(basePath,imageRel)
   return {day,dinner,state:'planned'}
@@ -100,20 +108,29 @@ function emptyScans(){
   return {counts:{waiting:0,active:0,readyForReview:0,completed:0},activeStage:null,activeStageLabel:null,readerOnline:false}
 }
 
-export function suiteStatus({view,space,user,planRow,suite,now,version,captures,publications}){
+export function parseDay(url,now){
+  const raw=url.searchParams.get('day')
+  if(raw===null||raw==='')return isoDay(now())
+  return safeDay(raw)
+}
+
+export function suiteStatus({view,space,user,planRow,suite,now,version,captures,publications,day,backup}){
   const generated=now()
+  const when=dayMs(day,generated)
   const basePath=suite?.basePath||'/'
   const recipes=recipesFor(publications)
   let planData=null
   if(planRow?.data){
     try{planData=JSON.parse(planRow.data)}catch{planData=null}
   }
-  const meal=planRow&&planData===null?{day:isoDay(generated),dinner:null,state:'unavailable'}:dinnerFor(planData,recipes,basePath,generated)
+  const meal=planRow&&planData===null?{day:isoDay(when),dinner:null,state:'unavailable'}:dinnerFor(planData,recipes,basePath,when)
   const shared={
     contractVersion:1,
+    view:'shared',
     app:{id:'kitchen',name:'Kitchen',href:joinBase(basePath)},
     generatedAt:new Date(generated).toISOString(),
     freshUntil:new Date(generated+FRESH_MS).toISOString(),
+    expiresAt:new Date(generated+EXPIRE_MS).toISOString(),
     meal
   }
   if(view==='shared')return shared
@@ -129,10 +146,16 @@ export function suiteStatus({view,space,user,planRow,suite,now,version,captures,
   for(const action of actions){
     if(!safePath(action.href))action.href=joinBase(basePath)
   }
+  const backupView=backup&&typeof backup==='object'?{
+    configured:!!backup.configured,
+    lastStatus:typeof backup.lastStatus==='string'?backup.lastStatus:'unconfigured',
+    stale:!!backup.stale
+  }:{configured:false,lastStatus:'unconfigured',stale:false}
   return {
     ...shared,
+    view:'management',
     service:{health,version:typeof version==='string'&&version?version.slice(0,40):'1'},
-    grocery:{needed:groceryNeeded(planData,recipes,generated)},
+    grocery:{needed:groceryNeeded(planData,recipes,when)},
     scans:{
       counts:{
         waiting:scans.counts.waiting|0,
@@ -144,11 +167,18 @@ export function suiteStatus({view,space,user,planRow,suite,now,version,captures,
       activeStageLabel:scans.activeStage?STAGE_LABEL[scans.activeStage]||scans.activeStage:null,
       readerOnline:!!scans.readerOnline
     },
+    diagnostics:{
+      workerOnline:!!scans.readerOnline,
+      backup:backupView
+    },
     actions
   }
 }
 
-export function canManage(user){
+export function canManage(user,identity){
+  const role=identity?.role
+  if(identity?.mode==='display'||role==='display'||role==='restricted')return false
+  if(role==='owner')return true
   return !!(user&&(user.owner||user.admin))
 }
 

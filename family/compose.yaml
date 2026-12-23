@@ -14,6 +14,10 @@ services:
         IMAGE_REV: ${KITCHEN_IMAGE_REV:-1}
     image: haven-creek-kitchen:${KITCHEN_IMAGE_REV:-1}
     restart: unless-stopped
+    labels:
+      homestead.os.addon: kitchen
+      homestead.os.addon.health: /health
+      homestead.os.addon.status: /api/suite/status
     init: true
     read_only: true
     privileged: false

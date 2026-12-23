@@ -5,9 +5,12 @@ import {existsSync, readFileSync} from 'node:fs'
 import {extname, isAbsolute} from 'node:path'
 import {captureStore} from './captures/store.js'
 import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries} from './pin-delivery.js'
-import {resolveSuite} from './suite/config.js'
+import {resolveSuite,stripBasePath} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
-import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
+import {canManage,parseDay,parseView,suiteStatus,unavailableBody} from './suite/status.js'
+import {themeStore} from './suite/theme.js'
+import {approvedRecipe} from './suite/recipe.js'
+import {hintFromSearch,safeRecipeId} from './suite/nav.js'
 import {resolveIdentity} from './identity/contract.js'
 import {identityService} from './identity/service.js'
 import {readBackupStatus} from './backup-status.js'
@@ -72,6 +75,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const review = JSON.parse(read('review-data.json'))
   const db = new DatabaseSync(database)
   db.exec('CREATE TABLE IF NOT EXISTS plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT); CREATE TABLE IF NOT EXISTS credits(recipe TEXT PRIMARY KEY, person TEXT); CREATE TABLE IF NOT EXISTS drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT)')
+  const themes=themeStore(db,now)
   const sql = q=>db.prepare(q)
   const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map()
   // Settings seed the initial roster. Membership changes live in SQLite.
@@ -365,7 +369,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     })
   }
   async function handle(req,res){
-    const url=new URL(req.url,origin), path=url.pathname
+    const url=new URL(req.url,origin)
+    const path=suiteMode?stripBasePath(url.pathname,suiteMode.basePath):url.pathname
     const reply=(code,value={},type='application/json')=>{
       res.writeHead(code,{'Content-Type':type+(Buffer.isBuffer(value)&&type!=='text/html'?'':'; charset=utf-8')})
       res.end(Buffer.isBuffer(value)?value:JSON.stringify(value))
@@ -645,6 +650,18 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
         res.setHeader('Set-Cookie',cookie+'=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'+(secure?'; Secure':''))
         return reply(200)
       }
+      if(path==='/api/suite/theme'){
+        if(!suiteMode)return reply(404)
+        if(!canManage(user,session.identity))return reply(403)
+        const result=themes.write(space.id,b.expectedRevision,b.tokens)
+        return reply(result.status,result.body)
+      }
+      if(path==='/api/suite/theme/rollback'){
+        if(!suiteMode)return reply(404)
+        if(!canManage(user,session.identity))return reply(403)
+        const result=themes.rollback(space.id,b.expectedRevision,b.toRevision)
+        return reply(result.status,result.body)
+      }
       if(path==='/check')return reply(200)
       if(path==='/plan'){
         if(space.id!==b.space)return reply(403)
@@ -696,22 +713,51 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(req.method!=='GET')return reply(405)
       const view=parseView(url)
       if(!view)return reply(400)
-      if(view==='management'&&!canManage(user))return reply(403)
+      const day=parseDay(url,now)
+      if(!day)return reply(400)
+      if(['return','returnTo','redirect','next','url'].some(key=>url.searchParams.has(key)))return reply(400,{error:'redirect-rejected'})
+      if(session.identity?.mode==='display'&&view!=='shared')return reply(403)
+      if(view==='management'&&!canManage(user,session.identity))return reply(403)
       try{
         const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
-        return reply(200,suiteStatus({view,space,user,planRow:row,suite:suiteMode,now,version:process.env.KITCHEN_IMAGE_REV||'1',captures,publications}))
+        const backup=typeof backupStatusFile==='string'&&backupStatusFile
+          ?readBackupStatus(backupStatusFile,{now:Date.now(),configured:true,staleAfterMs:backupStaleAfterMs})
+          :{configured:false,lastStatus:'unconfigured',stale:false}
+        return reply(200,suiteStatus({view,space,user,planRow:row,suite:suiteMode,now,version:process.env.KITCHEN_IMAGE_REV||'1',captures,publications,day,backup}))
       }catch{
         return reply(503,unavailableBody)
       }
     }
-    if(['/family/suite/suite-rail.css','/family/suite/suite-rail.js','/family/suite/suite-card.css','/family/suite/suite-card.js'].includes(path))
+    if(path==='/api/suite/theme'){
+      if(!suiteMode)return reply(404)
+      return reply(200,themes.read(space.id))
+    }
+    if(path==='/api/suite/recipe'){
+      if(['return','returnTo','redirect','next','url'].some(key=>url.searchParams.has(key)))return reply(400,{error:'redirect-rejected'})
+      const id=safeRecipeId(url.searchParams.get('id'))
+      if(!id)return reply(400,{error:'invalid-recipe'})
+      const result=approvedRecipe({id,publications})
+      if(result.error==='draft-denied')return reply(403,{error:'draft-denied'})
+      if(result.error==='removed')return reply(404,{error:'removed'})
+      if(result.error)return reply(404,{error:result.error})
+      return reply(200,result.recipe)
+    }
+    if(path==='/display.html'){
+      if(!suiteMode)return reply(404)
+      const hint=hintFromSearch(url.searchParams)
+      if(hint.error)return reply(400,{error:hint.error})
+      const html=readFileSync(new URL('./suite/display.html',import.meta.url),'utf8')
+      return reply(200,Buffer.from(applySuiteShell(html,'/display.html',suiteMode)),types['.html'])
+    }
+    if(['/family/suite/suite-rail.css','/family/suite/suite-rail.js','/family/suite/suite-card.css','/family/suite/suite-card.js','/family/suite/theme.css','/family/suite/theme-client.js','/family/suite/display.css','/family/suite/display.js'].includes(path))
       return reply(200,readFileSync(new URL('.'+path.slice('/family'.length),import.meta.url)),types[extname(path)])
     if(pages.includes(path)){
       const row=sql('SELECT * FROM plans WHERE space=?').get(space.id)
       const boot={guard,reviews:!!reviews,publications:!!publications,captures:!!captures,recognition,cloudVision:cloudOn,owner:user.owner,household:space.name,space:space.id,rev:row?.revision||0,initial:row?JSON.parse(row.data):{},id:user.id,name:user.name,admin:!!user.admin,people:[...byId.values()].map(({id,name})=>({id,name})),impersonating:impersonationMeta(session,real),canImpersonate:!!real.admin&&!session.impersonatingUserId,...(identityApi?identityApi.boot(session,bound):{}),...(build?{build:{sha:build.sha,pr:build.pr,branch:build.branch,review:build.review}}:{})}
       const html=read(path==='/'||path==='/plan'?'index.html':path.slice(1)).toString().replace("Weekly plans are saved on this browser only; not synchronized across phones.","Plans and shopping lists are saved together. Reload to see changes from another device.")
-      const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="/family/identity/client.js"></script><script src="/family/client.js"></script>'
-      const captureScript=captures && ['/scan.html','/','/index.html','/plan','/review.html'].includes(path)?'<script src="/family/captures/client.js"></script>':''
+      const prefix=suiteMode&&suiteMode.basePath!=='/'?suiteMode.basePath.replace(/\/$/,''):''
+      const script='<script id="family-data" type="application/json">'+JSON.stringify(boot).replaceAll('<','\\u003c')+'</script><script src="'+prefix+'/family/identity/client.js"></script><script src="'+prefix+'/family/client.js"></script>'
+      const captureScript=captures && ['/scan.html','/','/index.html','/plan','/review.html'].includes(path)?'<script src="'+prefix+'/family/captures/client.js"></script>':''
       const page=html.replace('<head>',()=>'<head>'+script+captureScript)
       return reply(200,Buffer.from(applySuiteShell(page,path,suiteMode)),types['.html'])
     }
