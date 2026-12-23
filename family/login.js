@@ -30,17 +30,17 @@ export function bindLogin({
     submit.hidden=false
     submit.type='submit'
     if(nextChannel==='sms'){
-      statusLine.textContent='If a code was sent, look for a text on the phone number saved for this account. It expires in ten minutes. Wait one minute before requesting another.'
+      statusLine.textContent='If a code was sent, check the email or phone saved for this account. It expires in ten minutes. Wait one minute before requesting another.'
       if(openMail)openMail.hidden=true
       if(emailFallback)emailFallback.hidden=false
       if(typeof setTimeoutImpl==='function'){
         const timer=setTimeoutImpl(()=>{
-          if(pin.required&&channel==='sms')statusLine.textContent='If a code was sent, look for a text on the phone number saved for this account. If the text is delayed, use Email me a code. The PIN still expires in ten minutes.'
+          if(pin.required&&channel==='sms')statusLine.textContent='If a code was sent, check the email or phone saved for this account. If a text is delayed, use Email me a code. The PIN still expires in ten minutes.'
         },smsDelayMs)
         if(timer&&typeof timer.unref==='function')timer.unref()
       }
     }else{
-      statusLine.textContent='If your email is on the family list, look for a PIN at '+maskEmail(email.value)+'. It expires in ten minutes. Wait one minute before requesting another.'
+      statusLine.textContent='If a code was sent, look for a PIN at '+maskEmail(email.value)+'. It expires in ten minutes. Wait one minute before requesting another.'
       showInboxLink(email.value,openMail,openMailLink)
       if(emailFallback)emailFallback.hidden=true
     }

@@ -1,17 +1,27 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Family sign-in · The Farm Kitchen</title><script type="module" src="/family/login.js"></script>
 <style>
-body{margin:0;background:#f5f1e7;color:#123333;font:17px/1.5 system-ui;display:grid;place-items:center;min-height:100dvh}
-main{width:min(88vw,380px);text-align:center;padding:2rem 0}
-h1{font:normal clamp(32px,7vw,44px) Georgia;margin:.3em 0}
+html,body{max-width:100%;overflow-x:hidden}
+body{margin:0;background:#f5f1e7;color:#123333;font:1.0625rem/1.5 system-ui;display:grid;place-items:center;min-height:100dvh}
+main{width:min(92vw,24rem);max-width:100%;text-align:center;padding:1.5rem 0;box-sizing:border-box}
+h1{font:normal clamp(2rem,7vw,2.75rem) Georgia;margin:.3em 0}
 small{display:block;font-weight:650;letter-spacing:.17em;color:#865632}
-form{text-align:left;margin-top:2rem}button,input{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;font:inherit;border:1px solid #cfc7b5;margin:6px 0 12px}
-button{background:#123333;color:white;cursor:pointer}button:disabled{opacity:.6}#again,#sms-pin,#email-fallback{background:transparent;color:#123333}
-#open-mail{margin:4px 0 12px;text-align:center}#open-mail a{display:inline-block;padding:10px 16px;border-radius:12px;border:1px solid #cfc7b5;background:#fffaf1;color:#123333;text-decoration:none;font-weight:650}
+form{text-align:left;margin-top:2rem}
+label{display:block}
+label[hidden]{display:none}
+button,input{width:100%;max-width:100%;box-sizing:border-box;min-height:44px;padding:14px;border-radius:12px;font:inherit;border:1px solid #857d6d;margin:6px 0 12px}
+button{background:#123333;color:white;cursor:pointer}
+button:disabled{opacity:.6}
+#again,#sms-pin,#email-fallback{background:transparent;color:#123333}
+#open-mail{margin:4px 0 12px;text-align:center}
+#open-mail a{display:inline-block;min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid #857d6d;background:#fffaf1;color:#123333;text-decoration:none;font-weight:650;box-sizing:border-box}
+.hint{margin:0 0 12px;color:#123333;font-size:.95rem}
+:focus-visible{outline:3px solid #865632;outline-offset:2px}
 </style></head><body><main><img width="110" alt="Haven Creek Farm" src="/assets/haven-creek-logo.png">
 <small>FAMILY SIGN-IN</small><h1>The Farm Kitchen</h1>Share family recipes. Plan your household’s week together.
 <form><label>Email address<input required type="email" autocomplete="email" id="email"></label>
 <label hidden>Six-digit PIN<input id="pin" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
+<p class="hint">If this email is on the family list, a one-time PIN goes to the email or phone saved for that account.</p>
 <p role="status"></p><p id="open-mail" hidden><a id="open-mail-link" href="mailto:" target="_blank" rel="noopener noreferrer">Open your email</a></p>
 <button id="email-pin">Email me a code</button><button type="button" id="sms-pin" hidden>Text me a code</button>
 <button type="button" id="email-fallback" hidden>Email me a code</button>
