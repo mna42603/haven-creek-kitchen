@@ -91,8 +91,29 @@ body.review-page main .confirm-reading button[aria-pressed=true]:focus,
 body.review-page main .confirm-reading button[aria-pressed=true]:focus-visible,
 body.review-page main .confirm-reading button[aria-pressed=true]:active{background:var(--deep);background-color:var(--deep);color:var(--paper)}
 #review-confirm{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
-.confirm-line{padding:.45rem 0;border-bottom:1px solid #e4d7bf}
+.confirm-line,.confirm-step{padding:.45rem 0;border-bottom:1px solid #e4d7bf;display:flex;flex-wrap:wrap;align-items:flex-start;gap:.45rem}
+.confirm-line-text,.confirm-step label,.confirm-new-line label,.confirm-new-step label{flex:1 1 12rem;min-width:0}
+.confirm-remove{
+ min-height:2.75rem;min-width:2.75rem;padding:.45rem .8rem;
+ border:2px solid #7a3418;background:#fffdf7;color:#5c2d16;font-weight:800
+}
+body.review-page main .confirm-remove:hover,
+body.review-page main .confirm-remove:focus,
+body.review-page main .confirm-remove:focus-visible,
+body.review-page main .confirm-remove:active{
+ background:#fbeee3;border-color:#5c2d16;color:#5c2d16
+}
+.confirm-remove:focus-visible{outline:3px solid #8a6a34;outline-offset:2px}
 .confirm-flagged{background:#faf2e4;border-left:4px solid #9a4320;padding:.55rem .7rem;border-radius:.4rem;scroll-margin:5.5rem 0}
+.confirm-flagged .fraction-review,
+.confirm-flagged .confirm-check-badge,
+.confirm-flagged .confirm-reason,
+.confirm-flagged .confirm-save-hint,
+.confirm-line .confirm-row-error,
+.confirm-line .confirm-row-status,
+.confirm-step .confirm-row-error,
+.confirm-new-line .confirm-field-error,
+.confirm-new-step .confirm-field-error{flex:1 1 100%}
 .confirm-flagged.is-needed{outline:3px solid #8a6a34;outline-offset:2px}
 .confirm-save-hint{margin:.15rem 0 .45rem;color:#5c2d16;font-weight:700;overflow-wrap:anywhere;scroll-margin-top:5.5rem}
 .fraction-review{display:grid;gap:.55rem;margin:.45rem 0}
@@ -129,11 +150,11 @@ body.review-page main .fraction-actions .edit-line:active{
 .confirm-row-error{color:#7a3418}
 .confirm-line.is-saving{opacity:.78}
 .confirm-add{margin:.55rem 0}
-.confirm-add button,.confirm-new-line input,.confirm-new-step input,.fraction-amount input{
+.confirm-add button,.confirm-new-line input,.confirm-new-step input,.confirm-step input,.fraction-amount input{
  min-height:2.75rem;min-width:2.75rem
 }
-.confirm-new-line,.confirm-new-step{display:grid;gap:.35rem;margin:.45rem 0}
-.confirm-new-line input,.confirm-new-step input{width:100%;max-width:100%}
+.confirm-new-line,.confirm-new-step,.confirm-step{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.35rem;margin:.45rem 0}
+.confirm-new-line input,.confirm-new-step input,.confirm-step input{width:100%;max-width:100%;flex:1 1 12rem}
 .fraction-fallback{margin:.35rem 0;color:#5c2d16;font-weight:700}
 @media(max-width:52rem){
  .fraction-review-pair{grid-template-columns:1fr}

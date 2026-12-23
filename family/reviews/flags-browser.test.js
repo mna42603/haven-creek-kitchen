@@ -84,7 +84,7 @@ test('save to cookbook keeps ingredient edits, looks-right checks, yield and dir
   await confirm.getByRole('button',{name:'Looks right'}).click()
   await confirm.getByText('Nothing to double-check. Review and save.').waitFor()
   await confirm.getByLabel('Yield').fill('2 bowls')
-  await confirm.getByLabel('Directions').fill('Stir well and serve.')
+  await confirm.getByLabel('Step 1',{exact:true}).fill('Stir well and serve.')
   await confirm.getByRole('button',{name:'Save to cookbook'}).click()
   await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
   const stored=await page.evaluate(async id=>{
@@ -100,7 +100,7 @@ test('save to cookbook keeps ingredient edits, looks-right checks, yield and dir
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
   await confirm.getByLabel('Yield').waitFor()
   assert.equal(await confirm.getByLabel('Yield').inputValue(),'2 bowls')
-  assert.equal(await confirm.getByLabel('Directions').inputValue(),'Stir well and serve.')
+  assert.equal(await confirm.getByLabel('Step 1',{exact:true}).inputValue(),'Stir well and serve.')
   await confirm.locator('.confirm-line-text',{hasText:'3/4 cup oats'}).waitFor()
   await confirm.locator('.confirm-line-text',{hasText:'1 pinch salt'}).waitFor()
   await confirm.getByText('Nothing to double-check. Review and save.').waitFor()
