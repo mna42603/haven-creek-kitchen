@@ -30,7 +30,9 @@ test('cloud re-read stays hidden when the server flag is off',{skip},async t=>{
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
   await page.locator('#review-confirm').getByText('Read locally').waitFor()
   await page.getByText('Read locally').waitFor()
+  await page.getByText('Cloud AI re-read is off. Local reading stays on this computer.').waitFor()
   assert.equal(await page.getByRole('button',{name:'Re-read with Cloud AI'}).count(),0)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
 })
 
 test('enabled review shows a privacy notice before a cloud re-read',{skip},async t=>{
@@ -54,4 +56,26 @@ test('enabled review shows a privacy notice before a cloud re-read',{skip},async
   assert.equal(job.readerMode,'cloud_fallback')
   assert.equal(job.state,'queued')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const tap=await confirm.getByRole('button',{name:'Re-read with Cloud AI'}).boundingBox()
+  assert.ok(tap && tap.height>=44 && tap.width>=44)
+})
+
+async function overflowAt(page,width,height,rootPx){
+  await page.setViewportSize({width,height})
+  await page.evaluate(px=>{document.documentElement.style.fontSize=px+'px'},rootPx)
+  return page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)
+}
+
+test('cloud review controls stay within the viewport at desktop and phone sizes',{skip},async t=>{
+  const {login,origin,worker}=await browsers(t,{cloudVisionEnabled:true})
+  const page=await login('cook',1280,800)
+  const saved=await seed(page)
+  await finishScan(page,worker,saved)
+  await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
+  await page.locator('#review-confirm').getByText('Read locally').waitFor()
+  for(const [width,height] of [[1280,800],[390,844]]){
+    for(const root of [16,32]){
+      assert.equal(await overflowAt(page,width,height,root),true,width+'x'+height+' @'+root)
+    }
+  }
 })

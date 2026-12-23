@@ -10,6 +10,7 @@ import {applySuiteShell} from './suite/html.js'
 import {canManage,parseView,suiteStatus,unavailableBody} from './suite/status.js'
 import {resolveIdentity} from './identity/contract.js'
 import {identityService} from './identity/service.js'
+import {mapRole} from './identity/contract.js'
 import {readBackupStatus} from './backup-status.js'
 
 // Independently shipped pilot modules. A missing module leaves its routes off.
@@ -43,7 +44,7 @@ function validPlan(data){
 const proxied = headers => Object.keys(headers).some(h=>h==='forwarded'||h.startsWith('x-forwarded-')||h.startsWith('tailscale-'))
 const lines = str => (str||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,identity,backupStatusFile,backupStaleAfterMs}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,cloudVisionDailyCap,cloudVisionMonthlyCap,identity,backupStatusFile,backupStaleAfterMs}) {
   const suiteMode=resolveSuite(suite)
   const identityMode=resolveIdentity(identity)
   const secure = origin.startsWith('https://')
@@ -285,7 +286,11 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     return true
   }
   const cloudOn=cloudVisionEnabled===true
-  const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult,{cloudVisionEnabled:cloudOn})
+  const captures=captureDirectory && captureStore(db,captureDirectory,now,onJobResult,{
+    cloudVisionEnabled:cloudOn,
+    cloudVisionDailyCap:Number.isSafeInteger(cloudVisionDailyCap)?cloudVisionDailyCap:undefined,
+    cloudVisionMonthlyCap:Number.isSafeInteger(cloudVisionMonthlyCap)?cloudVisionMonthlyCap:undefined
+  })
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
   const reviews=captures && reviewFactory && reviewFactory(db,now)
   const publications=reviews && publicationFactory && publicationFactory(db,now,reviews,{member:liveMember})
@@ -442,7 +447,14 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const id=bound.effective.id
       try{
         const service=revision ? (publications && /\/(publish|unpublish|delete)$/.test(path) ? publications : reviews) : captures
-        return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply,{admin:!!bound.effective.admin})
+        const role=session.identity?.role
+        const mapped=role?mapRole(role):null
+        return service.request(id,households.get(id).id,req.method,path,b,req.headers,reply,{
+          admin:!!bound.effective.admin,
+          write:mapped?mapped.write:true,
+          restricted:!!mapped&&!mapped.write,
+          display:!!mapped?.display
+        })
       }
       catch(err){if(err.status)return reply(err.status);throw err}
     }

@@ -515,13 +515,27 @@ function privateReviews(family){
  }
  function readerPill(record,job){
   const engine=(record&&record.readerEngine)||(job&&job.readerEngine)||(job&&job.result&&job.result.readerEngine)||'local';
-  const pill=N('span',engine==='cloud_fallback'?'Cloud fallback':'Read locally');
+  const cloud=engine==='cloud_fallback';
+  const tier=(record&&record.readerTier)||(job&&job.readerTier)||(job&&job.result&&job.result.readerTier);
+  const reason=(record&&record.readerReason)||(job&&job.readerReason)||(job&&job.result&&job.result.readerReason);
+  const model=(record&&record.readerModel)||(job&&job.readerModel)||(job&&job.result&&job.result.readerModel);
+  let label=cloud?'Cloud fallback':'Read locally';
+  if(cloud&&(tier==='fast'||tier==='flagship'))label+=' · '+tier;
+  if(cloud&&typeof model==='string'&&model)label+=' · '+model;
+  const pill=N('span',label);
   pill.className='reader-engine-pill';
-  pill.dataset.readerEngine=engine==='cloud_fallback'?'cloud_fallback':'local';
+  pill.dataset.readerEngine=cloud?'cloud_fallback':'local';
+  if(cloud&&reason)pill.title='Cloud fallback reason: '+reason.replace(/_/g,' ');
   return pill;
  }
  function cloudRereadBox(captureId,version,owner){
-  if(!family.cloudVision||!owner||!captureId||!FamilyKitchen.captureAPI?.cloudReread)return null;
+  if(!owner||!captureId)return null;
+  if(!family.cloudVision){
+   const off=N('div');off.className='cloud-reread cloud-reread-off';
+   off.append(N('p','Cloud AI re-read is off. Local reading stays on this computer.'));
+   return off;
+  }
+  if(!FamilyKitchen.captureAPI?.cloudReread)return null;
   const box=N('div');box.className='cloud-reread';
   const open=button('Re-read with Cloud AI',()=>{noticeBox.hidden=false;confirmSend.focus();});
   const noticeBox=N('div');noticeBox.className='cloud-reread-notice';noticeBox.hidden=true;

@@ -124,12 +124,14 @@ test('a cloud fallback result opens a new review revision with engine metadata',
   assert.equal(first.readerEngine,'local')
   db.prepare("UPDATE capture_jobs SET result=? WHERE capture='card'").run(JSON.stringify({
     evidence:[{pageId:'p',box:[.2,.1,.3,.4],raw:'1 cup oats',engine:'cloud_fallback/1',alternatives:[],uncertain:false,reason:null}],
-    readerEngine:'cloud_fallback',readerModel:'synthetic-vision'
+    readerEngine:'cloud_fallback',readerModel:'synthetic-vision',readerTier:'flagship',readerReason:'manual'
   }))
   const second=start()
   assert.notEqual(second.id,first.id)
   assert.equal(second.readerEngine,'cloud_fallback')
   assert.equal(second.readerModel,'synthetic-vision')
+  assert.equal(second.readerTier,'flagship')
+  assert.equal(second.readerReason,'manual')
   assert.equal(start().id,second.id)
 })
 test('a multipage ingredient uses the selected original and server crop across revisions',t=>{

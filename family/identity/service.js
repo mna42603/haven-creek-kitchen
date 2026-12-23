@@ -171,6 +171,7 @@ export function identityService(db,now,identity,hooks){
     }
     if(mapped.display)return {status:403,body:{error:'display-denied'}}
     if(!mapped.write&&(method!=='GET'&&WRITE_PATHS.has(path)))return {status:403,body:{error:'restricted'}}
+    if(!mapped.write&&method==='POST'&&/\/cloud-reread$/.test(path))return {status:403,body:{error:'restricted'}}
     if(!mapped.manage&&(path==='/members'||path==='/members/add'||path==='/members/remove'))return {status:403,body:{error:'restricted'}}
     if(path==='/api/suite/status'&&method==='GET')return null
     if((path==='/scan.html'||path==='/review.html')&&!mapped.write)return {status:403,body:{error:'denied-deep-link'}}

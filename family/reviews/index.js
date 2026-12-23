@@ -94,9 +94,11 @@ export function reviewService(db,now=Date.now) {
     const quality=payload.quality||null
     const readerEngine=payload.readerEngine==='cloud_fallback'?'cloud_fallback':'local'
     const readerModel=typeof payload.readerModel==='string'?payload.readerModel.replace(/[^\w.:/-]/g,'').slice(0,80)||null:null
+    const readerTier=readerEngine==='cloud_fallback'&&(payload.readerTier==='fast'||payload.readerTier==='flagship')?payload.readerTier:null
+    const readerReason=readerEngine==='cloud_fallback'&&['manual','missing_fields','parse_failed','uncertainty','quantity_disagreement','nonsensical'].includes(payload.readerReason)?payload.readerReason:null
     const fields=fillEmptyFields(JSON.parse(c.fields),recipe)
     const text=c.text||payload.transcription||''
-    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality,readerEngine,readerModel})
+    return create(c,r?.id,{fields,text,pages,evidence,readings:{},recipe,quality,readerEngine,readerModel,readerTier,readerReason})
   }
   const fieldValue=(snapshot,field)=>{
     if (field==='complete') return 'complete'
