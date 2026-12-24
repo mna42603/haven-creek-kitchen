@@ -1,0 +1,157 @@
+{
+  "version": 2,
+  "hashes": [
+    "40240471e31ba88f9e9861332895a058d0ed15ef68e03ab86422e778ab57667c"
+  ],
+  "resultId": "a1093840-dfa8-4f18-8a16-11795990ec2d",
+  "pipeline": "v1",
+  "worker": "hck-worker/0.1.0",
+  "engines": [
+    {
+      "name": "mock-region",
+      "version": "1"
+    }
+  ],
+  "pages": [
+    {
+      "pageId": "p1",
+      "status": "ok"
+    }
+  ],
+  "evidence": [
+    {
+      "pageId": "p1",
+      "box": [
+        0.05645,
+        0.08523,
+        0.37339,
+        0.04886
+      ],
+      "raw": "Buttermilk Biscuits",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r0"
+    },
+    {
+      "pageId": "p1",
+      "box": [
+        0.05565,
+        0.17955,
+        0.32177,
+        0.04773
+      ],
+      "raw": "2 cups all-purpose flour",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r1"
+    },
+    {
+      "pageId": "p1",
+      "box": [
+        0.05645,
+        0.26136,
+        0.29677,
+        0.04773
+      ],
+      "raw": "1 tbsp baking powder",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r2"
+    },
+    {
+      "pageId": "p1",
+      "box": [
+        0.05645,
+        0.34318,
+        0.16855,
+        0.04773
+      ],
+      "raw": "1/2 tsp salt",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r3"
+    },
+    {
+      "pageId": "p1",
+      "box": [
+        0.05565,
+        0.425,
+        0.24758,
+        0.04773
+      ],
+      "raw": "6 tbsp cold butter",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r4"
+    },
+    {
+      "pageId": "p1",
+      "box": [
+        0.05565,
+        0.50682,
+        0.25242,
+        0.04773
+      ],
+      "raw": "3/4 cup buttermilk",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r5"
+    },
+    {
+      "pageId": "p1",
+      "box": [
+        0.05645,
+        0.58864,
+        0.39355,
+        0.03977
+      ],
+      "raw": "Bake at 450 F for 12 minutes.",
+      "engine": "mock-region/1",
+      "alternatives": [],
+      "uncertain": false,
+      "reason": null,
+      "confidence": 0.9,
+      "kind": "line",
+      "struck": false,
+      "abstain": false,
+      "cropRef": "p1-r6"
+    }
+  ],
+  "timingMs": 225
+}

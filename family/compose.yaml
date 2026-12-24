@@ -1,20 +1,73 @@
+# Private family service for Synology Container Manager on DSM 7.2.
+# Bridge network only. The published port is loopback and configurable.
+# Do not set host networking, privileged mode, or host ports 80, 443, 5000, or 5001.
+name: ${KITCHEN_PROJECT:-haven-creek-kitchen}
+
 services:
   kitchen:
     build:
       context: ..
       dockerfile: family/Dockerfile
+      args:
+        APP_UID: ${KITCHEN_UID:-1000}
+        APP_GID: ${KITCHEN_GID:-1000}
+        IMAGE_REV: ${KITCHEN_IMAGE_REV:-1}
+    image: haven-creek-kitchen:${KITCHEN_IMAGE_REV:-1}
     restart: unless-stopped
+    labels:
+      homestead.os.addon: kitchen
+      homestead.os.addon.health: /health
+      homestead.os.addon.status: /api/suite/status
     init: true
     read_only: true
+    privileged: false
+    user: "${KITCHEN_UID:-1000}:${KITCHEN_GID:-1000}"
     security_opt:
       - no-new-privileges:true
-    cap_drop: [ALL]
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    cpus: "1.0"
+    mem_limit: 512m
+    mem_reservation: 128m
     environment:
       KITCHEN_BIND: 0.0.0.0
+      KITCHEN_CONFIG: /run/secrets/kitchen.json
+      HOME: /tmp
     ports:
-      - "127.0.0.1:3080:3080"
+      - "${KITCHEN_PUBLISH:-127.0.0.1:3080}:3080"
     volumes:
-      - kitchen_data:/data
-      - "${KITCHEN_CONFIG:?Set the absolute path to your private configuration}:/run/secrets/kitchen.json:ro"
+      - ${KITCHEN_DATA_VOLUME:-kitchen_data}:/data
+      - ${KITCHEN_ORIGINALS_VOLUME:-kitchen_originals}:/originals
+      - ${KITCHEN_MANIFESTS_VOLUME:-kitchen_manifests}:/manifests
+      - ${KITCHEN_CAPTURE_VOLUME:-kitchen_captures}:/captures
+      - type: bind
+        source: ${KITCHEN_CONFIG:?Set the absolute path to the private configuration file}
+        target: /run/secrets/kitchen.json
+        read_only: true
+    tmpfs:
+      - /tmp:uid=${KITCHEN_UID:-1000},gid=${KITCHEN_GID:-1000},mode=1770,size=67108864
+    networks:
+      - kitchen
+    healthcheck:
+      test: ["CMD", "node", "family/healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+          pids: 256
+
+networks:
+  kitchen:
+    driver: bridge
+
 volumes:
   kitchen_data:
+  kitchen_originals:
+  kitchen_manifests:
+  kitchen_captures:

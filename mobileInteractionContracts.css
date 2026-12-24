@@ -70,13 +70,14 @@
   }
   body main :is(small,.eyebrow) { font-size:max(var(--phone-supporting-text),.75rem); }
   body .farm-masthead .masthead-nav {
-    display:grid; grid-template-columns:1fr 1.35fr 1fr 1fr 1fr;
+    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:stretch;
     gap:0; margin-inline:0; padding-inline:.15rem;
   }
   .farm-masthead .wide-name, .farm-masthead .nav-more summary::after { display:none; }
   .farm-masthead .phone-name { display:inline; }
   body .farm-masthead .masthead-nav :is(button,a,summary) {
-    padding-inline:.1rem; width:100%; font-size:max(var(--phone-action-text),.9375rem);
+    padding-inline:.35rem; width:auto; flex:0 1 auto; min-width:max-content; font-size:max(var(--phone-action-text),.9375rem);
+    overflow-wrap:normal; word-break:normal; hyphens:manual; white-space:nowrap;
   }
   body .farm-masthead .nav-more-panel :is(a,button) { padding-inline:.75rem; }
   #plan .calendar-actions { flex-wrap:wrap; }

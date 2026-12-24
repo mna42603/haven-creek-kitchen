@@ -1,0 +1,17 @@
+# Line endings (#97 F11). Text is stored with LF. Windows scripts check out with CRLF; everything
+# else checks out with LF on every platform, so core.autocrlf can't make a clean checkout look edited
+# (the live launcher refuses to update an edited checkout).
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.zip binary
+*.sqlite binary
