@@ -1,1 +1,12 @@
-{"private":true,"type":"module","scripts":{"test":"node --test test.js","start":"node start.js"},"dependencies":{"nodemailer":"^10.6.7"}}
+{
+  "name": "family",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.js staging.test.js pin-email.test.js pin-sms.test.js pin-account.test.js impersonation.test.js identity/identity.test.js upgrade-guard.test.js",
+    "start": "node start.js"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.7"
+  }
+}

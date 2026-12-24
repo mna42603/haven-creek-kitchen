@@ -1,0 +1,96 @@
+{
+  "note": "SHA-256 digests of public model files, recorded on the Linux eval box on 2026-12-14. Checked by setup/check_model_digests.py. For Ollama, 'manifest' is the SHA-256 of the registry manifest, which is the Ollama model ID and the manifests-v2 file. 'entries' is the ordered list of (mediaType, blob digest) pairs, config first, then layers.",
+  "paddle": {
+    "PP-OCRv6_medium_det": {
+      "inference.json": "0f1a7ec35da36173529c7a60238b7f7919e3831929c3f700ad90ad4896adecd5",
+      "inference.pdiparams": "85218d2e3d98f5a21c58b4220627be923a97aee5db3cc71f39536ab31ac53960",
+      "inference.yml": "7298d5ead546584af2504d03355f881ac7a7bc0eb1e282d3e159277c1d0af871"
+    },
+    "PP-OCRv6_medium_rec": {
+      "inference.json": "0b2e25e990bd072f1bf77d59d67d508bce6c4bd44af6624e0fb27d6da2cd00e8",
+      "inference.pdiparams": "1b01c79a914587933f615569e75de54f2e638ebb5d3f3b3c1b38c24ede8c7319",
+      "inference.yml": "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129"
+    }
+  },
+  "ollama": {
+    "qwen3-vl:2b-instruct": {
+      "manifest": "afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e",
+      "entries": [
+        [
+          "application/vnd.docker.container.image.v1+json",
+          "2288b043131565ce643c8200cbfdec28f7621b84ffd7cc48336c812740e0b66a"
+        ],
+        [
+          "application/vnd.ollama.image.model",
+          "bd2179e37645d5435e0214e5399e5997408a7e9685ba527cbb60726e6a32fd99"
+        ],
+        [
+          "application/vnd.ollama.image.projector",
+          "4dc7bc5863d7fc3ad784acf677f72f009ab5fd3758855f1996b678b621817190"
+        ],
+        [
+          "application/vnd.ollama.image.license",
+          "7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2"
+        ],
+        [
+          "application/vnd.ollama.image.params",
+          "f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2"
+        ]
+      ]
+    },
+    "qwen3-vl:4b-instruct": {
+      "manifest": "84f7ed8042fa7cdbd902f7dcb7d0370e032095047cc3244179f263b77b5bc318",
+      "entries": [
+        [
+          "application/vnd.docker.container.image.v1+json",
+          "a67151e7009487ea73bb4377d878c1e3d89f19c8ae05422d76e86935e3273fa6"
+        ],
+        [
+          "application/vnd.ollama.image.model",
+          "3a859c4dca6883593e389a08987f04762f2a374d475cabc1538360473a72b1da"
+        ],
+        [
+          "application/vnd.ollama.image.projector",
+          "70ac570fd36b65a64fbb99883c34d5196368c1cf8f63d8402802a34a0ed2b363"
+        ],
+        [
+          "application/vnd.ollama.image.license",
+          "7339fa418c9ad3e8e12e74ad0fd26a9cc4be8703f9c110728a992b193be85cb2"
+        ],
+        [
+          "application/vnd.ollama.image.params",
+          "f6417cb1e26962991f8e875a93f3cb0f92bc9b4955e004881251ccbf934a19d2"
+        ]
+      ]
+    },
+    "qwen2.5vl:7b": {
+      "manifest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+      "entries": [
+        [
+          "application/vnd.docker.container.image.v1+json",
+          "83b9da835d9f13632a97e550cc8fd02ff7f39b88a843f0a8923330890682977a"
+        ],
+        [
+          "application/vnd.ollama.image.model",
+          "a99b7f834d754b88f122d865f32758ba9f0994a83f8363df2c1e71c17605a025"
+        ],
+        [
+          "application/vnd.ollama.image.template",
+          "a242d8dfdc8f8c2b0586ee85fba70adb408fb633aba2836fe1b05f2c46631474"
+        ],
+        [
+          "application/vnd.ollama.image.system",
+          "75357d685f238b6afd7738be9786fdafde641eb6ca9a3be7471939715a68a4de"
+        ],
+        [
+          "application/vnd.ollama.image.license",
+          "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e"
+        ],
+        [
+          "application/vnd.ollama.image.params",
+          "52d2a7aa3a380c606bd1cd3d6f777a9c65a1c77c2e0cb091eed2968a5ef04dc3"
+        ]
+      ]
+    }
+  }
+}

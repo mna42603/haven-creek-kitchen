@@ -1,0 +1,175 @@
+/* Suite rail is scoped to Kitchen pages rendered with data-suite. Standalone pages never load this file. */
+[data-suite] {
+  --suite-rail-h: 3.75rem;
+}
+[data-suite] .suite-skip {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 20;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.85rem;
+  background: #faf5eb;
+  color: #123333;
+  border: 0.125rem solid #9a4320;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+[data-suite] .suite-skip:focus,
+[data-suite] .suite-skip:focus-visible {
+  transform: none;
+}
+[data-suite] .suite-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.85rem;
+  background: var(--suite-rail, #efe6d3);
+  border-bottom: 0.0625rem solid var(--suite-line, #d8c8ab);
+  color: var(--suite-deep, #123333);
+  box-sizing: border-box;
+}
+[data-suite] .suite-rail-start,
+[data-suite] .suite-rail-apps,
+[data-suite] .suite-app-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  min-width: 0;
+  max-width: 100%;
+}
+[data-suite] .suite-home,
+[data-suite] .suite-current-app,
+[data-suite] .suite-apps summary {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+[data-suite] .suite-home,
+[data-suite] .suite-app-links a,
+[data-suite] .suite-apps summary,
+[data-suite] .suite-apps a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  color: #123333;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+[data-suite] .suite-home-mark {
+  margin-right: 0.35rem;
+}
+[data-suite] .suite-crumb-sep {
+  color: #574c3f;
+  padding: 0 0.15rem;
+}
+[data-suite] .suite-current-app {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  color: #9a4320;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+[data-suite] .suite-app-links a[aria-current="page"] {
+  background: #203b2d;
+  color: #faf5eb;
+  border-radius: 62.5rem;
+}
+[data-suite] .suite-apps {
+  position: relative;
+}
+[data-suite] .suite-apps summary {
+  list-style: none;
+  cursor: pointer;
+  border: 0.125rem solid #6b5a3e;
+  border-radius: 62.5rem;
+  background: #faf5eb;
+  color: #123333;
+  font: inherit;
+}
+[data-suite] .suite-apps summary::-webkit-details-marker {
+  display: none;
+}
+[data-suite] .suite-apps:not([open]) ul {
+  display: none;
+}
+[data-suite] .suite-apps ul {
+  position: absolute;
+  right: 0;
+  z-index: 12;
+  margin: 0.25rem 0 0;
+  padding: 0.35rem;
+  min-width: min(12rem, calc(100vw - 1.5rem));
+  max-width: calc(100vw - 1.5rem);
+  list-style: none;
+  background: #fffaf0;
+  border: 0.125rem solid #6b5a3e;
+  box-sizing: border-box;
+}
+[data-suite] .suite-apps a {
+  width: 100%;
+  gap: 0.4rem;
+}
+[data-suite] .suite-apps a[aria-current="page"] {
+  font-weight: 700;
+}
+[data-suite] .suite-check {
+  color: #203b2d;
+}
+[data-suite] .suite-rail :focus-visible,
+[data-suite] .suite-skip:focus-visible {
+  outline: var(--suite-focus-width, 0.1875rem) solid var(--suite-focus, #9a4320);
+  outline-offset: 0.125rem;
+  box-shadow: 0 0 0 0.125rem var(--suite-focus-halo, #fff9ed);
+}
+@media (min-width: 64rem) {
+  [data-suite] .suite-apps { display: none; }
+}
+@media (max-width: 63.99rem) {
+  [data-suite] .suite-app-links { display: none; }
+  [data-suite] .suite-rail {
+    flex-wrap: wrap;
+    position: relative;
+  }
+  [data-suite] .suite-apps {
+    position: static;
+  }
+  [data-suite] .suite-apps ul {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 1.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-suite] .suite-skip,
+  [data-suite] .suite-rail,
+  [data-suite] .suite-apps ul {
+    transition: none;
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  [data-suite] .suite-rail {
+    background: Canvas;
+    color: CanvasText;
+    border-bottom-color: CanvasText;
+  }
+  [data-suite] .suite-app-links a[aria-current="page"],
+  [data-suite] .suite-apps summary,
+  [data-suite] .suite-skip {
+    background: Canvas;
+    color: CanvasText;
+    border: 0.0625rem solid CanvasText;
+  }
+  [data-suite] .suite-current-app,
+  [data-suite] .suite-home,
+  [data-suite] .suite-app-links a,
+  [data-suite] .suite-apps a {
+    color: LinkText;
+  }
+}
