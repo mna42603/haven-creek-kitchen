@@ -323,18 +323,16 @@ export function createRunner({port=pilotPort,graceMs=10000,onEvent=()=>{}}={}){
 
 // Status for Bill and Mike: no tokens, PINs, emails, hosts, paths or recipe text.
 // The folder is created on the first write, so a refused preview leaves no folder behind (#99).
-// Rename retries pause the thread with Atomics.wait instead of a busy loop, so the CPU is not
-// spun for up to about 0.5 s, and the write still finishes before save() returns (#98 N6).
-const retryPause=new Int32Array(new SharedArrayBuffer(4))
+// Rename retries wait with async backoff so the event loop is not blocked for up to about 0.5 s (#98 N6).
 export function statusWriter(file){
-  return status=>{
+  return async status=>{
     mkdirSync(dirname(file),{recursive:true,mode:0o700})
     const tmp=file+'.'+process.pid+'.tmp'
     writeFileSync(tmp,JSON.stringify(status,null,2)+'\n',{mode:0o600})
     for(let i=0;;i++){
       try{renameSync(tmp,file);return}
       catch(err){if(i>=4||!['EPERM','EBUSY','EACCES'].includes(err.code))throw err}
-      Atomics.wait(retryPause,0,0,50*(i+1))
+      await sleep(50*(i+1))
     }
   }
 }
@@ -367,7 +365,14 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
     worker:{state:'unknown',lastOutcome:null,lastCheckAt:null},
     lastJob:null,vision:{joined:null},
     update:{lastAttemptAt:null,result:null,reason:null,message:null,from:null,to:null}}
-  const save=()=>{status.updatedAt=new Date().toISOString();try{write(status)}catch{warn('Could not write the status file.')}}
+  // Writes stay ordered, and callers that await save() see the file match the launcher state.
+  let writes=Promise.resolve()
+  const save=()=>{
+    status.updatedAt=new Date().toISOString()
+    const snapshot=structuredClone(status)
+    writes=writes.then(()=>write(snapshot)).catch(()=>{warn('Could not write the status file.')})
+    return writes
+  }
   const runner=createRunner({port,graceMs,onEvent(m){
     if(m.type==='worker'){
       status.worker.state=m.state==='busy'?'busy':'idle'
@@ -381,7 +386,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
       status.server={state:'failed',since:new Date().toISOString(),exitCode:Number.isInteger(m.code)?m.code:null}
       warn('Build '+short(running)+' stopped unexpectedly (exit code '+m.code+'). Still watching; it will be retried.')
     }
-    save()
+    void save()
   }})
   let running=null,lastStart=0,timer=null,closed=false,busy=false,halted=false,noticed=null
   async function target(){
@@ -400,13 +405,13 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
     status.build.short=short(sha)
     if(!await runner.stop()){
       status.server={state:'failed',since:new Date().toISOString(),exitCode:null}
-      save()
+      await save()
       warn('Port '+port+' is busy. Close any other Farm Kitchen window. Retrying in a few minutes.')
       lastStart=Date.now()
       return false
     }
     status.server={state:'starting',since:new Date().toISOString(),exitCode:null}
-    save()
+    await save()
     lastStart=Date.now()
     const r=await runner.start(cwd,buildEnv(sha),{timeoutMs:startTimeoutMs})
     if(r.ok){
@@ -419,7 +424,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
         (preview?'Retrying the same commit in a few minutes.':'Watching for a fix; retrying in a few minutes.')+
         (runner.lastError?'\nLast error:\n'+runner.lastError:''))
     }
-    save()
+    await save()
     return r.ok
   }
   // Review modes stop the preview when the PR closes, leaves the repo or is rewritten (#97 F8).
@@ -429,6 +434,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
     warn(message+' The preview is stopped. Close this window.')
     await runner.stop()
     status.server={state:'stopped',since:new Date().toISOString(),exitCode:null}
+    await save()
   }
   async function retryOrReport(){
     if(runner.state==='running')return
@@ -456,7 +462,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
       const r=advance(clone,t.sha,{attached:branch,label:what})
       Object.assign(status.update,{result:r.result,reason:null,message:null,from:short(r.from),to:short(r.to)})
       if(r.result==='updated'){
-        save()
+        await save()
         log('Update found: '+short(r.from)+' -> '+short(r.to)+'\n'+r.log)
         if(r.launcherChanged)log('The live launcher itself changed. Close this window and start it again to use the new launcher.')
         const end=Date.now()+busyWaitMs
@@ -469,7 +475,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
       Object.assign(status.update,{result:err.reason==='fetch-failed'||err.reason==='api-failed'?'failed':'refused',reason:err.reason,message:err.message})
       warn(err.message)
       if(runner.state!=='running'&&running)warn('Build '+short(running)+' is not running. Still watching.'+(runner.lastError?'\nLast error:\n'+runner.lastError:''))
-    }finally{busy=false;save()}
+    }finally{busy=false;await save()}
   }
   async function close(fast=false){
     if(closed)return
@@ -480,7 +486,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
     if(review)closeReview(clone,review)
     status.server={state:'stopped',since:new Date().toISOString(),exitCode:null}
     status.worker.state='unknown'
-    save()
+    await save()
   }
 
   log('Farm Kitchen live pilot: '+(preview?'reviewing '+what+' (separate review folder and '+previewFolder+' data).':'following '+branch+'. Checks GitHub every '+opts.interval+' s.')+' Ctrl+C stops.')
@@ -515,7 +521,7 @@ export async function runLive({clone,opts,profile,getJson=githubJson,log=console
     Object.assign(status.update,{result:'refused',reason:err.reason,message:err.message})
     // A refused preview leaves no preview folder or status file behind (#99).
     if(preview)throw err
-    save()
+    await save()
     warn(err.message+' Starting the build already checked out.')
   }
   await launch()
