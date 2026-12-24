@@ -1,8 +1,9 @@
 import {privateRoot,writePrivate} from './access.js'
 import {createHash, randomUUID} from 'node:crypto'
-import {readFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync, lstatSync} from 'node:fs'
-import {isAbsolute, join, relative, resolve, sep} from 'node:path'
+import {readFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync} from 'node:fs'
+import {isAbsolute, join, relative, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {captureCleanup} from './cleanup.js'
 import {jobQueue} from './jobs.js'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -113,6 +114,7 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
     return {id:row.id,type,size:row.size,sha256}
   }
   const jobs=jobQueue(db,now,checked,onResult,options)
+  const cleanup=captureCleanup(db,root)
   function tableExists(name) {
     return !!sql("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
   }
@@ -128,55 +130,40 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
       return typeof fields.title==='string' ? fields.title : ''
     } catch { return '' }
   }
-  function containedOriginal(name) {
-    if (typeof name!=='string' || !name || name.includes('\0') || name.includes('/') || name.includes('\\') || name.includes('..')) return null
-    const rootWithSep=root.endsWith(sep)?root:root+sep
-    const candidate=resolve(root,name)
-    if (candidate!==root && !candidate.startsWith(rootWithSep)) return null
-    if (!existsSync(candidate)) return candidate
-    let stat
-    try { stat=lstatSync(candidate) } catch (err) { if (err.code==='ENOENT') return candidate; throw err }
-    if (stat.isSymbolicLink() || !stat.isFile()) return null
-    let real
-    try { real=realpathSync(candidate) } catch (err) { if (err.code==='ENOENT') return candidate; throw err }
-    if (real!==root && !real.startsWith(rootWithSep)) return null
-    return real
-  }
-  function unlinkSafe(file) {
-    if (!file) return
-    try { unlinkSync(file) } catch (err) { if (err.code!=='ENOENT') throw err }
-  }
   function publishedCapture(id) {
     if (!tableExists('family_publications') || !tableExists('review_revisions')) return false
     return !!sql('SELECT 1 FROM family_publications p JOIN review_revisions r ON r.id=p.revision WHERE r.capture=?').get(id)
   }
-  function removeDraft(user,home,id,admin,reply) {
+  function removeDraft(user,home,id,admin,body,reply) {
     if (!key(id)) fail(404)
     const c=sql('SELECT * FROM captures WHERE id=?').get(id)
     if (!c) fail(404)
+    if (!sql('SELECT 1 FROM members WHERE id=? AND active=1').get(user)) fail(403)
     const owner=c.owner===user && c.home===home
     if (!owner && !admin) fail(403)
-    const files=sql('SELECT id FROM originals WHERE capture=?').all(id).map(row=>row.id)
+    if (body && body.version!==undefined) {
+      if (!Number.isSafeInteger(body.version)) fail(400)
+      if (body.version!==c.version) fail(409)
+    }
     db.exec('BEGIN IMMEDIATE')
     try {
       if (publishedCapture(id)) fail(409)
+      const gone=sql(`DELETE FROM captures WHERE id=? AND version=?
+        AND EXISTS (SELECT 1 FROM members WHERE id=? AND active=1)`).run(id,c.version,user)
+      if (!gone.changes) fail(409)
       if (tableExists('review_events')) sql('DELETE FROM review_events WHERE capture=?').run(id)
       if (tableExists('review_revisions')) sql('DELETE FROM review_revisions WHERE capture=?').run(id)
       if (tableExists('review_assignments')) sql('DELETE FROM review_assignments WHERE capture=?').run(id)
       sql('DELETE FROM capture_grants WHERE capture=?').run(id)
       if (tableExists('capture_jobs')) sql('DELETE FROM capture_jobs WHERE capture=?').run(id)
       sql('DELETE FROM originals WHERE capture=?').run(id)
-      sql('DELETE FROM captures WHERE id=?').run(id)
       db.exec('COMMIT')
     } catch (err) {
       try { db.exec('ROLLBACK') } catch {}
       throw err
     }
-    for (const fileId of files) {
-      unlinkSafe(containedOriginal(fileId))
-      unlinkSafe(containedOriginal(fileId+'.part'))
-    }
-    return reply(200,{id,deleted:true})
+    const cleanupPending=cleanup.sweep(id)>0
+    return reply(cleanupPending?202:200,{id,deleted:true,cleanupPending})
   }
   function request(user,home,method,path,body,headers,reply,actor={}) {
     const [, , ,id,action,item,...extra]=path.split('/')
@@ -198,7 +185,7 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
     }
     if (!key(id)) fail(404)
     if ((method==='DELETE' && action===undefined) || (method==='POST' && action==='delete' && !item))
-      return removeDraft(user,home,id,!!actor.admin,reply)
+      return removeDraft(user,home,id,!!actor.admin,body,reply)
     const c=sql('SELECT * FROM captures WHERE id=?').get(id)
     if (!c) fail(404)
     const owner=c.owner===user && c.home===home

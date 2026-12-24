@@ -5,6 +5,7 @@ import {chmodSync,linkSync,mkdtempSync,readFileSync,rmSync,statSync,symlinkSync,
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {privateRoot,writePrivate} from './access.js'
+import './cleanup.test.js'
 
 const windows=process.platform==='win32'
 function sandbox(t){

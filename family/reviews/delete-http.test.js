@@ -5,6 +5,8 @@ import {request} from 'node:http'
 import {existsSync,mkdtempSync,rmSync,writeFileSync,symlinkSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {DatabaseSync} from 'node:sqlite'
+import {randomUUID} from 'node:crypto'
 
 const origin='https://kitchen.example.invalid'
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=','base64')
@@ -94,6 +96,23 @@ test('delete draft rejects unauthenticated, unauthorized, CSRF and missing captu
   assert.equal((await cook.del(path,403,{guard:'wrong'})).status,403)
   assert.equal((await cook.del('/api/captures/missing-draft',404)).status,404)
   assert.equal((await cook.get(path)).status,200)
+})
+
+test('owner deletion removes capture job rows and rejects a stale version',async t=>{
+  const {login,root}=await service(t)
+  const cook=await login('cook')
+  const saved=await draft(cook,'Skillet Buttermilk Biscuits')
+  const db=new DatabaseSync(join(root,'family.db'))
+  db.prepare(`INSERT INTO capture_jobs(id,capture,version,pipeline,pages,state,attempt,available,lease,expires,receipt,result)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(randomUUID(),saved.id,2,'v1','[]','queued',0,0,null,null,null,null)
+  assert.equal(db.prepare('SELECT count(*) n FROM capture_jobs WHERE capture=?').get(saved.id).n,1)
+  db.close()
+  assert.equal((await cook.post('/api/captures/'+saved.id+'/delete',{version:1},409)).status,409)
+  await cook.del('/api/captures/'+saved.id)
+  const check=new DatabaseSync(join(root,'family.db'))
+  assert.equal(check.prepare('SELECT count(*) n FROM capture_jobs WHERE capture=?').get(saved.id).n,0)
+  assert.equal(check.prepare('SELECT 1 FROM captures WHERE id=?').get(saved.id),undefined)
+  check.close()
 })
 
 test('owner and admin can delete an unpublished draft and stored files',async t=>{

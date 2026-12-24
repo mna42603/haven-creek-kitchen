@@ -464,7 +464,18 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(req.method!=='GET'){
         if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
         if(req.method==='DELETE'){
-          for await(const part of req){if(part.length)return reply(413)}
+          const parts=[]
+          let size=0
+          for await(const part of req){
+            size+=part.length
+            if(size>jsonLimit)return reply(413)
+            parts.push(part)
+          }
+          if(size){
+            if(req.headers['content-type']!=='application/json')return reply(415)
+            try{b=JSON.parse(Buffer.concat(parts))}catch{return reply(400)}
+            if(!b || typeof b!=='object' || Array.isArray(b))return reply(400)
+          }
         }else{
           const raw=req.method==='PUT'
           if(!raw && req.headers['content-type']!=='application/json')return reply(415)
