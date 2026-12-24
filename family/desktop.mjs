@@ -65,11 +65,21 @@ const originFile=join(folder,'public-origin.txt')
 // One-time carry-over of the phone address from DesktopPilot-v2. The old folder is only read.
 const legacyOriginFile=join(base,'FarmKitchen','DesktopPilot-v2','public-origin.txt')
 // The carry-over itself, with its race checks, is in carry-over.mjs (#91, #108, #111).
-const fromFile=()=>originFromFile({originFile,legacyFile:legacyOriginFile,review:!!build?.review})
+// Catch here so a refusal is one generic line on stderr, never an uncaught stack with a local path (#91).
+const originFileFallback='The phone origin could not be carried over from DesktopPilot-v2. Put the phone origin in public-origin.txt in the local profile folder first.'
+function originFileText(){
+  try{return originFromFile({originFile,legacyFile:legacyOriginFile,review:!!build?.review})}
+  catch(e){
+    const raw=e instanceof Error?e.message:''
+    const message=raw&&!raw.includes('\n')&&!/[\\/]/.test(raw)?raw:originFileFallback
+    writeSync(2,message+'\n')
+    process.exit(1)
+  }
+}
 const sources=[
   originFlag,
   process.env.KITCHEN_PILOT_ORIGIN||undefined,
-  flags.has('--origin-file')?fromFile():undefined
+  flags.has('--origin-file')?originFileText():undefined
 ].filter(s=>s!==undefined)
 if(sources.length>1)throw Error('Choose one origin: --origin, --origin-file or KITCHEN_PILOT_ORIGIN.')
 const phone=sources.length?publicOrigin(sources[0]):null
