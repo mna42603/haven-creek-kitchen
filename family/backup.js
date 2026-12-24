@@ -147,7 +147,8 @@ function fileIds(path){
   return ids
 }
 
-const ROOT_REQUIRED='Process information is unreadable, so it is unknown whether the service is running. Run as root with ptrace capability (e.g. plain sudo on the host), or pass --service-stopped only after a real stop.'
+const ROOT_REQUIRED='This backup is not running as root on the host, so it cannot tell whether the service still has the database open. Re-run with sudo, or stop the service and pass --service-stopped only after it has stopped.'
+const PROC_UNREADABLE='Some process information could not be read, so it is unknown whether the service still has the database open. Re-run as root with sudo on the host, or stop the service and pass --service-stopped only after it has stopped.'
 const denied=code=>code==='EACCES' || code==='EPERM'
 const gone=code=>code==='ENOENT' || code==='ESRCH'
 
@@ -206,6 +207,78 @@ function scanFdDirectory(fdDir,pid,targets,holders,unknown){
   }
 }
 
+function targetInodes(targets){
+  const inodes=new Set()
+  for(const id of targets) inodes.add(id.slice(id.indexOf(':')+1))
+  return inodes
+}
+
+// A mapping with no open descriptor still holds the file: close() does not
+// unmap it, and a shared mapping can keep reading or writing. SQLite and
+// node:sqlite normally keep the fd open, but the live check still treats a
+// mapped database, wal, or shm file as a holder. /proc/<pid>/map_files is
+// scanned by device and inode, the same way descriptors are. Listing or
+// stating map_files needs ptrace permission, so a denied or absent
+// map_files falls back to /proc/<pid>/maps. An unreadable maps marks the
+// process unknown.
+function scanMappedFiles(pid,procRoot,targets,holders,unknown){
+  if(holders.includes(pid)) return
+  const mapDir=join(procRoot,pid,'map_files')
+  let entries
+  try{entries=readdirSync(mapDir)}catch(err){
+    if(denied(err.code) || gone(err.code)){
+      if(gone(err.code) && !existsSync(join(procRoot,pid))) return
+      scanMapsFile(pid,procRoot,targets,holders,unknown)
+      return
+    }
+    throw err
+  }
+  for(const name of entries){
+    try{
+      const st=statSync(join(mapDir,name))
+      if(targets.has(st.dev+':'+st.ino)){holders.push(pid);return}
+    }catch(err){
+      if(denied(err.code)){
+        scanMapsFile(pid,procRoot,targets,holders,unknown)
+        return
+      }
+      if(!gone(err.code)) throw err
+    }
+  }
+}
+
+function scanMapsFile(pid,procRoot,targets,holders,unknown){
+  if(holders.includes(pid)) return
+  const text=readProcText(join(procRoot,pid,'maps'))
+  if(text===null){
+    try{statSync(join(procRoot,pid,'maps'))}catch(err){
+      if(denied(err.code)) unknown.add(pid)
+      else if(!gone(err.code)) throw err
+      return
+    }
+    unknown.add(pid)
+    return
+  }
+  const inodes=targetInodes(targets)
+  for(const line of text.split('\n')){
+    const match=/^[0-9a-f]+-[0-9a-f]+\s+\S+\s+\S+\s+\S+\s+(\d+)(?:\s+(.*))?$/i.exec(line)
+    if(!match || match[1]==='0') continue
+    const inode=match[1]
+    const mapped=(match[2]||'').replace(/ \(deleted\)$/,'')
+    if(mapped && mapped[0]==='/'){
+      try{
+        const st=statSync(mapped)
+        if(targets.has(st.dev+':'+st.ino)){holders.push(pid);return}
+        continue
+      }catch(err){
+        if(denied(err.code)){unknown.add(pid);return}
+        if(!gone(err.code) && err.code!=='ENOTDIR') throw err
+      }
+    }
+    if(inodes.has(inode)){holders.push(pid);return}
+  }
+}
+
 export function databaseHolders(dbPath, procRoot='/proc'){
   const targets=fileIds(dbPath)
   if(!existsSync(dbPath)) return {holders:[],unknown:false}
@@ -219,6 +292,7 @@ export function databaseHolders(dbPath, procRoot='/proc'){
   for(const pid of pids){
     if(!/^\d+$/.test(pid) || pid===String(process.pid)) continue
     scanFdDirectory(join(procRoot,pid,'fd'),pid,targets,holders,unknown)
+    scanMappedFiles(pid,procRoot,targets,holders,unknown)
     const taskRoot=join(procRoot,pid,'task')
     let tasks
     try{tasks=readdirSync(taskRoot)}catch(err){
@@ -253,7 +327,7 @@ export function assertServiceQuiet(dirs,{serviceStopped=false,procRoot='/proc'}=
   const scan=databaseHolders(dbPath,procRoot)
   if(scan.holders.length) throw Error('The service still has the database open (pid '+scan.holders.join(', ')+'). Stop it, or pass --service-stopped only after it has stopped.')
   if(activeLease(dbPath)) throw Error('A recognition lease is still active. Stop leasing and wait for it to expire, or pass --service-stopped only after the service has stopped.')
-  if(scan.unknown) throw Error(ROOT_REQUIRED)
+  if(scan.unknown) throw Error(PROC_UNREADABLE)
 }
 
 export function chownCommand(dirs,uid,gid){
