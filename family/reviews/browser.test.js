@@ -27,7 +27,7 @@ test('review a crop on desktop, correct on phone, resume by keyboard and approve
   await owner.locator('.review-queue-card').filter({hasText:'Oat bowl'}).press('Enter')
   owner.removeAllListeners('dialog')
   owner.on('dialog',dialog=>dialog.dismiss())
-  await owner.getByRole('button',{name:'Save to cookbook'}).press('Enter')
+  await owner.getByRole('button',{name:'Done'}).press('Enter')
   await owner.locator('#private-status').getByText(/stays private until you publish/).waitFor()
   await fits(owner)
   const other=await login('other',1280,800,true)

@@ -267,6 +267,7 @@ body.review-live #review-completed-view:not([hidden]) ~ #private-review #review-
 .review-original-strip img,.review-original-strip .review-queue-thumb{width:3.25rem;height:3.25rem}
 .review-delete{background:transparent;border:1px solid var(--line);color:var(--clay-deep);margin-top:.6rem}
 .review-next{display:inline-flex;align-items:center;min-height:2.75rem;margin-left:.5rem;font-weight:700}
+#confirm-done{min-height:2.75rem;min-width:2.75rem}
 @media (max-width:14em){
  .review-queue-card{grid-template-columns:minmax(0,1fr) auto}
  .review-queue-card img,.review-queue-card .review-queue-thumb{display:none}

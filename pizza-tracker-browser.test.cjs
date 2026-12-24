@@ -294,7 +294,7 @@ test('review confirm deep-link shows flags, decrements the counter and guides un
 
  await page.goto(origin+'/review.html?capture=cap-9');
  await page.locator('#review-confirm').getByText(/ingredient to double-check|ingredients to double-check/).waitFor();
- await page.getByRole('button',{name:'Save to cookbook'}).tap();
+ await page.getByRole('button',{name:'Done'}).tap();
  await page.locator('#review-confirm .confirm-save-hint').getByText('Tap Looks right or Edit on the highlighted ingredient, then save.').waitFor();
  assert.equal(await page.locator('#save-anyway-dialog').count(),0);
  await page.locator('#review-confirm .confirm-flagged').first().getByRole('button',{name:'Looks right'}).waitFor();

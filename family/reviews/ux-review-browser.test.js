@@ -78,7 +78,7 @@ test('review labels, snappy checks, add line items, and tap targets',{skip},asyn
   await confirm.getByRole('button',{name:'Edit'}).first().waitFor()
   assert.equal(await confirm.getByRole('button',{name:'Confirm'}).count(),0)
   assert.equal(await confirm.getByRole('button',{name:'Correct'}).count(),0)
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+  await confirm.getByRole('button',{name:'Done'}).click()
   await confirm.locator('.confirm-save-hint').getByText(GUIDE).waitFor()
 
   for(const [width,height] of [[390,844],[1280,800]]){
@@ -137,8 +137,8 @@ test('review labels, snappy checks, add line items, and tap targets',{skip},asyn
   await confirm.getByRole('button',{name:'+ Add step'}).click()
   assert.equal(await confirm.getByLabel('New step').evaluate(node=>node===document.activeElement),true)
   await confirm.getByLabel('New step').fill('Serve warm.')
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  await confirm.getByRole('button',{name:'Done'}).click()
+  await page.locator('#private-status').getByText('Saved — all caught up! No more recipes waiting for review.').waitFor()
   const stored=await page.evaluate(async id=>{
     const rows=await fetch('/api/revisions',{cache:'no-store'}).then(r=>r.json())
     const row=rows.find(item=>item.captureId===id)
