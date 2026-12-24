@@ -52,7 +52,7 @@ test('save with an unchecked flagged ingredient guides to Looks right or Edit',{
     for(const zoom of [false,true]){
       await openReview(phone,origin,saved.id,zoom)
       const confirm=phone.locator('#review-confirm')
-      await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+      await confirm.getByRole('button',{name:'Done'}).click()
       await confirm.locator('.confirm-save-hint').getByText(GUIDE).waitFor()
       await phone.locator('#private-status').getByText(GUIDE).waitFor()
       assert.equal(await phone.locator('#save-anyway-dialog').count(),0)
@@ -84,7 +84,7 @@ test('save with an unchecked flagged ingredient guides to Looks right or Edit',{
   const confirm=phone.locator('#review-confirm')
   await confirm.getByRole('button',{name:'Looks right'}).click()
   await confirm.getByText('Nothing to double-check. Review and save.').waitFor()
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await phone.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  await confirm.getByRole('button',{name:'Done'}).click()
+  await phone.locator('#private-status').getByText('Saved — all caught up! No more recipes waiting for review.').waitFor()
   assert.equal(await publishedOatBowl(phone),true)
 })

@@ -85,8 +85,8 @@ test('save to cookbook keeps ingredient edits, looks-right checks, yield and dir
   await confirm.getByText('Nothing to double-check. Review and save.').waitFor()
   await confirm.getByLabel('Yield').fill('2 bowls')
   await confirm.getByLabel('Step 1',{exact:true}).fill('Stir well and serve.')
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  await confirm.getByRole('button',{name:'Done'}).click()
+  await page.locator('#private-status').getByText('Saved — all caught up! No more recipes waiting for review.').waitFor()
   const stored=await page.evaluate(async id=>{
     const rows=await fetch('/api/revisions',{cache:'no-store'}).then(r=>r.json())
     const row=rows.find(item=>item.captureId===id)

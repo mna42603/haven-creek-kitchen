@@ -29,7 +29,7 @@ async function readRecipe(page,worker,saved,recipe,evidence){
 async function openReview(page,origin,captureId,zoom){
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(captureId))
   if(zoom)await page.addStyleTag({content:'html{font-size:32px !important}'})
-  await page.locator('#review-confirm').getByRole('button',{name:'Save to cookbook'}).waitFor()
+  await page.locator('#review-confirm').getByRole('button',{name:'Done'}).waitFor()
 }
 
 async function storedRevision(page,captureId){
@@ -122,8 +122,8 @@ test('remove flagged ingredient, add replacements, and save',{skip},async t=>{
   await confirm.getByLabel('New ingredient').fill('1 cup milk')
   await confirm.getByRole('button',{name:'+ Add ingredient'}).click()
   await confirm.getByLabel('New ingredient').nth(1).fill('1 tsp cinnamon')
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  await confirm.getByRole('button',{name:'Done'}).click()
+  await page.locator('#private-status').getByText('Saved — all caught up! No more recipes waiting for review.').waitFor()
   const stored=await storedRevision(page,saved.id)
   assert.equal(stored.fields.ingredients,'1 pinch salt\n1 cup milk\n1 tsp cinnamon')
   assert.equal(stored.openEssential,0)
@@ -166,7 +166,7 @@ test('saving with every ingredient removed stays unpublished',{skip},async t=>{
   const confirm=page.locator('#review-confirm')
   await confirm.getByRole('button',{name:'Remove ingredient 1'}).click()
   await confirm.locator('.confirm-line-text',{hasText:'1 cup oats'}).waitFor({state:'hidden'})
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
+  await confirm.getByRole('button',{name:'Done'}).click()
   await page.locator('#private-status').getByText('Add at least one ingredient before saving.').waitFor()
   assert.equal(await confirm.getByRole('button',{name:'+ Add ingredient'}).evaluate(node=>node===document.activeElement),true)
   assert.equal(await publishedTitle(page,'Oat bowl'),false)
@@ -195,8 +195,8 @@ test('blank added ingredient and step boxes can be removed and do not block save
   assert.equal(await confirm.getByLabel('New step').count(),0)
   await confirm.getByRole('button',{name:'+ Add ingredient'}).click()
   await confirm.getByRole('button',{name:'+ Add step'}).click()
-  await confirm.getByRole('button',{name:'Save to cookbook'}).click()
-  await page.locator('#private-status').getByText('Saved to the cookbook.').waitFor()
+  await confirm.getByRole('button',{name:'Done'}).click()
+  await page.locator('#private-status').getByText('Saved — all caught up! No more recipes waiting for review.').waitFor()
   const stored=await storedRevision(page,saved.id)
   assert.equal(stored.fields.ingredients,'1 cup oats')
   assert.equal(stored.fields.instructions,'Stir.')

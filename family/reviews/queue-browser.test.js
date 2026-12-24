@@ -181,7 +181,7 @@ test('unpublished cookbook drafts show Delete draft and can be removed',{skip},a
   await page.goto(origin+'/review.html?capture='+encodeURIComponent(saved.id))
   await page.locator('#review-focus-title').waitFor()
   assert.equal(await page.getByRole('button',{name:'Delete draft'}).count(),0)
-  assert.equal(await page.getByRole('button',{name:'Save to cookbook'}).count(),0)
+  assert.equal(await page.getByRole('button',{name:'Done'}).count(),1)
   await page.getByText('In the cookbook',{exact:true}).waitFor()
   await page.getByRole('link',{name:'Open in cookbook'}).waitFor()
   await page.evaluate(async rev=>{

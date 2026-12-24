@@ -49,7 +49,8 @@ function makeQuestion(q,previous,onChange,number,onResolve){
 function edit(r,creating=false){
  selected=r.id;dirty=false;
  let before=creating?base(r):current(r);const m=meta.get(r.id),root=$('editor');
- root.replaceChildren(N('h2',creating?'Add a family recipe':before.title));
+ const heading=N('h2',creating?'Add a family recipe':before.title);heading.tabIndex=-1;heading.id='review-editor-heading';
+ root.replaceChildren(heading);
  const form=N('form');const [person,who]=field('Your name',name);if(globalThis.FamilyKitchen){who.value=FamilyKitchen.name;who.readOnly=true;}who.required=true;who.autocomplete='name';
  if(name){const personBox=N('details');personBox.className='review-person';personBox.append(N('summary','Checking as '+name),person);form.append(personBox);}else form.append(person);
  const inputs={};
@@ -138,7 +139,31 @@ function edit(r,creating=false){
   if(!after.title){full.open=true;feedback('Please add the recipe name.');return;}
   const change={id:crypto.randomUUID(),recipeId:r.id,actor,at:new Date().toISOString(),created:creating,previous:latest(r.id)?.id||null,before:creating?null:before,after};
   if(creating&&globalThis.FamilyKitchen){try{await FamilyKitchen.contribute(change);}catch(err){feedback(err.message);return;}}
-  if(!saveLog([...events,change],actor)){feedback('Your work could not be saved. Please try again.');return;}dirty=false;edit(r);
+  if(!saveLog([...events,change],actor)){feedback('Your work could not be saved. Please try again.');return;}dirty=false;
+  if(e.submitter===done){
+   const next=all().find(item=>item.id!==r.id&&['pending','working'].includes(current(item).state));
+   drawQueue();
+   if(next){
+    edit(next);
+    const nextHeading=root.querySelector('#review-editor-heading')||root.querySelector('h2');
+    window.scrollTo(0,0);
+    nextHeading?.focus({preventScroll:true});
+    const message='Saved. Opening the next recipe.';
+    say(message);
+    const status=root.querySelector('.review-save-status');
+    if(status)status.textContent=message;
+    return;
+   }
+   selected=null;
+   root.replaceChildren(N('p','Pick a recipe to start.'));
+   const message='Saved — all caught up! No more recipes waiting for review.';
+   say(message);
+   const queueHead=document.querySelector('.queue h2');
+   if(queueHead){queueHead.tabIndex=-1;queueHead.focus({preventScroll:true});}
+   window.scrollTo(0,0);
+   return;
+  }
+  edit(r);
   const message=after.state==='done'?'Thank you! Your answers are saved and ready to send.':'Your work is saved.';say(message);root.querySelector('.review-save-status').textContent=message;drawQueue();
  };
  root.append(form);
@@ -405,6 +430,20 @@ function privateReviews(family){
    else if(kind==='failed'||kind==='ready')waiting.push(item);
   }
   return {rows,waiting,completed,processing};
+ }
+ const SAVED_NEXT='Saved. Opening the next recipe.';
+ const CAUGHT_UP='Saved — all caught up! No more recipes waiting for review.';
+ function pendingAfter(board,currentId){
+  return (board&&board.waiting||[]).find(item=>item&&item.captureId&&item.captureId!==currentId&&!item.approved&&item.kind!=='completed'&&item.kind!=='processing');
+ }
+ async function leaveFinished(currentId){
+  const nextBoard=await loadBoard();
+  const next=pendingAfter(nextBoard,currentId);
+  try{
+   sessionStorage.setItem('hcf-review-notice',next?SAVED_NEXT:CAUGHT_UP);
+   sessionStorage.removeItem('hcf-review-next');
+  }catch{}
+  location.href=next?'review.html?capture='+encodeURIComponent(next.captureId):'review.html';
  }
  async function cardFor(item){
   const a=N('a');a.className='review-queue-card';
@@ -1511,8 +1550,13 @@ function privateReviews(family){
    }
    more.append(N('strong','Raw text'),N('p',record.text||'No raw text saved.'));
    form.append(more);
-   const save=N('button','Save to cookbook');save.type='submit';save.className='primary';
+   const save=N('button','Done');save.type='submit';save.className='primary';save.id='confirm-done';
    if(!readOnly)form.append(save);
+   if(readOnly){
+    const done=button('Done',()=>run(async()=>{await leaveFinished(capture.id);}),true);
+    done.id='confirm-done';
+    form.append(done);
+   }
    if(!readOnly&&record.owner&&record.approved&&family.publications&&RecipeMedia.publicationControls){
     form.append(RecipeMedia.publicationControls(record));
    }
@@ -1522,10 +1566,7 @@ function privateReviews(family){
     publish.onclick=async()=>{
      try{
       const shared=await publishApproved(record);
-      if(shared){
-       sessionStorage.setItem('hcf-review-notice','Saved to the cookbook.');
-       location.href='review.html';
-      }
+      if(shared)await leaveFinished(capture.id);
      }catch(err){
       announce(err.status===409?'This recipe changed. Reload and try again.':'Could not publish. Try again.');
      }
@@ -1629,10 +1670,7 @@ function privateReviews(family){
         return;
        }
       }
-      const nextBoard=await loadBoard();
-      sessionStorage.setItem('hcf-review-notice','Saved to the cookbook.');
-      if(nextBoard.waiting[0])sessionStorage.setItem('hcf-review-next',nextBoard.waiting[0].captureId);
-      location.href='review.html';
+      await leaveFinished(capture.id);
      }catch(err){
       announce(err.status===409?'This recipe changed. Reload and try again.':'Could not save. Try again.');
      }
@@ -1665,14 +1703,23 @@ function privateReviews(family){
  try{sessionStorage.removeItem('hcf-review-notice');}catch{}
  list().then(()=>{
   if(!pendingNotice)return;
-  announce(pendingNotice);
-  const next=(()=>{try{return sessionStorage.getItem('hcf-review-next')||'';}catch{return '';}})();
+  notice.textContent=pendingNotice;
+  window.scrollTo(0,0);
   try{sessionStorage.removeItem('hcf-review-next');}catch{}
-  if(pendingNotice==='Saved to the cookbook.'&&next){
-   const link=N('a','Next recipe ›');link.className='review-next';link.href='review.html?capture='+encodeURIComponent(next);
-   notice.append(' ',link);
+  const capture=captureWanted();
+  if(capture){
+   const title=$('review-focus-title')||$('review-confirm').querySelector('.review-focus-title');
+   if(title){
+    title.tabIndex=-1;
+    title.focus({preventScroll:true});
+    return;
+   }
   }
   const heading=$('review-queue-title');
-  if(pendingNotice&&heading&&!queueView.hidden)heading.focus({preventScroll:true});
+  if(heading&&queueView&&!queueView.hidden){
+   heading.focus({preventScroll:true});
+   return;
+  }
+  notice.focus({preventScroll:true});
  });
 }
