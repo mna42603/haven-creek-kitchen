@@ -19,7 +19,7 @@ async function fixture(t, extra={}) {
   const app=kitchen({
     origin,users,workerToken,database:join(root,'family.db'),captureDirectory:join(root,'originals'),
     groups:[{id:'home',name:'House',members:['one','two']},{id:'solo',name:'Solo',members:['three']}],
-    send:(email,code)=>inbox.set(email,code),...extra
+    send:(email,code)=>inbox.set(email,code),enableReviews:true,enablePublication:true,...extra
   })
   app.listen(0,'127.0.0.1')
   await once(app,'listening')
@@ -234,7 +234,8 @@ test('restricted and display sessions cannot queue a cloud re-read',async t=>{
   const app=kitchen({
     origin,users,workerToken,database:join(root,'family.db'),captureDirectory:join(root,'originals'),
     groups:[{id:'cedar',name:'Cedar House',members:['ada','dee']}],
-    send:(email,code)=>inbox.set(email,code),cloudVisionEnabled:true,identity
+    send:(email,code)=>inbox.set(email,code),cloudVisionEnabled:true,identity,
+    enableReviews:true,enablePublication:true
   })
   app.listen(0,'127.0.0.1')
   await once(app,'listening')

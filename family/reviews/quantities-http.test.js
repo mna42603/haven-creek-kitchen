@@ -51,6 +51,7 @@ async function kitchenApp(t){
   const inbox=new Map()
   const app=kitchen({origin,users,groups:[{id:'one',name:'One',members:['cook','guest']}],
     database:join(root,'test.db'),captureDirectory:join(root,'originals'),workerToken,
+    enableReviews:true,enablePublication:true,
     send:(email,code)=>inbox.set(email,code)})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')

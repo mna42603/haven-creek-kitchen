@@ -98,6 +98,7 @@ const app=kitchen({
   origin,workerOrigin:phone?loopbackOrigin:undefined,pilot:true,persistSessions:sessionVersion,build,
   onJobResult:summary=>report({type:'job',...summary}),users:auth.users,workerToken,groups:auth.groups,
   database:join(folder,'pilot.sqlite'),captureDirectory:join(folder,'captures'),
+  enableReviews:true,enablePublication:true,
   send:auth.send,pinSms:auth.pinSms,smsEnabled:auth.smsEnabled===true,smsAllowlist:auth.smsAllowlist,smsCaps:auth.smsCaps
 })
 app.on('error',err=>{

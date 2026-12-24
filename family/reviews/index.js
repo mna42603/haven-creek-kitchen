@@ -160,7 +160,7 @@ export function reviewService(db,now=Date.now) {
   function assign(c,b,user) {
     const {reviewer,expires}=b
     if (reviewer!==null && (typeof reviewer!=='string' || reviewer===user ||
-      !sql('SELECT 1 FROM members WHERE id=? AND active=1').get(reviewer) ||
+      !sql('SELECT 1 FROM members WHERE id=? AND active=1 AND home=?').get(reviewer,c.home) ||
       !Number.isSafeInteger(expires) || expires<=now() || expires>now()+30*86400000)) reject()
     sql('DELETE FROM capture_grants WHERE capture=? AND reviewer IN (SELECT reviewer FROM review_assignments WHERE capture=?)').run(c.id,c.id)
     if (reviewer!==null) {

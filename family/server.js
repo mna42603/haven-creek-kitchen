@@ -64,7 +64,7 @@ function staticCache(pathname,searchParams){
   return 'private, no-store'
 }
 
-export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,cloudVisionDailyCap,cloudVisionMonthlyCap,identity,backupStatusFile,backupStaleAfterMs}) {
+export function kitchen({origin,users,groups=[],legacyContributor,database,send,now=Date.now,captureDirectory,workerToken,workerOrigin,pilot=false,persistSessions,build,onJobResult,suite,pinSms,sms,smsEnabled,smsAllowlist,smsCaps,cloudVisionEnabled,cloudVisionDailyCap,cloudVisionMonthlyCap,identity,backupStatusFile,backupStaleAfterMs,enableReviews=false,enablePublication=false}) {
   const suiteMode=resolveSuite(suite)
   const identityMode=resolveIdentity(identity)
   const secure = origin.startsWith('https://')
@@ -95,7 +95,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   db.exec('CREATE TABLE IF NOT EXISTS plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT); CREATE TABLE IF NOT EXISTS credits(recipe TEXT PRIMARY KEY, person TEXT); CREATE TABLE IF NOT EXISTS drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT)')
   const themes=themeStore(db,now)
   const sql = q=>db.prepare(q)
-  const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map()
+  const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map(), intakeLimits=new Map()
   // Settings seed the initial roster. Membership changes live in SQLite.
   db.exec(`CREATE TABLE IF NOT EXISTS members(
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -326,8 +326,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     cloudVisionMonthlyCap:Number.isSafeInteger(cloudVisionMonthlyCap)?cloudVisionMonthlyCap:undefined
   })
   const recognition=!!captures && typeof workerToken==='string' && workerToken.length>=32
-  const reviews=captures && reviewFactory && reviewFactory(db,now)
-  const publications=reviews && publicationFactory && publicationFactory(db,now,reviews,{member:liveMember})
+  const reviews=captures && enableReviews===true && reviewFactory && reviewFactory(db,now)
+  const publications=reviews && enablePublication===true && publicationFactory && publicationFactory(db,now,reviews,{member:liveMember})
   const identityApi=identityService(db,now,identityMode,{
     liveMember,refresh,audit,
     dropMatchingSessions(match){
@@ -396,6 +396,33 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     if(!entry) sendLimits.set(key,entry={until:now()+duration,count:0})
     return ++entry.count>max?'over':'ok'
   }
+  const inflight=new Map()
+  function admit(bucket,res,method){
+    const count=inflight.get(bucket)||0
+    // Status polling is cheaper than writes. Keep a higher GET cap so the desktop
+    // auto-reader can wait on several scans without tripping 429.
+    const write=method!=='GET' && method!=='HEAD'
+    if(count>=4 || limitIntake((write?'intake-write:':'intake:')+bucket,write?120:6000,minute))return false
+    inflight.set(bucket,count+1)
+    let released=false
+    const release=()=>{
+      if(released)return
+      released=true
+      const left=(inflight.get(bucket)||1)-1
+      if(left>0)inflight.set(bucket,left)
+      else inflight.delete(bucket)
+    }
+    // Release on finish as well as close: a sequential client can start the next
+    // request before the previous response's close event is processed.
+    res.once('finish',release)
+    res.once('close',release)
+    return true
+  }
+  function limitIntake(key,max,duration){
+    let entry=intakeLimits.get(key)
+    if(!entry) intakeLimits.set(key,entry={until:now()+duration,count:0})
+    return ++entry.count>max
+  }
   function drafts(){
     return sql('SELECT * FROM drafts').all().map(row=>{
       const a=JSON.parse(row.data)
@@ -425,22 +452,24 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const worker=recognition && path.startsWith('/internal/jobs/')
     // An early response can reset a Windows client still sending its POST (#54).
     // Discard rejected worker bodies without buffering or parsing unauthenticated JSON.
-    async function rejectWorker(status){
-      let size=0
-      for await(const part of req.iterator({destroyOnReturn:false})){
-        size+=part.length
-        if(size>jsonLimit){res.shouldKeepAlive=false;break}
+    async function discardAndReply(status){
+      if(req.method!=='GET' && req.method!=='HEAD'){
+        let size=0
+        for await(const part of req.iterator({destroyOnReturn:false})){
+          size+=part.length
+          if(size>(req.method==='PUT'?12*1024*1024:jsonLimit)){res.shouldKeepAlive=false;break}
+        }
       }
       return reply(status)
     }
-    if(req.headers.host!==new URL(worker && workerOrigin || origin).host)return worker?rejectWorker(403):reply(403)
+    if(req.headers.host!==new URL(worker && workerOrigin || origin).host)return worker?discardAndReply(403):reply(403)
     // Tailscale Serve always sets X-Forwarded-Host, and Tailscale-Funnel-Request on a public
     // Funnel request. These headers are only ever reasons to refuse, never trusted as identity.
     // Desktop pilot (pilot:true, both modes): never serve Funnel. Without a phone origin no proxy
     // is expected at all, so any forwarded request is refused on every route: a proxied request
     // with an empty Host arrives as Host 127.0.0.1:43810 (#86 review). With a phone origin only
     // the worker routes refuse them. Production start.js sets neither option.
-    if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?rejectWorker(403):reply(403)
+    if((workerOrigin || pilot) && ('tailscale-funnel-request' in req.headers || ((worker || !workerOrigin) && proxied(req.headers))))return worker?discardAndReply(403):reply(403)
     const jsonType=typeof req.headers['content-type']==='string' && /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'])
     const identityServer=identityApi && (path==='/api/identity/directory'||path==='/api/identity/revoke')
     if(post && !worker && !identityServer && (req.headers.origin!==origin || !jsonType))return reply(403)
@@ -448,7 +477,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH','DELETE'].includes(req.method))) return reply(405)
-    for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){
+    for(const map of [limits,sendLimits,intakeLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){
       if(map===sessions)clearImpersonation(v,k)
       map.delete(k)
       if(map===sessions)dropped(k)
@@ -459,8 +488,9 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       const key=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
       const session=sessions.get(key)
       if(worker){
-        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return rejectWorker(401)
+        if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return discardAndReply(401)
       }else if(!session)return reply(401)
+      if(!admit(worker?'reader':key,res,req.method))return discardAndReply(429)
       if(req.method!=='GET'){
         if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
         if(req.method==='DELETE'){
@@ -493,7 +523,10 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
           }
         }
       }
-      if(worker)return captures.worker(req.method,path,b,req.headers,reply)
+      if(worker){
+        try{return captures.worker(req.method,path,b,req.headers,reply)}
+        catch(err){if(err.status)return reply(err.status);throw err}
+      }
       if(sessions.get(key)!==session || session.until<=now())return reply(401)
       const bound=bindSession(session,key)
       if(!bound)return reply(401)

@@ -14,6 +14,8 @@ console.log('kitchen-image-rev '+rev)
 // Both stay off unless the private config sets them. Never invent a workerToken here.
 console.log(config.captureDirectory ? 'kitchen-captures configured' : 'kitchen-captures off')
 console.log(typeof config.workerToken==='string' && config.workerToken.length>=32 ? 'kitchen-worker configured' : 'kitchen-worker off')
+console.log(config.enableReviews===true ? 'kitchen-reviews configured' : 'kitchen-reviews off')
+console.log(config.enableReviews===true && config.enablePublication===true ? 'kitchen-publication configured' : 'kitchen-publication off')
 const cloudVisionEnabled=config.cloudVision?.enabled===true || process.env.HCK_CLOUD_VISION_ENABLED==='1'
 console.log(cloudVisionEnabled ? 'kitchen-cloud-vision configured' : 'kitchen-cloud-vision off')
 console.log(config.identity?.sso?.enabled===true ? 'kitchen-sso configured' : 'kitchen-sso off')

@@ -75,6 +75,7 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
   }
   function checked(row,file=join(root,row.id)) {
     privateRoot(root)
+    if (!privateFile(file)) fail(503)
     const bytes=readPrivate(file)
     if (bytes.length!==row.size || digest(bytes)!==row.sha256) fail(503)
     return bytes
@@ -216,7 +217,9 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
     }
     if (action==='grants' && !item && method==='POST') {
       const {reviewer,expires}=body
-      if (!key(reviewer) || !Number.isSafeInteger(expires) || !sql('SELECT 1 FROM members WHERE id=? AND active=1').get(reviewer)) fail(400)
+      if (!owner) fail(404)
+      if (!key(reviewer) || !Number.isSafeInteger(expires)) fail(400)
+      if (expires!==0 && !sql('SELECT 1 FROM members WHERE id=? AND active=1 AND home=?').get(reviewer,c.home)) fail(400)
       sql('INSERT OR REPLACE INTO capture_grants VALUES(?,?,?)').run(id,reviewer,expires)
       return reply(200)
     }
