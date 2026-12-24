@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {privateRoot,writePrivate,readPrivate,assertPrivateFile,PRIVATE_CAPTURE} from './access.js'
 import './store-privacy.cases.js'
+import './cleanup.test.js'
 
 const windows=process.platform==='win32'
 function unlockTree(dir){
