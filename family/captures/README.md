@@ -8,7 +8,7 @@ Both features default off. Set **captureDirectory** to an absolute, private loca
 
 Set `enableReviews: true` in private service settings to activate installed review routes. Publication additionally requires `enablePublication: true`. Both default off, even when the review files are present. The desktop pilot launcher opts in for synthetic data. Grants are limited to active members of the capture owner's household. A read grant by itself never allows decisions. An explicit assignment is required to answer questions.
 
-Each signed-in session and the dedicated worker have separate limits of four concurrent intake requests and 120 requests per minute. Retry a 429 after the window resets. Max lease lifetime is 30 minutes per attempt, including renewals. Existing leases from older builds cannot be extended. An unavailable committed original returns 503. A missing or unauthorized capture returns 404.
+Each signed-in session and the dedicated worker have separate limits of four concurrent intake requests, 120 writes per minute and 6,000 reads per minute. Retry a 429 after the window resets. Max lease lifetime is 30 minutes per attempt, including renewals. Existing leases from older builds cannot be extended. An unavailable committed original returns 503. A missing or unauthorized capture returns 404.
 
 Only recognized result fields are stored, including four-pass `recipe`, `quality` and `transcription` plus cloud-vision `readerEngine`, `readerModel`, `readerTier` and `readerReason`. Maximum 4,096 evidence items, 500 characters per reading, five alternatives of 500 characters each, 16 engines and the existing 3 MiB request cap. Raw text and alternatives are data and must always be rendered as text.
 

@@ -364,12 +364,13 @@ test('missing committed originals fail integrity checks and optional modules def
 test('rate limit is scoped to the authenticated actor and resets',async t=>{
   const {login,lease,tick}=await jobFixture(t)
   const owner=await login('one'),other=await login('two')
-  for(let i=0;i<120;i++)assert.equal((await owner.get('/api/captures')).status,200)
-  assert.equal((await owner.get('/api/captures')).status,429)
-  assert.equal((await other.get('/api/captures')).status,200)
+  for(let i=0;i<150;i++)assert.equal((await owner.get('/api/captures')).status,200)
+  for(let i=0;i<120;i++)assert.equal((await owner.api('POST','/api/captures',{})).status,200)
+  assert.equal((await owner.api('POST','/api/captures',{})).status,429)
+  assert.equal((await other.api('POST','/api/captures',{})).status,200)
   assert.equal((await lease()).status,204)
   tick(60000)
-  assert.equal((await owner.get('/api/captures')).status,200)
+  assert.equal((await owner.api('POST','/api/captures',{})).status,200)
 })
 
 test('concurrent worker uploads are bounded before body buffering',async t=>{

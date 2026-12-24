@@ -397,15 +397,25 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     return ++entry.count>max?'over':'ok'
   }
   const inflight=new Map()
-  function admit(bucket,res){
+  function admit(bucket,res,method){
     const count=inflight.get(bucket)||0
-    if(count>=4 || limitIntake('intake:'+bucket,120,minute))return false
+    // Status polling is cheaper than writes. Keep a higher GET cap so the desktop
+    // auto-reader can wait on several scans without tripping 429.
+    const write=method!=='GET' && method!=='HEAD'
+    if(count>=4 || limitIntake((write?'intake-write:':'intake:')+bucket,write?120:6000,minute))return false
     inflight.set(bucket,count+1)
-    res.once('close',()=>{
-      const left=inflight.get(bucket)-1
-      if(left)inflight.set(bucket,left)
+    let released=false
+    const release=()=>{
+      if(released)return
+      released=true
+      const left=(inflight.get(bucket)||1)-1
+      if(left>0)inflight.set(bucket,left)
       else inflight.delete(bucket)
-    })
+    }
+    // Release on finish as well as close: a sequential client can start the next
+    // request before the previous response's close event is processed.
+    res.once('finish',release)
+    res.once('close',release)
     return true
   }
   function limitIntake(key,max,duration){
@@ -480,7 +490,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
       if(worker){
         if(!timingSafeEqual(Buffer.from(hash(req.headers.authorization||'')),Buffer.from(hash('Bearer '+workerToken))))return discardAndReply(401)
       }else if(!session)return reply(401)
-      if(!admit(worker?'reader':key,res))return discardAndReply(429)
+      if(!admit(worker?'reader':key,res,req.method))return discardAndReply(429)
       if(req.method!=='GET'){
         if(!worker && (req.headers.origin!==origin || req.headers['x-kitchen-guard']!==session.guard))return reply(403)
         if(req.method==='DELETE'){
