@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 import {
   chmodSync,existsSync,linkSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,
   readdirSync,realpathSync,rmSync,symlinkSync,unlinkSync,writeFileSync
@@ -15,6 +16,19 @@ import {privateRoot,writePrivate} from './access.js'
 const windows=process.platform==='win32'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 
+function unlockTree(dir){
+  if(windows){
+    const icacls=join(process.env.SystemRoot,'System32','icacls.exe')
+    try{execFileSync(icacls,[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+    try{
+      const user=execFileSync('whoami',{encoding:'utf8'}).trim()
+      execFileSync(icacls,[dir,'/grant:r',user+':(OI)(CI)F','/T','/C','/Q'],{stdio:'ignore'})
+    }catch{}
+    return
+  }
+  try{chmodSync(dir,0o700)}catch{}
+}
+
 function discard(dir){
   const originals=join(dir,'originals')
   if(existsSync(originals)){
@@ -26,6 +40,7 @@ function discard(dir){
       }catch{}
     }
   }
+  unlockTree(dir)
   rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100})
 }
 

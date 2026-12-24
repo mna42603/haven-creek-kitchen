@@ -422,6 +422,18 @@ async function carryHome(t){
   }
   return {home,v2,v3,old:join(v2,'public-origin.txt'),next:join(v3,'public-origin.txt'),run}
 }
+function assertPlainRefusal(r,home){
+  assert.equal(r.serving,false,r.output)
+  assert.equal(r.hung,false,r.output)
+  assert.notEqual(r.code,0)
+  const text=r.output.replace(/\r/g,'').trim()
+  assert.equal(text.includes('\n'),false,'refusal was not one line: '+r.output)
+  assert.doesNotMatch(text,/^\s*at /m)
+  assert.doesNotMatch(text,/file:\/\//)
+  assert.doesNotMatch(text,/Node\.js v/)
+  assert.ok(!text.includes(home),'profile path printed: '+r.output)
+  assert.ok(!/[\\/]/.test(text),'filesystem path printed: '+r.output)
+}
 
 test('#91 carry-over refuses an oversized or non-file v2 public-origin.txt',{timeout:30000,skip:carryPlatform},async t=>{
   const {writeFile,mkdir,stat}=await import('node:fs/promises')
@@ -429,22 +441,20 @@ test('#91 carry-over refuses an oversized or non-file v2 public-origin.txt',{tim
   // Larger than 1024 bytes, even though the text starts with a valid origin.
   await writeFile(h.old,phone+'\n'+' '.repeat(1100))
   let r=await h.run()
-  assert.equal(r.serving,false,r.output)
-  assert.notEqual(r.code,0)
+  assertPlainRefusal(r,h.home)
   assert.match(r.output,/not a small plain file/)
   assert.equal(await stat(h.next).catch(()=>null),null)
   // Exactly 1025 bytes is over the cap too.
   await writeFile(h.old,phone+' '.repeat(1025-phone.length))
   r=await h.run()
-  assert.notEqual(r.code,0)
+  assertPlainRefusal(r,h.home)
   assert.equal(await stat(h.next).catch(()=>null),null)
   // A directory in place of the file is refused with the same message, quickly.
   const {rm:remove}=await import('node:fs/promises')
   await remove(h.old)
   await mkdir(h.old)
   r=await h.run()
-  assert.equal(r.hung,false,r.output)
-  assert.notEqual(r.code,0)
+  assertPlainRefusal(r,h.home)
   assert.match(r.output,/not a small plain file/)
   assert.equal(await stat(h.next).catch(()=>null),null)
 })
@@ -455,11 +465,9 @@ test('#91 carry-over validates the v2 value before writing v3, and never prints 
   for(const bad of ['http://pilot.example.invalid:8449\n',phone+'\nhttps://other.example.invalid\n','not a url\n',phone+'/scan.html\n']){
     await writeFile(h.old,bad)
     const r=await h.run()
-    assert.equal(r.serving,false,bad)
-    assert.notEqual(r.code,0,bad)
+    assertPlainRefusal(r,h.home)
     assert.equal(await stat(h.next).catch(()=>null),null,'invalid v2 value was copied: '+JSON.stringify(bad))
     assert.doesNotMatch(r.output,/Copied/)
-    assert.ok(!r.output.includes(h.home),'profile path printed: '+r.output)
     assert.doesNotMatch(r.output,/pilot\.example\.invalid|other\.example\.invalid/)
   }
   // A valid value with BOM and CRLF still carries over, byte for byte, owner-only.
@@ -481,9 +489,7 @@ test('#91 carry-over refuses a linked v2 file by assertion, not by timeout',{tim
     throw e
   }
   const r=await h.run()
-  assert.equal(r.hung,false,'linked file was not refused promptly: '+r.output)
-  assert.equal(r.serving,false,r.output)
-  assert.notEqual(r.code,0)
+  assertPlainRefusal(r,h.home)
   assert.match(r.output,/not a small plain file/)
   assert.equal(await stat(h.next).catch(()=>null),null)
 })
@@ -504,11 +510,14 @@ test('#91 carry-over never replaces a link already at the v3 path, and creates t
     assert.equal((await (await import('node:fs/promises')).lstat(h.next)).isSymbolicLink(),true)
     await remove(h.next)
   }
-  // Source guard: the create is exclusive (wx) and asks for mode 0600. The process umask 077
-  // would hide a dropped mode, so the flags are checked in the source as well.
-  const source=await readFile(fileURLToPath(new URL('./carry-over.mjs',import.meta.url)),'utf8')
-  assert.match(source,/writeFileSync\(originFile,bytes,\{flag:'wx',mode:0o600\}\)/)
+  // Runtime create-once: a later start must keep the first v3 value even if v2 changes.
   const r=await h.run()
   assert.equal(r.serving,true,r.output)
+  assert.equal(await readFile(h.next,'utf8'),phone+'\n')
+  if(process.platform!=='win32')assert.equal((await stat(h.next)).mode&0o777,0o600)
+  await writeFile(h.old,'https://other.example.invalid:8449\n')
+  const again=await h.run()
+  assert.equal(again.serving,true,again.output)
+  assert.doesNotMatch(again.output,/Copied/)
   assert.equal(await readFile(h.next,'utf8'),phone+'\n')
 })
