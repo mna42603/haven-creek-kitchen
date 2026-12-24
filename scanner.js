@@ -514,6 +514,20 @@ const isYieldLine=text=>/^(serves|yield|makes)\b/i.test(text);
 // "a family" and "the whole family". "Yield" lines are taken as before.
 const YIELD_AMOUNT=/^(?:yield\b|(?:serves|makes)\s*:?\s*(?:about\s+|approx\.?\s+)?(?:~\s*)?(?:\d|[\u00bc-\u00be\u2150-\u215e]|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|thirteen\b|fourteen\b|fifteen\b|sixteen\b|seventeen\b|eighteen\b|nineteen\b|twenty\b|thirty\b|forty\b|fifty\b|sixty\b|seventy\b|eighty\b|ninety\b|hundred\b|enough\b|several\b|plenty\b|many\b|lots\b|a\s+(?:dozen|couple|family)\b|the\s+whole\s+family\b))/i;
 const isLateYieldLine=text=>isYieldLine(text)&&YIELD_AMOUNT.test(text.trim());
+// #113 F3: a first line is a cooking instruction, not a title, when it is a numbered step or
+// when it starts with a listed direction verb and then looks like a command: it ends a sentence,
+// it is only the verb, or the next word is an instruction tail ("Mix well", "Stir until smooth",
+// "Cool on rack", "Preheat oven to 350."). A verb-starting recipe name stays a title
+// ("Bake Sale Brownies", "Drop Biscuits"). A trailing period alone does not disqualify a title
+// ("Grandma's Pie.").
+const INSTRUCTION_TAIL=/^(?:well|thoroughly|together|gently|slowly|completely|evenly|lightly|briefly|warm|cold|hot|until|at|in|into|on|onto|with|for|over|from|to|the|a|an|oven)\b/i;
+function looksLikeInstruction(text){
+ if(numberedStep(text))return true;
+ if(!DIRECTION_VERB.test(text))return false;
+ if(/[.!?]$/.test(text))return true;
+ const rest=text.replace(DIRECTION_VERB,'').trim();
+ return !rest||INSTRUCTION_TAIL.test(rest);
+}
 function readerFlags(e,text){
  const flags=[];
  if(e.struck===true)flags.push('Crossed out on the card, not filled in');
@@ -812,10 +826,16 @@ function readerFields(lines){
  if(rows.some(r=>/^ingredients\s*:?$/i.test(r)))return readerHeadingFields(rows);
  const fields={title:'',yield:'',ingredients:[],instructions:[],notes:[]};
  let section='ingredients';
- // #77 note 4 (approved rule): the first line is the title when it does not start with an amount
- // and does not end in a period, even if it starts with a verb. Yield lines before it are skipped,
+ // #77 note 4, with the #113 F3 title edges: the first line is the title when it does not start
+ // with an amount and does not look like a cooking instruction, even if it starts with a verb
+ // ("Bake Sale Brownies") or ends in a period ("Grandma's Pie."). A first line such as "Mix well"
+ // is a direction, so a card with no title keeps an empty title. Yield lines before it are skipped,
  // so a leading "Serves 4" does not take the title's place (#105).
  const titleAt=rows.findIndex(r=>!isYieldLine(r));
+ // When the card opens with an instruction and no title, keep amount lines in Ingredients until
+ // a later direction appears after those ingredients. Otherwise sticky Directions would swallow
+ // "2 cups flour" after a leading "Mix well".
+ let collectIngredientsFirst=false;
  rows.forEach((row,i)=>{
   if(/^(instructions|directions|method|preparation|steps)\s*:?$/i.test(row)){section='instructions';return;}
   if(/^(notes|tips)\s*:?$/i.test(row)){section='notes';return;}
@@ -823,7 +843,10 @@ function readerFields(lines){
   // directions is not filed as a direction (#113 F2). Lines after a Notes heading stay notes.
   if(section==='instructions'&&!fields.yield&&isLateYieldLine(row)){fields.yield=row;return;}
   if(section==='ingredients'&&!fields.yield&&isYieldLine(row)){fields.yield=row;return;}
-  if(i===titleAt&&!startsWithAmount(row)&&!/\.$/.test(row)){fields.title=row;return;}
+  if(i===titleAt&&!startsWithAmount(row)&&!looksLikeInstruction(row)){fields.title=row;return;}
+  if(i===titleAt&&looksLikeInstruction(row))collectIngredientsFirst=true;
+  if(collectIngredientsFirst&&startsWithAmount(row)&&!numberedStep(row)){fields.ingredients.push(row);return;}
+  if(collectIngredientsFirst&&fields.ingredients.length)collectIngredientsFirst=false;
   // Once a line goes to Directions, later lines stay there until a Notes or Tips heading (#77 note 4).
   if(section==='ingredients'&&numberedStep(row)){fields.instructions.push(row);section='instructions';return;}
   if(section==='ingredients'&&!startsWithAmount(row)&&DIRECTION_VERB.test(row)){fields.instructions.push(row);section='instructions';return;}

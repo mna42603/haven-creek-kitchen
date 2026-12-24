@@ -108,7 +108,7 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
   assert.deepEqual(f.instructions,['Mix well','Bake at 350 F']);
  });
 
- await t.test('note 4: a first line that starts with an amount or ends in a period is not the title',async()=>{
+ await t.test('note 4: a first line that starts with an amount or is a direction sentence is not the title',async()=>{
   let f=await fields(['2 cups flour','Stir well'].map(r=>line(r)));
   assert.equal(f.title,'');
   assert.deepEqual(f.ingredients,['2 cups flour']);
@@ -184,13 +184,40 @@ test('reader sorting notes from the #74 review',{skip:chromium?false:'Supply pla
   assert.deepEqual(h.notes,['Makes great leftovers']);
  });
 
- await t.test('#113 F3: title edge cases keep the approved note 4 rule (unchanged, pending the owner)',async()=>{
-  // A title ending in a period is not a title under the approved rule.
-  let f=await fields(["Grandma's Pie.",'2 cups flour'].map(r=>line(r)));
+ await t.test('#113 F3: a title ending in a period stays the title unless the line is a direction',async()=>{
+  // Chosen rule: a trailing period alone does not disqualify a title. The period stays in the
+  // suggested title so the card text is not rewritten. A direction sentence that ends in a
+  // period is still not the title.
+  let f=await fields(["Grandma's Pie.",'2 cups flour','Bake until golden'].map(r=>line(r)));
+  assert.equal(f.title,"Grandma's Pie.");
+  assert.deepEqual(f.ingredients,['2 cups flour']);
+  assert.deepEqual(f.instructions,['Bake until golden']);
+  f=await fields(['Oatmeal Cookies.','1 cup oats'].map(r=>line(r)));
+  assert.equal(f.title,'Oatmeal Cookies.');
+  f=await fields(['Preheat oven to 350.','Mix flour and sugar'].map(r=>line(r)));
   assert.equal(f.title,'');
-  // On a card with no title, a first line that starts with a verb is taken as the title.
-  f=await fields(['Mix well','2 cups flour'].map(r=>line(r)));
-  assert.equal(f.title,'Mix well');
+  assert.deepEqual(f.instructions,['Preheat oven to 350.','Mix flour and sugar']);
+ });
+
+ await t.test('#113 F3: a direction-verb first line on a card with no title is not the title',async()=>{
+  // Chosen rule: "Mix well" is a short instruction, so the title stays empty and the line goes
+  // to Directions. Later amount lines still go to Ingredients. Verb-starting recipe names such
+  // as "Bake Sale Brownies" and "Drop Biscuits" stay titles.
+  let f=await fields(['Mix well','2 cups flour','Bake 10 minutes'].map(r=>line(r)));
+  assert.equal(f.title,'');
+  assert.deepEqual(f.ingredients,['2 cups flour']);
+  assert.deepEqual(f.instructions,['Mix well','Bake 10 minutes']);
+  f=await fields(['Stir until smooth','1 cup milk'].map(r=>line(r)));
+  assert.equal(f.title,'');
+  assert.deepEqual(f.ingredients,['1 cup milk']);
+  assert.deepEqual(f.instructions,['Stir until smooth']);
+  f=await fields(['Bake Sale Brownies','1 cup flour','2 eggs','Mix well','Bake at 350 F'].map(r=>line(r)));
+  assert.equal(f.title,'Bake Sale Brownies');
+  assert.deepEqual(f.ingredients,['1 cup flour','2 eggs']);
+  f=await fields(['Drop Biscuits','2 cups flour','Mix well'].map(r=>line(r)));
+  assert.equal(f.title,'Drop Biscuits');
+  assert.deepEqual(f.ingredients,['2 cups flour']);
+  assert.deepEqual(f.instructions,['Mix well']);
  });
 
  await t.test('#113 F4: the unused startsWithStepNumber helper is gone',async()=>{
