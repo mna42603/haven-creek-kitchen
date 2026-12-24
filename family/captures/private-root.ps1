@@ -4,14 +4,19 @@ $root = [IO.DirectoryInfo]::new($env:KITCHEN_CAPTURE_ROOT)
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
 $full = [Security.AccessControl.FileSystemRights]::FullControl
+$broad = @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545')
 function Assert-PrivateItem([IO.FileSystemInfo]$Item) {
+  $Item.Refresh()
+  if (-not $Item.Exists) { throw 'Missing' }
   if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Link' }
   $acl = $Item.GetAccessControl()
   if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'Owner' }
   $hasOwner = $false
   foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
     if ($rule.AccessControlType -ne 'Allow') { continue }
-    if ($rule.IdentityReference.Value -ne $sid.Value) { throw 'Shared' }
+    $id = $rule.IdentityReference.Value
+    if ($broad -contains $id) { throw 'Shared' }
+    if ($id -ne $sid.Value) { throw 'Shared' }
     if (($rule.FileSystemRights -band $full) -ne $full -or $rule.PropagationFlags -ne 'None') { continue }
     if ($Item -is [IO.DirectoryInfo] -and ($rule.InheritanceFlags -band $inherit) -ne $inherit) { continue }
     $hasOwner = $true
@@ -37,6 +42,10 @@ if ($env:KITCHEN_NEW_CAPTURE) {
     $acl.SetOwner($sid)
     $file.SetAccessControl($acl)
   }
+  Assert-PrivateItem $file
+} elseif ($env:KITCHEN_CHECK_CAPTURE) {
+  $file = [IO.FileInfo]::new($env:KITCHEN_CHECK_CAPTURE)
+  if ($file.DirectoryName -ne $root.FullName) { throw 'Unexpected file' }
   Assert-PrivateItem $file
 } else {
   foreach ($item in $root.EnumerateFileSystemInfos()) { Assert-PrivateItem $item }

@@ -1,6 +1,6 @@
-import {privateRoot,writePrivate} from './access.js'
+import {privateRoot,writePrivate,readPrivate,PRIVATE_CAPTURE} from './access.js'
 import {createHash, randomUUID} from 'node:crypto'
-import {readFileSync, renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync, lstatSync} from 'node:fs'
+import {renameSync, existsSync, realpathSync, unlinkSync, openSync, closeSync, fsyncSync, lstatSync} from 'node:fs'
 import {isAbsolute, join, relative, resolve, sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {jobQueue} from './jobs.js'
@@ -62,17 +62,29 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
           (SELECT id FROM captures WHERE owner=NEW.id);
       END;
   `)
+  function privateFile(file) {
+    try {
+      const stat=lstatSync(file)
+      if (stat.isSymbolicLink() || !stat.isFile()) throw Error(PRIVATE_CAPTURE)
+      return true
+    } catch (err) {
+      if (err.code==='ENOENT') return false
+      throw err
+    }
+  }
   function checked(row,file=join(root,row.id)) {
-    const bytes=readFileSync(file)
+    privateRoot(root)
+    const bytes=readPrivate(file)
     if (bytes.length!==row.size || digest(bytes)!==row.sha256) fail(503)
     return bytes
   }
   // Commit intent before writing. A single service instance owns the volume.
   function recover(row) {
+    privateRoot(root)
     const file=join(root,row.id), stage=file+'.part'
-    if (!existsSync(file)) {
-      if (!existsSync(stage) || digest(readFileSync(stage))!==row.sha256) {
-        if (existsSync(stage)) unlinkSync(stage)
+    if (!privateFile(file)) {
+      if (!privateFile(stage) || digest(readPrivate(stage))!==row.sha256) {
+        if (privateFile(stage)) unlinkSync(stage)
         sql('DELETE FROM originals WHERE id=? AND ready=0').run(row.id)
         return
       }
@@ -89,6 +101,7 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
   }
   for (const row of sql('SELECT * FROM originals WHERE ready=0').all()) recover(row)
   function verify() {
+    privateRoot(root)
     for (const row of sql('SELECT * FROM originals').iterate()) checked(row)
   }
   function upload(id,client,type,name,bytes) {
@@ -136,7 +149,7 @@ export function captureStore(db, directory, now=Date.now, onResult, options={}) 
     if (!existsSync(candidate)) return candidate
     let stat
     try { stat=lstatSync(candidate) } catch (err) { if (err.code==='ENOENT') return candidate; throw err }
-    if (stat.isSymbolicLink() || !stat.isFile()) return null
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink!==1) return null
     let real
     try { real=realpathSync(candidate) } catch (err) { if (err.code==='ENOENT') return candidate; throw err }
     if (real!==root && !real.startsWith(rootWithSep)) return null
