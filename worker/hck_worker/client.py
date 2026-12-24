@@ -75,17 +75,22 @@ def is_local_address(ip: str) -> bool:
     ipaddress reports them as private (#79 F4). The same goes for the NAT64 local-use
     range 64:ff9b:1::/48, which can embed a public IPv4 address, and the reserved
     240.0.0.0/4 range (including 255.255.255.255), which is not a usable local network (#107 N3).
+    IPv4-mapped IPv6 is classified as the embedded IPv4 address, so ::ffff:240.0.0.1
+    and ::ffff:0.0.0.0 cannot skip those exclusions.
     A server at one of these addresses needs HCK_ALLOW_PUBLIC_SERVER=1.
     """
     addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    # Classify the embedded IPv4 address. ipaddress reports ::ffff:240.0.0.1 as
+    # private, which would otherwise count a reserved 240/4 destination as local.
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
     if addr.is_unspecified:
         return False
     if isinstance(addr, ipaddress.IPv6Address) and (addr.sixtofour is not None or addr.teredo is not None):
         return False
     if any(addr in net for net in _NOT_LOCAL_NETWORKS):
         return False
-    ipv4 = addr.ipv4_mapped if isinstance(addr, ipaddress.IPv6Address) else addr
-    if isinstance(ipv4, ipaddress.IPv4Address) and ipv4 in _RFC6598_NETWORK:
+    if isinstance(addr, ipaddress.IPv4Address) and addr in _RFC6598_NETWORK:
         return True
     return addr.is_loopback or addr.is_private or addr.is_link_local
 

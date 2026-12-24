@@ -49,6 +49,8 @@ def test_real_public_addresses_are_not_local(ip):
     "64:ff9b:1::808:808",
     "240.0.0.1",
     "255.255.255.255",
+    "::ffff:240.0.0.1",
+    "::ffff:0.0.0.0",
 ])
 def test_existing_exclusions_stay_not_local(ip):
     assert not is_local_address(ip)
