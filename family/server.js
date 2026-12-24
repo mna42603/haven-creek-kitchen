@@ -95,7 +95,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   db.exec('CREATE TABLE IF NOT EXISTS plans(space TEXT PRIMARY KEY, revision INTEGER, data TEXT); CREATE TABLE IF NOT EXISTS credits(recipe TEXT PRIMARY KEY, person TEXT); CREATE TABLE IF NOT EXISTS drafts(recipe TEXT PRIMARY KEY, author TEXT, data TEXT)')
   const themes=themeStore(db,now)
   const sql = q=>db.prepare(q)
-  const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map()
+  const pins=new Map(), sessions=new Map(), limits=new Map(), sendLimits=new Map(), intakeLimits=new Map()
   // Settings seed the initial roster. Membership changes live in SQLite.
   db.exec(`CREATE TABLE IF NOT EXISTS members(
     id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -419,8 +419,8 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     return true
   }
   function limitIntake(key,max,duration){
-    let entry=limits.get(key)
-    if(!entry) limits.set(key,entry={until:now()+duration,count:0})
+    let entry=intakeLimits.get(key)
+    if(!entry) intakeLimits.set(key,entry={until:now()+duration,count:0})
     return ++entry.count>max
   }
   function drafts(){
@@ -477,7 +477,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
     const capture=captures && /^\/api\/captures(?:\/|$)/.test(path)
     const revision=reviews && /^\/api\/revisions(?:\/|$)/.test(path)
     if(!post && req.method!=='GET' && !(capture && ['PUT','PATCH','DELETE'].includes(req.method))) return reply(405)
-    for(const map of [limits,sendLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){
+    for(const map of [limits,sendLimits,intakeLimits,pins,sessions]) for(const [k,v] of map) if(v.until<=now()){
       if(map===sessions)clearImpersonation(v,k)
       map.delete(k)
       if(map===sessions)dropped(k)

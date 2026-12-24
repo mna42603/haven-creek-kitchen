@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn, spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {chmodSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
+import {chmodSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
@@ -205,7 +205,11 @@ test('encrypted backup round trip keeps counts and hashes',t=>{
   assert.equal(after.hashes.files['originals/h1/s1.txt'],createHash('sha256').update('synthetic card front\n1/2 cup oats\n').digest('hex'))
 })
 
-test('backup refuses an open database or a live lease unless the operator stopped the service',async ()=>{
+test('backup refuses an open database or a live lease unless the operator stopped the service',async t=>{
+  if(typeof process.getuid==='function' && process.getuid()===0){
+    t.skip('already running as root; CI runs this as non-root with passwordless sudo')
+    return
+  }
   const {spawn}=await import('node:child_process')
   const dir=mkdtempSync(join(tmpdir(),'kitchen-quiet-'))
   const source=sampleVolume(join(dir,'source'))
@@ -218,7 +222,7 @@ test('backup refuses an open database or a live lease unless the operator stoppe
       child.on('exit',()=>{clearTimeout(timer);reject(Error('holder exited'))})
     })
     assert.ok(databaseHolders(join(source.data,'kitchen.sqlite')).holders.length>0)
-    assert.throws(()=>createBackup({dirs:source,dest:archive,passphrase}),/ptrace capability/)
+    assert.throws(()=>createBackup({dirs:source,dest:archive,passphrase}),/not running as root on the host/)
     assert.equal(createBackup({dirs:source,dest:archive,passphrase,serviceStopped:true}).counts.files>0,true)
   }finally{
     child.kill('SIGKILL')
@@ -235,7 +239,7 @@ test('backup refuses an open database or a live lease unless the operator stoppe
     db.prepare('INSERT INTO capture_jobs(id,capture,version,pipeline,pages,state,attempt,available,lease,expires) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run('j1','c1',1,'v1','[]','leased',1,0,'opaque',Date.now()+60000)
     db.close()
-    assert.throws(()=>createBackup({dirs,dest:join(leased,'live.hckb'),passphrase}),/ptrace capability/)
+    assert.throws(()=>createBackup({dirs,dest:join(leased,'live.hckb'),passphrase}),/not running as root on the host/)
     const asRoot=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'--input-type=module','-e',
       'import {createBackup} from '+JSON.stringify(join(root,'family/backup.js'))+'\ntry{createBackup({dirs:'+JSON.stringify(dirs)+',dest:'+JSON.stringify(join(leased,'root-live.hckb'))+',passphrase:process.env.KITCHEN_BACKUP_PASSPHRASE})}catch(err){console.error(err.message);process.exit(1)}'
     ],{cwd:root,env:{...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase},encoding:'utf8'})
@@ -245,7 +249,7 @@ test('backup refuses an open database or a live lease unless the operator stoppe
     const again=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
     again.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()-1000)
     again.close()
-    assert.throws(()=>createBackup({dirs,dest:join(leased,'expired.hckb'),passphrase}),/ptrace capability/)
+    assert.throws(()=>createBackup({dirs,dest:join(leased,'expired.hckb'),passphrase}),/not running as root on the host/)
     const live=new DatabaseSync(join(dirs.data,'kitchen.sqlite'))
     live.prepare('UPDATE capture_jobs SET expires=?').run(Date.now()+60000)
     live.close()
@@ -269,7 +273,7 @@ test('backup detects a database opened through a hard link and refuses unreadabl
     })
     const seen=databaseHolders(join(source.data,'kitchen.sqlite'))
     assert.ok(seen.holders.length>0)
-    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'held.hckb'),passphrase}),/ptrace capability/)
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'held.hckb'),passphrase}),/not running as root on the host/)
   }finally{child.kill('SIGKILL')}
   const hidden=join(dir,'hidden','9','fd')
   try{
@@ -277,7 +281,7 @@ test('backup detects a database opened through a hard link and refuses unreadabl
     mkdirSync(hidden,{recursive:true})
     chmodSync(hidden,0)
     assert.equal(databaseHolders(join(source.data,'kitchen.sqlite'),join(dir,'hidden')).unknown,true)
-    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'denied.hckb'),passphrase}),/ptrace capability/)
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'denied.hckb'),passphrase}),/not running as root on the host/)
   }finally{
     try{chmodSync(hidden,0o755)}catch{}
     rmSync(dir,{recursive:true,force:true})
@@ -319,8 +323,8 @@ test('non-root backup against the real process list refuses, and root completes 
     const archive=join(dir,'kitchen.hckb')
     const denied=spawnSync(process.execPath,['family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
     assert.notEqual(denied.status,0)
-    assert.match(denied.stderr,/ptrace capability/)
-    assert.match(denied.stderr,/plain sudo on the host/)
+    assert.match(denied.stderr,/not running as root on the host/)
+    assert.match(denied.stderr,/Re-run with sudo/)
     assert.match(denied.stderr,/--service-stopped/)
     assert.equal(existsSync(archive),false)
     const allowed=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
@@ -428,8 +432,8 @@ test('non-root live check still refuses an identity uid map',t=>{
   const dir=mkdtempSync(join(tmpdir(),'kitchen-uid-nonroot-'))
   try{
     writeProcUidMap(dir,kernelUidMap(0,0,4294967295))
-    assert.throws(()=>assertServiceQuiet({data:join(dir,'missing')},{procRoot:dir}),/Process information is unreadable/)
-    assert.throws(()=>assertServiceQuiet({data:join(dir,'missing')},{procRoot:dir}),/plain sudo on the host/)
+    assert.throws(()=>assertServiceQuiet({data:join(dir,'missing')},{procRoot:dir}),/not running as root on the host/)
+    assert.throws(()=>assertServiceQuiet({data:join(dir,'missing')},{procRoot:dir}),/Re-run with sudo/)
     assert.equal(existsSync(join(dir,'missing')),false)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
@@ -474,7 +478,7 @@ test('mapped user namespace that looks like root is refused',t=>{
     'if(hasInitialProcAccess("/proc")){console.error("mapped uid map was accepted"); process.exit(5)}',
     'let refused=false',
     'try{assertServiceQuiet({data:"/no/such/kitchen"})}catch(err){',
-    '  refused=/ptrace capability/.test(err.message) && /plain sudo on the host/.test(err.message) && /--service-stopped/.test(err.message)',
+    '  refused=/not running as root on the host/.test(err.message) && /Re-run with sudo/.test(err.message) && /--service-stopped/.test(err.message)',
     '  if(!refused){console.error(err.message); process.exit(6)}',
     '}',
     'if(!refused){console.error("userns root was accepted"); process.exit(7)}',
@@ -488,17 +492,17 @@ test('mapped user namespace that looks like root is refused',t=>{
     'writeFileSync(join(proc,"self","uid_map"),"not a map\\n")',
     'let malformed=false',
     'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){',
-    '  malformed=/ptrace capability/.test(err.message)',
+    '  malformed=/not running as root on the host/.test(err.message)',
     '  if(!malformed){console.error(err.message); process.exit(9)}',
     '}',
     'if(!malformed){console.error("malformed uid_map was accepted"); process.exit(10)}',
     'rmSync(join(proc,"self","uid_map"))',
     'let missing=false',
-    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){missing=/ptrace capability/.test(err.message)}',
+    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){missing=/not running as root on the host/.test(err.message)}',
     'if(!missing){console.error("missing uid_map was accepted"); process.exit(11)}',
     'writeFileSync(join(proc,"self","uid_map"),"         0       1000          1\\n")',
     'let mapped=false',
-    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){mapped=/ptrace capability/.test(err.message)}',
+    'try{assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{procRoot:proc})}catch(err){mapped=/not running as root on the host/.test(err.message)}',
     'if(!mapped){console.error("mapped uid_map was accepted from euid 0"); process.exit(12)}',
     'assertServiceQuiet({data:join('+JSON.stringify(dir)+',"missing")},{serviceStopped:true,procRoot:proc})',
     'console.log("refused")'
@@ -524,8 +528,8 @@ test('mapped user namespace that looks like root is refused',t=>{
     const env={...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase}
     const denied=spawnSync('unshare',['-Ur','--',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive])],{cwd:root,env,encoding:'utf8'})
     assert.notEqual(denied.status,0,denied.stderr)
-    assert.match(denied.stderr,/ptrace capability/)
-    assert.match(denied.stderr,/plain sudo on the host/)
+    assert.match(denied.stderr,/not running as root on the host/)
+    assert.match(denied.stderr,/Re-run with sudo/)
     assert.equal(existsSync(archive),false)
     const bypass=spawnSync('unshare',['-Ur','--',process.execPath,'family/backup.js','backup',...volumeArgs(source,['--out',archive,'--service-stopped'])],{cwd:root,env,encoding:'utf8'})
     assert.equal(bypass.status,0,bypass.stderr)
@@ -554,7 +558,7 @@ test('backup refuses when a holder remains after chmod and its descriptors canno
     })
     chmodSync(dbPath,0o600)
     assert.ok(databaseHolders(dbPath).holders.includes(String(child.pid)))
-    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'seen.hckb'),passphrase}),/ptrace capability/)
+    assert.throws(()=>createBackup({dirs:source,dest:join(dir,'seen.hckb'),passphrase}),/not running as root on the host/)
     mkdirSync(hidden,{recursive:true})
     chmodSync(hidden,0)
     const scan=databaseHolders(dbPath,join(dir,'proc'))
@@ -563,6 +567,121 @@ test('backup refuses when a holder remains after chmod and its descriptors canno
   }finally{
     child.kill('SIGKILL')
     try{chmodSync(hidden,0o755)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('backup sees a database held only as a mapping with no open descriptor',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-map-files-'))
+  const source=sampleVolume(join(dir,'source'))
+  const dbPath=join(source.data,'kitchen.sqlite')
+  const proc=join(dir,'proc')
+  const mapped=join(proc,'8','map_files')
+  const mapsOnly=join(dir,'maps-only')
+  const blocked=join(proc,'9','map_files')
+  try{
+    mkdirSync(join(proc,'8','fd'),{recursive:true})
+    mkdirSync(mapped,{recursive:true})
+    linkSync(dbPath,join(mapped,'7f00-7f01'))
+    const hit=databaseHolders(dbPath,proc)
+    assert.deepEqual(hit.holders,['8'])
+    assert.equal(hit.unknown,false)
+    const st=statSync(dbPath)
+    mkdirSync(join(mapsOnly,'11','fd'),{recursive:true})
+    writeFileSync(join(mapsOnly,'11','maps'),'7f00-7f01 r--s 00000000 00:00 '+st.ino+' '+dbPath+'\n')
+    const fallback=databaseHolders(dbPath,mapsOnly)
+    assert.deepEqual(fallback.holders,['11'])
+    assert.equal(fallback.unknown,false)
+    mkdirSync(join(proc,'9','fd'),{recursive:true})
+    mkdirSync(blocked,{recursive:true})
+    writeFileSync(join(proc,'9','maps'),'')
+    if(typeof process.getuid!=='function' || process.getuid()!==0){
+      chmodSync(blocked,0)
+      chmodSync(join(proc,'9','maps'),0)
+      const unseen=databaseHolders(dbPath,proc)
+      assert.equal(unseen.unknown,true)
+      assert.ok(unseen.holders.includes('8'))
+      chmodSync(join(proc,'9','maps'),0o644)
+      writeFileSync(join(proc,'9','maps'),'7f00-7f01 r--s 00000000 00:00 '+st.ino+' '+dbPath+'\n')
+      const recovered=databaseHolders(dbPath,proc)
+      assert.ok(recovered.holders.includes('9'))
+    }
+    const quiet=join(dir,'quiet')
+    mkdirSync(join(quiet,'6','fd'),{recursive:true})
+    mkdirSync(join(quiet,'6','map_files'),{recursive:true})
+    const clean=databaseHolders(dbPath,quiet)
+    assert.equal(clean.unknown,false)
+    assert.deepEqual(clean.holders,[])
+  }finally{
+    try{chmodSync(blocked,0o755)}catch{}
+    try{chmodSync(join(proc,'9','maps'),0o644)}catch{}
+    rmSync(dir,{recursive:true,force:true})
+  }
+})
+
+test('backup treats a live mapping with no open descriptor as a holder',async t=>{
+  if(process.platform!=='linux'){
+    t.skip('memory-mapped holder detection uses Linux /proc')
+    return
+  }
+  const python=spawnSync('python3',['-c','import ctypes,os,sys'],{encoding:'utf8'})
+  if(python.status!==0){
+    t.skip('python3 with ctypes is required to map a file and close its descriptor')
+    return
+  }
+  const {spawn}=await import('node:child_process')
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-mmap-'))
+  const source=sampleVolume(join(dir,'source'))
+  const dbPath=join(source.data,'kitchen.sqlite')
+  const mapper=join(dir,'map-only.py')
+  writeFileSync(mapper,[
+    'import ctypes, os, sys, time',
+    'libc=ctypes.CDLL("libc.so.6", use_errno=True)',
+    'libc.mmap.restype=ctypes.c_void_p',
+    'path=sys.argv[1]',
+    'fd=os.open(path, os.O_RDONLY)',
+    'size=os.fstat(fd).st_size or 4096',
+    'addr=libc.mmap(None, size, 1, 1, fd, 0)',
+    'if not addr or addr==ctypes.c_void_p(-1).value: raise SystemExit("mmap failed")',
+    'os.close(fd)',
+    'for name in os.listdir("/proc/self/fd"):',
+    '    try:',
+    '        if os.path.samefile("/proc/self/fd/"+name, path): raise SystemExit("descriptor still open")',
+    '    except FileNotFoundError:',
+    '        pass',
+    '    except OSError:',
+    '        pass',
+    'sys.stdout.write("mapped\\n")',
+    'sys.stdout.flush()',
+    'time.sleep(30)'
+  ].join('\n'))
+  const child=spawn('python3',[mapper,dbPath],{stdio:['ignore','pipe','pipe']})
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('mapper did not start')),5000)
+      child.stdout.on('data',chunk=>{if(String(chunk).includes('mapped')){clearTimeout(timer);resolve()}})
+      child.stderr.on('data',chunk=>{})
+      child.on('exit',code=>{clearTimeout(timer);reject(Error('mapper exited '+code))})
+    })
+    const seen=databaseHolders(dbPath)
+    assert.ok(seen.holders.includes(String(child.pid)),'mapped database was not reported as a holder')
+    if(typeof process.geteuid==='function' && process.geteuid()!==0){
+      assert.throws(()=>createBackup({dirs:source,dest:join(dir,'mapped.hckb'),passphrase}),/not running as root on the host/)
+      const sudo=spawnSync('sudo',['-n','true'],{encoding:'utf8'})
+      if(sudo.status===0){
+        const asRoot=spawnSync('sudo',['-n','--preserve-env=KITCHEN_BACKUP_PASSPHRASE',process.execPath,'--input-type=module','-e',
+          'import {createBackup} from '+JSON.stringify(join(root,'family/backup.js'))+'\ntry{createBackup({dirs:'+JSON.stringify(source)+',dest:'+JSON.stringify(join(dir,'root-mapped.hckb'))+',passphrase:process.env.KITCHEN_BACKUP_PASSPHRASE})}catch(err){console.error(err.message);process.exit(1)}'
+        ],{cwd:root,env:{...process.env,KITCHEN_BACKUP_PASSPHRASE:passphrase},encoding:'utf8'})
+        if(asRoot.error || asRoot.status===null) throw asRoot.error||Error('sudo did not run')
+        if(asRoot.status===0) throw Error('root backup ignored a mapped database\n'+asRoot.stderr)
+        assert.match(asRoot.stderr,/still has the database open/)
+      }
+    }else{
+      assert.throws(()=>createBackup({dirs:source,dest:join(dir,'mapped.hckb'),passphrase}),/still has the database open/)
+    }
+    assert.equal(createBackup({dirs:source,dest:join(dir,'forced.hckb'),passphrase,serviceStopped:true}).counts.members,1)
+  }finally{
+    child.kill('SIGKILL')
     rmSync(dir,{recursive:true,force:true})
   }
 })

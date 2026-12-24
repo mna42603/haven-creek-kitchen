@@ -173,10 +173,10 @@ test('published cookbook recipes stay untouched and path escape is refused',asyn
 
   const escape=await cook.del('/api/captures/'+encodeURIComponent('../'+saved.sourceId),404)
   assert.equal(escape.status,404)
+  const leftover=await draft(cook,'Skillet Buttermilk Biscuits')
   const outside=join(root,'outside-secret')
   writeFileSync(outside,'keep-me')
   try{symlinkSync(outside,join(originals,'symlink-escape'))}catch{}
-  const leftover=await draft(cook,'Skillet Buttermilk Biscuits')
   await cook.del('/api/captures/'+leftover.id)
   assert.equal(existsSync(outside),true)
   assert.equal(readdirSync(originals).includes(leftover.sourceId),false)

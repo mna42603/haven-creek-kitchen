@@ -19,7 +19,7 @@ A synthetic test value such as `synthetic-backup-passphrase` is only for offline
 
 ## Stop the service
 
-Stop the service before a backup so SQLite is closed and no recognition lease is active. The scheduled runner calls the same backup checks as `family/backup.js`. A non-root run is refused unless `--service-stopped` is passed after a real stop.
+Stop the service before a backup so SQLite is closed and no recognition lease is active. The scheduled runner calls the same backup checks as `family/backup.js`. A process that still has the database, wal, or shm file open or memory-mapped counts as a holder, including a mapping that remains after the descriptor is closed. A non-root run is refused unless `--service-stopped` is passed after a real stop. Re-run with `sudo` on the host, or stop the service and pass `--service-stopped` only after it has stopped.
 
 ## One scheduled backup
 
