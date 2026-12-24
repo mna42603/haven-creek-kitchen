@@ -19,7 +19,12 @@ function unlockTree(dir){
     try{chmodSync(dir,0o700)}catch{}
     return
   }
-  try{execFileSync(join(process.env.SystemRoot,'System32','icacls.exe'),[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+  const icacls=join(process.env.SystemRoot,'System32','icacls.exe')
+  try{execFileSync(icacls,[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+  try{
+    const user=execFileSync('whoami',{encoding:'utf8'}).trim()
+    execFileSync(icacls,[dir,'/grant:r',user+':(OI)(CI)F','/T','/C','/Q'],{stdio:'ignore'})
+  }catch{}
 }
 function sandbox(t){
   const dir=mkdtempSync(join(tmpdir(),'capture-priv-'))
@@ -93,7 +98,7 @@ test('store checks originals and partial files before recover, reopen and verify
   const dir=sandbox(t)
   const root=privateRoot(join(dir,'originals'))
   const db=new DatabaseSync(join(dir,'family.db'))
-  t.after(()=>db.close())
+  t.after(()=>{try{db.close()}catch{}})
   db.exec('CREATE TABLE members(id TEXT PRIMARY KEY, active INTEGER)')
   captureStore(db,root)
   db.exec(`INSERT INTO captures(id,owner,home,created,updated,version,pages,text,client)
@@ -107,6 +112,7 @@ test('store checks originals and partial files before recover, reopen and verify
   assert.equal(readPrivate(join(root,id)).toString(),'1/2 cup oats')
   share(join(root,id))
   assert.throws(()=>restarted.verify(),{message:PRIVATE_CAPTURE})
+  db.close()
 })
 
 test('HTTP reopen refuses a shared original and does not leak the path',async t=>{

@@ -10,7 +10,12 @@ import './store-privacy.cases.js'
 const windows=process.platform==='win32'
 function unlockTree(dir){
   if(windows){
-    try{execFileSync(join(process.env.SystemRoot,'System32','icacls.exe'),[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+    const icacls=join(process.env.SystemRoot,'System32','icacls.exe')
+    try{execFileSync(icacls,[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+    try{
+      const user=execFileSync('whoami',{encoding:'utf8'}).trim()
+      execFileSync(icacls,[dir,'/grant:r',user+':(OI)(CI)F','/T','/C','/Q'],{stdio:'ignore'})
+    }catch{}
     return
   }
   try{chmodSync(dir,0o700)}catch{}
