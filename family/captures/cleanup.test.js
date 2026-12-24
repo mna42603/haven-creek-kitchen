@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {
   chmodSync,existsSync,linkSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,
-  realpathSync,rmSync,symlinkSync,writeFileSync
+  readdirSync,realpathSync,rmSync,symlinkSync,unlinkSync,writeFileSync
 } from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -15,17 +15,32 @@ import {privateRoot,writePrivate} from './access.js'
 const windows=process.platform==='win32'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 
-function sandbox(t){
-  const dir=realpathSync(mkdtempSync(join(tmpdir(),'cleanup-')))
-  t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  return dir
+function discard(dir){
+  const originals=join(dir,'originals')
+  if(existsSync(originals)){
+    for(const name of readdirSync(originals)){
+      const path=join(originals,name)
+      try{
+        const stat=lstatSync(path)
+        if(stat.isSymbolicLink()||(!stat.isFile()&&!stat.isDirectory())) unlinkSync(path)
+      }catch{}
+    }
+  }
+  rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:100})
+}
+
+function sandbox(){
+  return realpathSync(mkdtempSync(join(tmpdir(),'cleanup-')))
 }
 
 function receiptStore(t){
-  const dir=sandbox(t)
+  const dir=sandbox()
   const root=privateRoot(join(dir,'originals'))
   const db=new DatabaseSync(join(dir,'family.db'))
-  t.after(()=>db.close())
+  t.after(()=>{
+    try{db.close()}catch{}
+    discard(dir)
+  })
   db.exec(`CREATE TABLE originals(
     id TEXT PRIMARY KEY, capture TEXT, client TEXT, name TEXT, type TEXT,
     size INTEGER, sha256 TEXT, ready INTEGER)`)
@@ -45,10 +60,13 @@ function pendingReceipt(db,file,capture=randomUUID()){
 }
 
 function memberStore(t){
-  const dir=sandbox(t)
+  const dir=sandbox()
   const root=join(dir,'originals')
   const db=new DatabaseSync(join(dir,'family.db'))
-  t.after(()=>db.close())
+  t.after(()=>{
+    try{db.close()}catch{}
+    discard(dir)
+  })
   db.exec(`CREATE TABLE members(
     id TEXT PRIMARY KEY, email TEXT, name TEXT, home TEXT, label TEXT, owner INTEGER, active INTEGER DEFAULT 1)`)
   db.prepare('INSERT INTO members(id,email,name,home,label,owner,active) VALUES(?,?,?,?,?,?,1)')
