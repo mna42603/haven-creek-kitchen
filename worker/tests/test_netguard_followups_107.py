@@ -271,12 +271,13 @@ def test_proxy_variables_are_ignored_on_pinned_https_path(monkeypatch, cert):
 
 # ---------------------------------------------------------------- N3
 @pytest.mark.parametrize("ip", ["64:ff9b:1::808:808", "64:ff9b:1:ffff::1", "240.0.0.1", "250.1.2.3",
-                                "255.255.255.255"])
+                                "255.255.255.255", "::ffff:240.0.0.1", "::ffff:250.1.2.3",
+                                "::ffff:255.255.255.255", "::ffff:0.0.0.0"])
 def test_nat64_local_use_and_reserved_240_are_not_local(ip):
     assert not is_local_address(ip)
 
 
-@pytest.mark.parametrize("ip", ["64:ff9b:1::808:808", "240.0.0.1"])
+@pytest.mark.parametrize("ip", ["64:ff9b:1::808:808", "240.0.0.1", "::ffff:240.0.0.1"])
 def test_startup_refuses_nat64_local_use_and_240_without_opt_in(monkeypatch, ip):
     monkeypatch.delenv("HCK_ALLOW_PUBLIC_SERVER", raising=False)
     if ":" in ip:
@@ -299,6 +300,7 @@ def _v6(monkeypatch, ip):
     monkeypatch.setattr(socket, "getaddrinfo", fake)
 
 
-@pytest.mark.parametrize("ip", ["10.0.0.5", "172.16.0.9", "fd00::1", "fe80::1", "127.0.0.1", "192.0.2.10"])
+@pytest.mark.parametrize("ip", ["10.0.0.5", "172.16.0.9", "fd00::1", "fe80::1", "127.0.0.1", "192.0.2.10",
+                                "::ffff:10.0.0.5", "::ffff:127.0.0.1", "::ffff:169.254.1.1"])
 def test_ordinary_local_addresses_are_unchanged(ip):
     assert is_local_address(ip)
