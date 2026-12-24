@@ -13,6 +13,7 @@ function Assert-PrivateItem([IO.FileSystemInfo]$Item) {
   if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'Owner' }
   $hasOwner = $false
   foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+    if ($rule.AccessControlType -eq 'Deny') { throw 'Denied' }
     if ($rule.AccessControlType -ne 'Allow') { continue }
     $id = $rule.IdentityReference.Value
     if ($broad -contains $id) { throw 'Shared' }

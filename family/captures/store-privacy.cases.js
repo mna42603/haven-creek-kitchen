@@ -14,9 +14,19 @@ import {kitchen} from '../server.js'
 const windows=process.platform==='win32'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 
+function unlockTree(dir){
+  if(!windows){
+    try{chmodSync(dir,0o700)}catch{}
+    return
+  }
+  try{execFileSync(join(process.env.SystemRoot,'System32','icacls.exe'),[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+}
 function sandbox(t){
   const dir=mkdtempSync(join(tmpdir(),'capture-priv-'))
-  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  t.after(()=>{
+    unlockTree(dir)
+    rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:50})
+  })
   return dir
 }
 

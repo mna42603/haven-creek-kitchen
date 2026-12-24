@@ -8,14 +8,23 @@ import {privateRoot,writePrivate,readPrivate,assertPrivateFile,PRIVATE_CAPTURE} 
 import './store-privacy.cases.js'
 
 const windows=process.platform==='win32'
-function sandbox(t){
-  const dir=mkdtempSync(join(tmpdir(),'private-test-'))
-  t.after(()=>{
-    try{chmodSync(dir,0o700)}catch{}
+function unlockTree(dir){
+  if(windows){
+    try{execFileSync(join(process.env.SystemRoot,'System32','icacls.exe'),[dir,'/reset','/T','/C','/Q'],{stdio:'ignore'})}catch{}
+    return
+  }
+  try{chmodSync(dir,0o700)}catch{}
+  try{
     for(const name of readdirSync(dir)){
       try{chmodSync(join(dir,name),0o700)}catch{}
     }
-    rmSync(dir,{recursive:true,force:true})
+  }catch{}
+}
+function sandbox(t){
+  const dir=mkdtempSync(join(tmpdir(),'private-test-'))
+  t.after(()=>{
+    unlockTree(dir)
+    rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:50})
   })
   return dir
 }
