@@ -91,6 +91,30 @@ test('#111 F1/F2: a regular file swapped in after the lstat is refused by the id
   assert.equal(fs.readFileSync(next,'utf8'),phone+'\n')
 })
 
+test('#91: a 1025-byte v2 file is refused and nothing is written to v3',async t=>{
+  const {old,next}=await dir(t)
+  fs.writeFileSync(old,phone+' '.repeat(1025-phone.length))
+  assert.equal(fs.statSync(old).size,1025)
+  assert.throws(()=>carryOver({originFile:next,legacyFile:old,log:()=>{}}),{message:legacyMessage})
+  assert.equal(fs.existsSync(next),false)
+  // 1024 bytes that still parse as a phone origin after trim is accepted.
+  fs.writeFileSync(old,phone+' '.repeat(1024-phone.length))
+  assert.equal(fs.statSync(old).size,1024)
+  carryOver({originFile:next,legacyFile:old,log:()=>{}})
+  assert.equal(fs.readFileSync(next,'utf8'),phone+' '.repeat(1024-phone.length))
+})
+
+test('#91: carry-over creates v3 once; a later call keeps the first value',async t=>{
+  const {old,next}=await dir(t)
+  fs.writeFileSync(old,phone+'\n')
+  carryOver({originFile:next,legacyFile:old,log:()=>{}})
+  fs.writeFileSync(old,'https://other.example.invalid:8449\n')
+  const logs=[]
+  carryOver({originFile:next,legacyFile:old,log:s=>logs.push(s)})
+  assert.equal(fs.readFileSync(next,'utf8'),phone+'\n')
+  assert.deepEqual(logs,[])
+})
+
 test('#111 F2: the v3 file is created exclusively; if another start wins the race, its file is kept',async t=>{
   const {old,next}=await dir(t)
   fs.writeFileSync(old,phone+'\n')

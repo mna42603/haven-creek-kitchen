@@ -10,7 +10,10 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {advance,askConfirm,closeReview,createRunner,desktopArgs,fetchBranch,gitEnv,isRepoOrigin,openReview,parseArgs,pilotPort,plain,
-  portFree,previewFolder,prTarget,Refusal,repoSlug,resolvePR,resolveTool,reviewPath,runLive,seedPreviewOrigin,useGit,visionJoined} from './live-core.mjs'
+  portFree,previewFolder,prTarget,Refusal,repoSlug,resolvePR,resolveTool,reviewPath,runLive,seedPreviewOrigin,statusWriter,useGit,visionJoined} from './live-core.mjs'
+
+// Dummy phone-mode origin for fixtures. The live loopback port stays 43810 (#98 N5).
+const fixturePhoneOrigin='https://pilot.example.invalid:9443'
 
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms))
 const posix=process.platform==='linux'?false:'needs POSIX process groups and /proc'
@@ -525,10 +528,10 @@ test('seeding the preview folder copies only a small phone address file',async t
   const real=join(root,'DesktopPilot-v3'),preview=join(root,previewFolder)
   assert.equal(seedPreviewOrigin(real,preview),false)
   mkdirSync(real)
-  writeFileSync(join(real,'public-origin.txt'),'https://pilot.example.invalid:8449\n')
+  writeFileSync(join(real,'public-origin.txt'),fixturePhoneOrigin+'\n')
   writeFileSync(join(real,'pilot.sqlite'),'real data')
   assert.equal(seedPreviewOrigin(real,preview),true)
-  assert.equal(readFileSync(join(preview,'public-origin.txt'),'utf8'),'https://pilot.example.invalid:8449\n')
+  assert.equal(readFileSync(join(preview,'public-origin.txt'),'utf8'),fixturePhoneOrigin+'\n')
   assert.equal(existsSync(join(preview,'pilot.sqlite')),false,'nothing else is copied')
   writeFileSync(join(real,'public-origin.txt'),'x'.repeat(2000))
   assert.equal(seedPreviewOrigin(real,join(root,'other')),false)
@@ -538,8 +541,11 @@ test('setup and start scripts: fast-forward only, absolute git and node, no tool
   const ps=readFileSync(new URL('../Setup-Farm-Kitchen-Live.ps1',import.meta.url),'utf8')
   assert.doesNotMatch(ps,/checkout\s+(--quiet\s+)?-B\b/,'no checkout -B')
   assert.doesNotMatch(ps,/reset\s+--hard|clean\s+-|checkout\s+-f|--force\b/i)
-  assert.match(ps,/merge-base --is-ancestor HEAD \$target/)
+  assert.match(ps,/merge-base --is-ancestor \$localTip \$target/)
+  assert.ok(ps.indexOf('merge-base --is-ancestor $localTip $target')<ps.indexOf('checkout --quiet $Branch'),
+    'ancestry is checked before switching to the target branch')
   assert.match(ps,/merge --ff-only --quiet \$target/)
+  assert.doesNotMatch(ps,/If this clone was on another branch, it is now on/)
   assert.match(ps,/function Invoke-Git \{ & \$gitExe -c "core\.hooksPath=\$noHooks"/)
   assert.doesNotMatch(ps,/(^|[\s(&])git(\.exe)?\s+(-C|clone|fetch)/im,'every git call goes through Invoke-Git and the absolute path')
   const cmd=readFileSync(new URL('../Start-Farm-Kitchen-Live.cmd',import.meta.url),'utf8')
@@ -619,7 +625,7 @@ test('a review build of the real desktop pilot keeps its data in DesktopPilot-v3
   const share=join(dir,'.local','share','FarmKitchen')
   // A phone address only in the older v2 folder must not be carried into a preview either.
   mkdirSync(join(share,'DesktopPilot-v2'),{recursive:true})
-  writeFileSync(join(share,'DesktopPilot-v2','public-origin.txt'),'https://pilot.example.invalid:8449\n')
+  writeFileSync(join(share,'DesktopPilot-v2','public-origin.txt'),fixturePhoneOrigin+'\n')
   const env={...process.env,HOME:dir,LOCALAPPDATA:dir,KITCHEN_CONFIG:'missing.json',KITCHEN_BIND:'invalid',
     KITCHEN_LIVE_BUILD:JSON.stringify({sha:'c'.repeat(40),pr:5,review:true})}
   delete env.KITCHEN_PILOT_ORIGIN
@@ -649,7 +655,7 @@ async function refusedPreview(t,args,{draft=false}={}){
   t.after(()=>rmSync(home,{recursive:true,force:true}))
   const share=join(home,'.local','share','FarmKitchen')
   mkdirSync(join(share,'DesktopPilot-v3'),{recursive:true})
-  writeFileSync(join(share,'DesktopPilot-v3','public-origin.txt'),'https://pilot.example.invalid:8449\n')
+  writeFileSync(join(share,'DesktopPilot-v3','public-origin.txt'),fixturePhoneOrigin+'\n')
   const repo=fileURLToPath(new URL('..',import.meta.url))
   mkdirSync(join(r.clone,'family'),{recursive:true})
   for(const f of ['live.mjs','live-core.mjs','pilot.js','pilot-folder.mjs','pilot-folder.ps1'])writeFileSync(join(r.clone,'family',f),readFileSync(join(repo,'family',f)))
@@ -770,12 +776,30 @@ test('#98 N4: branch mode labels the git author as unverified',async()=>{
   await askConfirm({kind:'branch',branch:'review-branch',sha:'a'.repeat(40),author:'Someone',title:'Subject'},{input,output,requireTTY:true})
   assert.match(shown,/Last commit author \(unverified\): Someone/)
   assert.doesNotMatch(shown,/Last commit by:/)
+  const core=readFileSync(new URL('./live-core.mjs',import.meta.url),'utf8')
+  assert.match(core,/New commit '\+short\(t\.sha\)\+' by commit author \(unverified\) '/)
 })
 
-test('#98 N6: status rename retries do not busy-wait',()=>{
+test('#98 N5: live launcher fixtures use a dummy phone-mode port and keep loopback 43810',()=>{
+  const src=readFileSync(new URL('./live.test.mjs',import.meta.url),'utf8')
+  assert.equal(src.includes('https://pilot.example.invalid:'+8449),false)
+  assert.equal(src.includes(fixturePhoneOrigin),true)
+  assert.equal(pilotPort,43810)
+})
+
+test('#98 N6: status rename retries use async backoff, not a busy-wait or Atomics.wait',async t=>{
   const src=readFileSync(new URL('./live-core.mjs',import.meta.url),'utf8')
   assert.doesNotMatch(src,/while\(Date\.now\(\)<until\)\{\}/)
-  assert.match(src,/Atomics\.wait\(retryPause/)
+  assert.doesNotMatch(src,/Atomics\.wait/)
+  assert.match(src,/await sleep\(50\*\(i\+1\)\)/)
+  const dir=mkdtempSync(join(tmpdir(),'kitchen-live-status-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'live-status.json')
+  const pending=statusWriter(file)({schema:1,build:{short:'abc1234'}})
+  assert.equal(typeof pending?.then,'function','statusWriter returns a promise')
+  await pending
+  assert.equal(JSON.parse(readFileSync(file,'utf8')).schema,1)
+  if(process.platform!=='win32')assert.equal(spawnSync('stat',['-c','%a',file],{encoding:'utf8'}).stdout.trim(),'600')
 })
 
 // #101: launcher P3 follow-ups from the #100 review (static checks; not run on Windows).
