@@ -21,7 +21,7 @@ async function service(t){
   const groups=[{id:'home',name:'House',members:['cook','guest','admin']},{id:'away',name:'Away',members:['other']}]
   const inbox=new Map()
   const originals=join(root,'originals')
-  const app=kitchen({origin,users,groups,database:join(root,'family.db'),captureDirectory:originals,
+  const app=kitchen({enableReviews:true,enablePublication:true,origin,users,groups,database:join(root,'family.db'),captureDirectory:originals,
     send:(email,code)=>inbox.set(email,code)})
   app.listen(0,'127.0.0.1')
   await once(app,'listening')

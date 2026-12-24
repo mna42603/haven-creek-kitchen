@@ -1,17 +1,14 @@
 import {randomUUID, randomBytes, createHash, timingSafeEqual} from 'node:crypto'
 import {allowedWorkerStage, availability, estimatedWait, ONLINE_MS, pageCount,
   progressPct, stageLabel} from './progress.js'
-import {sanitizeQuality, sanitizeReader, sanitizeRecipe} from './recipe.js'
+import {sanitizeReader} from './recipe.js'
+import {workerResult} from './result.js'
 
 const DEFAULT_DAILY_CAP=20
 const DEFAULT_MONTHLY_CAP=200
 
-const ttlMs=300000
+const ttlMs=300000, maxAgeMs=30*60*1000
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
-function region(box) {
-  return Array.isArray(box) && box.length===4 && box.every(x=>Number.isFinite(x)&&x>=0) &&
-    box[2]>0 && box[3]>0 && box[0]+box[2]<=1 && box[1]+box[3]<=1
-}
 function sameSecret(stored,provided) {
   if (typeof stored!=='string' || typeof provided!=='string') return false
   const left=Buffer.from(stored), right=Buffer.from(hash(provided))
@@ -27,6 +24,11 @@ export function jobQueue(db,now,checked,onResult,options={}) {
     id TEXT PRIMARY KEY, capture TEXT, version INTEGER, pipeline TEXT, pages TEXT,
     state TEXT, attempt INTEGER, available INTEGER, lease TEXT, expires INTEGER,
     receipt TEXT, result TEXT, UNIQUE(capture,version,pipeline));
+    CREATE TABLE IF NOT EXISTS lease_deadlines(job TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS forget_expired_deadline AFTER UPDATE OF state ON capture_jobs
+      WHEN NEW.state<>'leased' BEGIN DELETE FROM lease_deadlines WHERE job=NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS forget_deleted_deadline AFTER DELETE ON capture_jobs
+      BEGIN DELETE FROM lease_deadlines WHERE job=OLD.id; END;
     CREATE TRIGGER IF NOT EXISTS revoke_capture_jobs AFTER UPDATE OF active ON members
       WHEN NEW.active=0 BEGIN
         UPDATE capture_jobs SET state='manual',lease=NULL,expires=NULL
@@ -286,33 +288,46 @@ export function jobQueue(db,now,checked,onResult,options={}) {
       stage_total_pages=COALESCE(?,stage_total_pages), stage_updated_at=? WHERE id=?`)
       .run(stage,page,total,time,job.id)
   }
-  function renew(id,b,time) {
-    sql('UPDATE capture_jobs SET expires=? WHERE id=?').run(time+ttlMs,id)
-    const job=sql('SELECT * FROM capture_jobs WHERE id=?').get(id)
+  function renew(job,b,time) {
+    // Leases issued by an older server keep their existing expiry only.
+    const deadline=sql('SELECT deadline FROM lease_deadlines WHERE job=?').get(job.id)?.deadline??job.expires
+    const expires=Math.min(time+ttlMs,deadline)
+    const update=sql("UPDATE capture_jobs SET expires=? WHERE id=? AND state='leased' AND lease=? AND expires>?")
+      .run(expires,job.id,job.lease,time)
+    if(update.changes!==1)return null
     applyProgress(job,b||{},time)
-    return replySafe(time)
-  }
-  function replySafe(time) {
-    return {expires:time+ttlMs,ttlMs}
+    return {expires,ttlMs:expires-time}
   }
   function worker(method,path,b,headers,reply) {
     const time=now()
     if (path==='/internal/jobs/lease' && method==='POST') {
       seen(time)
       if (b.pipelines && (!Array.isArray(b.pipelines)||!b.pipelines.includes('v1'))) return reply(204)
-      expireStale(time)
-      const job=sql(`SELECT j.* FROM capture_jobs j JOIN captures c ON c.id=j.capture AND c.version=j.version
-        JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
-        WHERE j.state='queued' AND j.available<=? ORDER BY j.available,j.rowid LIMIT 1`).get(time)
-      if (!job) return reply(204)
-      const lease=randomBytes(32).toString('hex'), expires=time+ttlMs
-      const total=pageTotal(job)
-      sql(`UPDATE capture_jobs SET state='leased',attempt=attempt+1,lease=?,expires=?,
-        stage='reading_pages',stage_page=1,stage_total_pages=?,stage_updated_at=?,
-        started_at=COALESCE(started_at,?) WHERE id=?`).run(hash(lease),expires,total,time,time,job.id)
-      return reply(200,{id:job.id,pipeline:job.pipeline,version:job.version,lease,expires,ttlMs,
-        attempt:job.attempt+1,pages:JSON.parse(job.pages),
-        readerMode:job.reader_mode==='cloud_fallback'?'cloud_fallback':'local'})
+      db.exec('BEGIN IMMEDIATE')
+      let claimed
+      try{
+        const start=now()
+        expireStale(start)
+        const job=sql(`SELECT j.* FROM capture_jobs j JOIN captures c ON c.id=j.capture AND c.version=j.version
+          JOIN members m ON m.id=c.owner AND m.active=1 AND m.home=c.home
+          WHERE j.state='queued' AND j.available<=? ORDER BY j.available,j.rowid LIMIT 1`).get(start)
+        if(job){
+          const lease=randomBytes(32).toString('hex'), expires=start+ttlMs
+          const total=pageTotal(job)
+          const update=sql(`UPDATE capture_jobs SET state='leased',attempt=attempt+1,lease=?,expires=?,
+            stage='reading_pages',stage_page=1,stage_total_pages=?,stage_updated_at=?,
+            started_at=COALESCE(started_at,?) WHERE id=? AND state='queued' AND available<=?`)
+            .run(hash(lease),expires,total,start,start,job.id,start)
+          if(update.changes===1){
+            sql('INSERT OR REPLACE INTO lease_deadlines VALUES(?,?)').run(job.id,start+maxAgeMs)
+            claimed={id:job.id,pipeline:job.pipeline,version:job.version,lease,expires,ttlMs,
+              attempt:job.attempt+1,pages:JSON.parse(job.pages),
+              readerMode:job.reader_mode==='cloud_fallback'?'cloud_fallback':'local'}
+          }
+        }
+        db.exec('COMMIT')
+      }catch(err){db.exec('ROLLBACK');throw err}
+      return claimed?reply(200,claimed):reply(204)
     }
     const match=/^\/internal\/jobs\/([\w-]+)\/(sources\/[\w-]+|heartbeat|progress|result)$/.exec(path)
     if (!match) return reply(404)
@@ -333,7 +348,10 @@ export function jobQueue(db,now,checked,onResult,options={}) {
       if (!page) return reply(404)
       return reply(200,checked({...page,id:page.sourceId}),page.type)
     }
-    if (action==='heartbeat' || action==='progress') return reply(200,renew(id,b,time))
+    if (action==='heartbeat' || action==='progress') {
+      const renewed=renew(job,b,time)
+      return renewed?reply(200,renewed):reply(409)
+    }
     if (b.version!==job.version || (b.pipeline!==undefined && b.pipeline!==job.pipeline) ||
         JSON.stringify(b.hashes)!==JSON.stringify(pages.map(p=>p.sha256))) return reply(409)
     if (b.error===true) {
@@ -347,36 +365,11 @@ export function jobQueue(db,now,checked,onResult,options={}) {
       sql('UPDATE capture_jobs SET receipt=? WHERE id=?').run(hash(b),id)
       return reply(200)
     }
-    const known=new Set(pages.map(p=>p.id))
-    if (!Array.isArray(b.evidence) || !b.evidence.every(e=>e && known.has(e.pageId) && region(e.box) &&
-      typeof e.engine==='string' && typeof e.uncertain==='boolean' &&
-      (typeof e.reason==='string' || (!e.uncertain && e.reason==null)) &&
-      Array.isArray(e.alternatives) && e.alternatives.every(a=>typeof a==='string') &&
-      (e.abstain===true ? e.raw===null && e.uncertain : typeof e.raw==='string'))) return reply(400)
-    const {lease:unused,...result}=b
-    if (result.recipe!==undefined) {
-      const recipe=sanitizeRecipe(result.recipe)
-      if (recipe) result.recipe=recipe
-      else delete result.recipe
-    }
-    if (result.quality!==undefined) {
-      const quality=sanitizeQuality(result.quality)
-      if (quality) result.quality=quality
-      else delete result.quality
-    }
-    if (typeof result.transcription==='string') result.transcription=result.transcription.slice(0,100000)
-    else delete result.transcription
-    const reader=sanitizeReader(result)
-    result.readerEngine=reader.readerEngine
-    if (reader.readerModel) result.readerModel=reader.readerModel
-    else delete result.readerModel
-    if (reader.readerTier) result.readerTier=reader.readerTier
-    else delete result.readerTier
-    if (reader.readerReason) result.readerReason=reader.readerReason
-    else delete result.readerReason
+    const result=workerResult(b,pages)
+    if(!result)return reply(400)
     sql(`UPDATE capture_jobs SET state='done',receipt=?,result=?,stage='ready',
       stage_updated_at=?,lease=NULL,expires=NULL,reader_mode=? WHERE id=?`)
-      .run(hash(b),JSON.stringify(result),time,reader.readerEngine==='cloud_fallback'?'cloud_fallback':'local',id)
+      .run(hash(b),JSON.stringify(result),time,result.readerEngine==='cloud_fallback'?'cloud_fallback':'local',id)
     // Desktop pilot status only: engine names, timing and page count. Never recipe text.
     if (onResult) try {
       onResult({timingMs:Number.isFinite(b.timingMs)?b.timingMs:null,pages:pages.length,

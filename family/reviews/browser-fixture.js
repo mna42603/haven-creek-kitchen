@@ -24,7 +24,7 @@ export async function browsers(t, extra={}) {
   const inbox=new Map()
   const users=['cook','guest','other'].map(id=>({id,name:id,email:id+'@example.invalid'}))
   const workerToken='synthetic-'.repeat(4)
-  const app=kitchen({origin,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
+  const app=kitchen({enableReviews:true,enablePublication:true,origin,database:join(root,'test.db'),captureDirectory:join(root,'originals'),
     workerToken,send:(email,pin)=>inbox.set(email,pin),users,groups:[
       {id:'one',name:'One',members:['cook','guest']},{id:'two',name:'Two',members:['other']}],...extra})
   app.listen(port,'127.0.0.1')
