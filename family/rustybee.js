@@ -176,8 +176,16 @@ export function createRustybee({
   }
 }
 
+function rustybeeHost(options){
+  if(typeof options?.host==='string'&&options.host.trim())return options.host.trim()
+  if(typeof options?.origin!=='string'||!options.origin)return ''
+  try{return new URL(options.origin).host||''}
+  catch{return ''}
+}
+
 export function createRustybeePinSms(options){
   const client=createRustybee(options)
+  const defaultHost=rustybeeHost(options)
   return {
     name:'sms',
     client,
@@ -185,7 +193,7 @@ export function createRustybeePinSms(options){
       try{return await client.deviceReady()}
       catch{return false}
     },
-    async send(phone,code){
+    async send(phone,code,host){
       // Check the configured device immediately before every send so an offline
       // gateway cannot queue a 10-minute PIN for later delivery.
       let ready=false
@@ -195,9 +203,10 @@ export function createRustybeePinSms(options){
         throw unavailable(err&&err.status)
       }
       if(!ready)throw unavailable()
+      const {pinSmsText}=await import('./pin-delivery.js')
       const result=await client.sendMessage({
         to:phone,
-        body:'Your Haven Creek Farm Kitchen PIN is '+code+'. It expires in 10 minutes and works once. Never share this code.'
+        body:pinSmsText(code,host||defaultHost)
       })
       return {id:result.id,state:result.httpStatus===202?'queued':normalizeRustybeeState(result.state,result.httpStatus)}
     },

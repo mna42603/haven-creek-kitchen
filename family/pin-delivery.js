@@ -25,8 +25,21 @@ export function maskEmail(value){
   return email[0]+'•••@'+email.slice(at+1).toLowerCase()
 }
 
-export function pinSmsText(code){
-  return 'Your Haven Creek Farm Kitchen PIN is '+String(code)+'. It expires in 10 minutes and works once. Never share this code.'
+export function smsHost(origin){
+  if(typeof origin!=='string'||!origin)return ''
+  try{return new URL(origin).host||''}
+  catch{return ''}
+}
+
+export function pinSmsText(code,host){
+  const pin=String(code??'')
+  const lines=[
+    'Your Haven Creek Kitchen sign-in code is '+pin+'.',
+    'Never share this code. It expires in 10 minutes and works once.'
+  ]
+  const bound=typeof host==='string'?host.trim():''
+  if(bound)lines.push('@'+bound+' #'+pin)
+  return lines.join('\n')
 }
 
 export function smsEnabledFlag(value,env=process.env){
@@ -182,7 +195,7 @@ export function createMockSms({now=Date.now}={}){
   return api
 }
 
-export function createSmsProvider(pinSms){
+export function createSmsProvider(pinSms,host=''){
   if(!pinSms||typeof pinSms.send!=='function')throw Error('SMS delivery is not configured')
   return {
     name:pinSms.name==='mock-sms'?'mock-sms':'sms',
@@ -191,13 +204,13 @@ export function createSmsProvider(pinSms){
       try{return !!(await pinSms.ready())}
       catch{return false}
     },
-    async send({phone,code}){
+    async send({phone,code,host:sendHost}){
       if(typeof pinSms.ready==='function'&&!(await pinSms.ready())){
         const err=Error('SMS gateway is unavailable')
         err.unavailable=true
         throw err
       }
-      const result=await pinSms.send(phone,code)
+      const result=await pinSms.send(phone,code,sendHost||host)
       // HTTP 202 and a later "sent" state are not handset delivery.
       const state=result&&result.httpStatus===202?'queued'
         :(result&&deliveryStates.includes(result.state)?result.state:'queued')
@@ -214,14 +227,15 @@ export function createSmsProvider(pinSms){
 }
 
 export function createPinDelivery({
-  emailSend,consoleSend,pinSms,smsConfig,smsEnabled=false
+  emailSend,consoleSend,pinSms,smsConfig,smsEnabled=false,origin
 }={}){
   const email=typeof emailSend==='function'?createEmailProvider(emailSend):null
   const consoleProvider=typeof consoleSend==='function'?createConsoleProvider({log:consoleSend}):createConsoleProvider()
+  const host=smsHost(origin)
   let sms=null
   if(smsEnabled){
-    if(pinSms)sms=createSmsProvider(pinSms)
-    else if(smsConfig)sms=createSmsProvider(createRustybeePinSms(smsConfig))
+    if(pinSms)sms=createSmsProvider(pinSms,host)
+    else if(smsConfig)sms=createSmsProvider(createRustybeePinSms({...smsConfig,origin:smsConfig.origin||origin}),host)
   }
   return {
     email,sms,console:consoleProvider,

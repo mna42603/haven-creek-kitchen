@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
-import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync} from 'node:fs'
+import {mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
@@ -57,24 +57,29 @@ function fakeLogin(){
 async function submitPin(ui,extra={}){
   const opened=[]
   const calls=[]
-  bindLogin({
-    ...ui,
-    fetchImpl:async (path,opts)=>{
-      calls.push({path,body:JSON.parse(opts.body),openedBeforeFetch:opened.length})
-      return extra.response||{ok:true,status:202}
-    },
-    openWindow:(url,target,features)=>{
-      opened.push({url,target,features})
-      if(extra.openThrows)throw Error('blocked')
-      if(extra.openNull)return null
-      return {closed:false}
-    },
-    reload(){ui.reloaded=true},
-    replace(url){ui.replaced=url},
-    BroadcastChannelImpl:null
-  })
-  await ui.form.onsubmit({preventDefault(){}})
-  return {opened,calls}
+  const originalOpen=globalThis.open
+  globalThis.open=(url,target,features)=>{
+    opened.push({url,target,features})
+    if(extra.openThrows)throw Error('blocked')
+    if(extra.openNull)return null
+    return {closed:false}
+  }
+  try{
+    bindLogin({
+      ...ui,
+      fetchImpl:async (path,opts)=>{
+        calls.push({path,body:JSON.parse(opts.body),openedBeforeFetch:opened.length})
+        return extra.response||{ok:true,status:202}
+      },
+      reload(){ui.reloaded=true},
+      replace(url){ui.replaced=url},
+      BroadcastChannelImpl:null
+    })
+    await ui.form.onsubmit({preventDefault(){}})
+    return {opened,calls}
+  }finally{
+    globalThis.open=originalOpen
+  }
 }
 
 function freePort(){
@@ -150,19 +155,21 @@ test('login page markup stays CSP-safe and exposes a warm inbox link',()=>{
   assert.match(loginHtml,/Text me a code/)
   assert.equal(loginHtml.includes('innerHTML'),false)
   assert.equal(loginJs.includes('innerHTML'),false)
-  assert.match(loginJs,/openDetectedWebmail\(email\.value,open\)/)
+  assert.equal(loginJs.includes('openDetectedWebmail'),false)
+  assert.equal(loginJs.includes('window.open'),false)
+  assert.equal(loginJs.includes('globalThis.open'),false)
   assert.match(loginJs,/from '\.\/webmail\.js'/)
   assert.match(serverJs,/path==='\/family\/webmail\.js'/)
   assert.match(serverJs,/script-src|default-src 'self'/)
 })
 
-test('PIN request opens detected webmail from the submit gesture and shows the inbox link',async()=>{
+test('PIN request stays in-app and does not auto-open Gmail or another mail app',async()=>{
   const ui=fakeLogin()
   ui.email.value='  Cook@Gmail.COM '
   const {opened,calls}=await submitPin(ui)
-  assert.deepEqual(opened,[{url:'https://mail.google.com',target:'_blank',features:'noopener,noreferrer'}])
+  assert.deepEqual(opened,[])
   assert.equal(calls[0].path,'/pin')
-  assert.equal(calls[0].openedBeforeFetch,1)
+  assert.equal(calls[0].openedBeforeFetch,0)
   assert.equal(ui.openMail.hidden,false)
   assert.equal(ui.openMailLink.href,'https://mail.google.com')
   assert.equal(ui.openMailLink.target,'_blank')
@@ -184,15 +191,45 @@ test('custom domains keep the PIN flow and use a mailto inbox fallback',async()=
   assert.equal(ui.openMailLink.rel,'noopener noreferrer')
 })
 
-test('blocked or missing popups still complete the PIN request',async()=>{
+test('PIN request still completes when a popup opener is supplied',async()=>{
   for(const extra of [{openNull:true},{openThrows:true}]){
     const ui=fakeLogin()
     ui.email.value='cook@proton.me'
     const {opened,calls}=await submitPin(ui,extra)
-    assert.equal(opened[0].url,'https://mail.proton.me')
+    assert.deepEqual(opened,[])
     assert.equal(calls.length,1)
     assert.equal(ui.openMailLink.textContent,'Open Proton Mail')
     assert.match(ui.statusLine.textContent,/PIN|code/)
+  }
+})
+
+test('email fallback after SMS stays in-app and does not auto-open mail',async()=>{
+  const ui=fakeLogin()
+  ui.email.value='cook@gmail.com'
+  ui.smsButton={hidden:false,disabled:false,onclick:null}
+  ui.emailFallback={hidden:true,disabled:false,onclick:null}
+  const opened=[]
+  const originalOpen=globalThis.open
+  globalThis.open=(...args)=>{opened.push(args);return {}}
+  try{
+    bindLogin({
+      ...ui,
+      fetchImpl:async(path)=>{
+        if(path==='/pin/ready')return {ok:true,status:200,json:async()=>({sms:true})}
+        return {ok:true,status:202,json:async()=>({})}
+      },
+      reload(){},
+      replace(){},
+      BroadcastChannelImpl:null
+    })
+    await new Promise(resolve=>setTimeout(resolve,20))
+    await ui.smsButton.onclick()
+    ui.pin.required=true
+    await ui.emailFallback.onclick()
+    assert.deepEqual(opened,[])
+    assert.equal(ui.pin.required,true)
+  }finally{
+    globalThis.open=originalOpen
   }
 })
 
@@ -203,17 +240,22 @@ test('verify submit does not open webmail again',async()=>{
   ui.pin.required=true
   ui.pin.value='123456'
   const opened=[]
-  bindLogin({
-    ...ui,
-    fetchImpl:async()=>({ok:true,status:200}),
-    openWindow:(...args)=>{opened.push(args);return {}},
-    reload(){},
-    replace(url){ui.replaced=url},
-    BroadcastChannelImpl:null
-  })
-  await ui.form.onsubmit({preventDefault(){}})
-  assert.deepEqual(opened,[])
-  assert.equal(ui.replaced,'/')
+  const originalOpen=globalThis.open
+  globalThis.open=(...args)=>{opened.push(args);return {}}
+  try{
+    bindLogin({
+      ...ui,
+      fetchImpl:async()=>({ok:true,status:200}),
+      reload(){},
+      replace(url){ui.replaced=url},
+      BroadcastChannelImpl:null
+    })
+    await ui.form.onsubmit({preventDefault(){}})
+    assert.deepEqual(opened,[])
+    assert.equal(ui.replaced,'/')
+  }finally{
+    globalThis.open=originalOpen
+  }
 })
 
 test('showInboxLink writes labels as text and never interpolates markup',()=>{
@@ -227,10 +269,54 @@ test('showInboxLink writes labels as text and never interpolates markup',()=>{
   assert.equal(openMailLink.href,'mailto:cook%2Btag@example.invalid')
 })
 
+function digitRuns(value){
+  return String(value).match(/\d{4,8}/g)||[]
+}
+
+function htmlBodyLines(html){
+  const body=String(html).match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1]||''
+  return body.replace(/<[^>]+>/g,'\n').split(/\n+/).map(line=>line.trim()).filter(Boolean)
+}
+
+function frontendFiles(dir,files=[]){
+  for(const name of readdirSync(dir)){
+    if(name==='node_modules'||name==='.git'||name==='prototypes')continue
+    const path=join(dir,name)
+    if(statSync(path).isDirectory())frontendFiles(path,files)
+    else if(/\.(html|js)$/.test(name)&&!/\.test\./.test(name)&&!name.endsWith('.test.js'))files.push(path)
+  }
+  return files
+}
+
+test('PIN inputs carry one-time-code autocomplete and numeric input mode',()=>{
+  assert.match(loginHtml,/<input id="pin"[^>]*autocomplete="one-time-code"/)
+  assert.match(loginHtml,/<input id="pin"[^>]*inputmode="numeric"/)
+  const found=[]
+  for(const file of frontendFiles(root)){
+    const source=readFileSync(file,'utf8')
+    for(const tag of source.matchAll(/<input\b[^>]*>/gi)){
+      if(/\bid=["']pin["']/.test(tag[0])||/autocomplete=["']one-time-code["']/.test(tag[0])||/\b(?:otp|one-time)\b/i.test(tag[0])){
+        found.push({file,tag:tag[0]})
+      }
+    }
+  }
+  assert.equal(found.length>0,true)
+  for(const item of found){
+    assert.match(item.tag,/autocomplete="one-time-code"/,item.file)
+    assert.match(item.tag,/inputmode="numeric"/,item.file)
+  }
+})
+
 test('PIN email keeps the plain-text contract and renders escaped warm HTML',()=>{
   const mail=pinMail('246810')
-  assert.equal(mail.subject,'Your Farm Kitchen sign-in code')
-  assert.equal(mail.text,'Your Haven Creek Farm Kitchen PIN is 246810. It expires in 10 minutes and works once. Never share this code. If you did not request it, ignore this email.')
+  assert.equal(mail.subject,'246810 is your Haven Creek Kitchen sign-in code')
+  assert.equal(mail.text.split('\n')[0],'Your verification code is 246810.')
+  assert.equal(mail.text,'Your verification code is 246810.\nIt expires in 10 minutes and works once. Never share this code. If you did not request it, ignore this email.')
+  assert.equal(htmlBodyLines(mail.html)[0],'Your verification code is 246810.')
+  assert.deepEqual(digitRuns(mail.subject),['246810'])
+  assert.deepEqual(digitRuns(mail.text.split('\n')[0]),['246810'])
+  assert.deepEqual(digitRuns(htmlBodyLines(mail.html)[0]),['246810'])
+  assert.deepEqual([...new Set(digitRuns(mail.subject+' '+mail.text.split('\n')[0]+' '+htmlBodyLines(mail.html).slice(0,2).join(' ')))],['246810'])
   assert.match(mail.html,/Haven Creek Farm Kitchen/)
   assert.match(mail.html,/246810/)
   assert.match(mail.html,/expires in 10 minutes/)
@@ -245,7 +331,7 @@ test('PIN email keeps the plain-text contract and renders escaped warm HTML',()=
   assert.equal(injected.html.includes('<script>alert(1)</script>'),false)
   assert.match(injected.html,/12&lt;script&gt;alert\(1\)&lt;\/script&gt;&amp;&quot;&#39;/)
   assert.equal(escapeHtml('<&>"\''),'&lt;&amp;&gt;&quot;&#39;')
-  assert.match(injected.text,/PIN is 12<script>/)
+  assert.match(injected.text,/verification code is 12<script>/)
 })
 
 test('unauthenticated sign-in can load login.js and webmail.js under the existing CSP',async t=>{
@@ -314,9 +400,9 @@ test('start.js log transport records plain text and HTML PIN mail',async t=>{
     }
     await new Promise(resolve=>setTimeout(resolve,20))
   }
-  const code=row?.text?.match(/PIN is (\d{6})/)?.[1]
+  const code=row?.text?.match(/verification code is (\d{6})/)?.[1]
   assert.match(code,/^\d{6}$/)
-  assert.equal(row.subject,'Your Farm Kitchen sign-in code')
+  assert.equal(row.subject,code+' is your Haven Creek Kitchen sign-in code')
   assert.equal(row.text,pinMail(code).text)
   assert.equal(row.html,pinMail(code).html)
   assert.match(row.html,/Haven Creek Farm Kitchen/)

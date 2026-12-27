@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url'
 import {kitchen} from './server.js'
 import {
   createMockSms,maskEmail,maskPhone,normalizePhone,parseSmsAllowedNumbers,pinDeliveryMax,
-  pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,pinSmsText,prunePinDeliveries,resolveSmsAllowlist,
+  pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,pinSmsText,prunePinDeliveries,resolveSmsAllowlist,smsHost,
   smsEnabledFlag
 } from './pin-delivery.js'
 import {createRustybee,createRustybeePinSms,normalizeRustybeeState} from './rustybee.js'
@@ -255,7 +255,11 @@ test('login markup offers text or email without inline handlers or raw destinati
   assert.equal(normalizePhone(phoneA),phoneA)
   assert.equal(maskEmail('owner@example.invalid'),'o•••@example.invalid')
   assert.equal(maskPhone(phoneA),'••• ••• 0101')
-  assert.match(pinSmsText('246810'),/246810/)
+  const smsText=pinSmsText('246810',smsHost(host))
+  assert.equal(smsText.split('\n')[0],'Your Haven Creek Kitchen sign-in code is 246810.')
+  assert.match(smsText,/sign-in code is 246810/)
+  assert.equal(smsText.split('\n').at(-1),'@kitchen.example.invalid #246810')
+  assert.deepEqual([...new Set(smsText.match(/\d{4,8}/g)||[])],['246810'])
 })
 
 test('sign-in client requests SMS without sending a phone number and falls back to email',async()=>{
@@ -298,6 +302,7 @@ test('sign-in client requests SMS without sending a phone number and falls back 
 
 test('Rustybee client uses bearer auth, treats 202 as queued, and never returns PIN bodies',async t=>{
   const seen=[]
+  const gatewayBodies=[]
   const server=createHttpServer((req,res)=>{
     const auth=req.headers.authorization||''
     seen.push({url:req.url,auth,method:req.method})
@@ -319,6 +324,7 @@ test('Rustybee client uses bearer auth, treats 202 as queued, and never returns 
       req.on('end',()=>{
         const parsed=JSON.parse(body)
         assert.deepEqual(parsed.to,[phoneA])
+        gatewayBodies.push(parsed.body)
         res.writeHead(202,{'Content-Type':'application/json'})
         res.end(JSON.stringify({messages:[{id:'msg_1',state:'queued',peer:phoneA,body:parsed.body}]}))
       })
@@ -347,10 +353,11 @@ test('Rustybee client uses bearer auth, treats 202 as queued, and never returns 
   const latest=await client.getMessage('msg_1')
   assert.equal(latest.state,'sent')
   assert.equal('body' in latest,false)
-  const sms=createRustybeePinSms({baseUrl,apiKey})
+  const sms=createRustybeePinSms({baseUrl,apiKey,origin:host})
   assert.equal(await sms.ready(),true)
   const delivered=await sms.send(phoneA,'246810')
   assert.equal(delivered.state,'queued')
+  assert.equal(gatewayBodies.at(-1),pinSmsText('246810','kitchen.example.invalid'))
   assert.equal(seen.some(item=>item.auth.includes(apiKey)===false&&item.url!=='/api/v1/health'),false)
   assert.equal(seen.filter(item=>item.url!=='/api/v1/health').every(item=>item.auth==='Bearer '+apiKey),true)
 })
@@ -712,7 +719,7 @@ test('start.js honors KITCHEN_SMS_ENABLED=0 over JSON sms.enabled true',async t=
   const mailText=await waitFor(()=>{
     try{return readFileSync(started.mail,'utf8')}catch{return ''}
   })
-  const code=mailText.match(/PIN is (\d{6})/)?.[1]
+  const code=mailText.match(/verification code is (\d{6})/)?.[1]
   assert.equal((await started.call('/verify',{email:'owner@example.invalid',code})).status,200)
 })
 

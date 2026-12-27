@@ -5,7 +5,7 @@ import {gzipSync} from 'node:zlib'
 import {existsSync, readFileSync} from 'node:fs'
 import {extname, isAbsolute} from 'node:path'
 import {captureStore} from './captures/store.js'
-import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,parsePhoneInput,normalizePinChannel,smsOptIn,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries} from './pin-delivery.js'
+import {createPinDelivery,normalizeAllowlist,normalizePhone,normalizeSmsCaps,parsePhoneInput,normalizePinChannel,smsOptIn,pinDeliveryMax,pinDeliveryTtl,pinReadyCacheMs,pinReadyRate,prunePinDeliveries,smsHost} from './pin-delivery.js'
 import {resolveSuite,stripBasePath} from './suite/config.js'
 import {applySuiteShell} from './suite/html.js'
 import {canManage,parseDay,parseView,suiteStatus,unavailableBody} from './suite/status.js'
@@ -271,7 +271,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
   const allowlist=normalizeAllowlist(smsAllowlist??sms?.allowlist)
   const caps=normalizeSmsCaps(smsCaps??sms?.caps)
   if(smsOn&&((smsAllowlist??sms?.allowlist)!==undefined&&!allowlist||(smsCaps??sms?.caps)!==undefined&&!caps))throw Error('Check SMS settings')
-  const delivery=createPinDelivery({emailSend:send,pinSms:pinSms||undefined,smsConfig:smsOn?sms||undefined:undefined,smsEnabled:smsOn})
+  const delivery=createPinDelivery({emailSend:send,pinSms:pinSms||undefined,smsConfig:smsOn?sms||undefined:undefined,smsEnabled:smsOn,origin})
   const smsInFlight=new Set()
   const smsPhoneHour=new Map(),smsPhoneDay=new Map(),smsGlobalHour=new Map(),smsGlobalDay=new Map()
   const pinReadyLimits=new Map()
@@ -628,7 +628,7 @@ export function kitchen({origin,users,groups=[],legacyContributor,database,send,
           try{
             let result
             if(channel==='sms'){
-              result=await delivery.sms.send({phone:person.phone,code})
+              result=await delivery.sms.send({phone:person.phone,code,host:smsHost(origin)})
             }else{
               result=await delivery.email.send({email:person.email,code})
             }

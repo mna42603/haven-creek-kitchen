@@ -136,7 +136,7 @@ async function pinFor(mail,email,start){
   for(let i=0;i<50;i++){
     const rows=mailRows(mail)
     const row=rows.slice(start).reverse().find(item=>item.to===email)
-    const code=row?.text?.match(/PIN is (\d{6})/)?.[1]
+    const code=row?.text?.match(/verification code is (\d{6})/)?.[1]
     if(code) return code
     await new Promise(resolve=>setTimeout(resolve,20))
   }
