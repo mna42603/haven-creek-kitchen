@@ -1,4 +1,4 @@
-import {inboxAction,openDetectedWebmail} from './webmail.js'
+import {inboxAction} from './webmail.js'
 
 function maskEmail(value){
   const email=typeof value==='string'?value.trim():''
@@ -10,12 +10,11 @@ function maskEmail(value){
 export function bindLogin({
   form,email,pin,statusLine,submit,again,openMail,openMailLink,
   smsButton,emailFallback,
-  fetchImpl=globalThis.fetch,openWindow,reload,replace,
+  fetchImpl=globalThis.fetch,reload,replace,
   BroadcastChannelImpl=globalThis.BroadcastChannel,smsDelayMs=120000,
   setTimeoutImpl=globalThis.setTimeout
 }={}){
   if(!form||!email||!pin||!statusLine||!submit||!again)return
-  const open=typeof openWindow==='function'?openWindow:(...args)=>globalThis.open?.(...args)
   const goReload=typeof reload==='function'?reload:()=>globalThis.location.reload()
   const goReplace=typeof replace==='function'?replace:url=>globalThis.location.replace(url)
   let channel='email'
@@ -98,7 +97,6 @@ export function bindLogin({
       channel='email'
       pin.required=false
       await requestPin('email')
-      if(!pin.required)openDetectedWebmail(email.value,open)
     }
   }
   form.onsubmit=async e=>{
@@ -115,7 +113,6 @@ export function bindLogin({
       finally{submit.disabled=false}
       return
     }
-    if(channel!=='sms')openDetectedWebmail(email.value,open)
     await requestPin('email')
   }
   refreshSms()

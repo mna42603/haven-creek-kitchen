@@ -1,5 +1,5 @@
-// Detect common webmail hosts from a sign-in email so the login page can open
-// the inbox from the same click that requests a PIN. Unknown domains stay on mailto:.
+// Detect common webmail hosts from a sign-in email so the login page can offer
+// a manual inbox link after a PIN is requested. Unknown domains stay on mailto:.
 
 const providers=[
   {id:'gmail',label:'Open Gmail',url:'https://mail.google.com',domains:['gmail.com','googlemail.com']},

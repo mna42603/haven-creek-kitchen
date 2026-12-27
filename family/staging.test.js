@@ -808,7 +808,7 @@ async function pinFrom(mail,email,start){
   for(let i=0;i<50;i++){
     if(existsSync(mail)){
       const rows=readFileSync(mail,'utf8').split('\n').filter(Boolean).map(line=>JSON.parse(line))
-      const code=rows.slice(start).reverse().find(row=>row.to===email)?.text?.match(/PIN is (\d{6})/)?.[1]
+      const code=rows.slice(start).reverse().find(row=>row.to===email)?.text?.match(/verification code is (\d{6})/)?.[1]
       if(code) return code
     }
     await new Promise(resolve=>setTimeout(resolve,20))
@@ -1001,7 +1001,7 @@ test('container image tag rollback leaves capture data intact',{timeout:900000,s
       const result=spawnSync(bin,['exec',name,'cat','/maillog/mail.log'],{encoding:'utf8'})
       if(result.status===0){
         const rows=result.stdout.split('\n').filter(Boolean).map(line=>JSON.parse(line))
-        const code=rows.slice(start).reverse().find(row=>row.to===email)?.text?.match(/PIN is (\d{6})/)?.[1]
+        const code=rows.slice(start).reverse().find(row=>row.to===email)?.text?.match(/verification code is (\d{6})/)?.[1]
         if(code) return code
       }
       await new Promise(resolve=>setTimeout(resolve,40))
